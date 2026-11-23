@@ -248,11 +248,18 @@ enum class SpeakToChatSensitivity(val code: Int, val label: String) {
     }
 }
 
-enum class SpeakToChatTimeout(val code: Int, val label: String, val short: String) {
-    SHORT(0x00, "Short (about 5 seconds)", "5 sec"),
-    STANDARD(0x01, "Standard (about 15 seconds)", "15 sec"),
-    LONG(0x02, "Long (about 30 seconds)", "30 sec"),
-    NEVER(0x03, "Never", "Never");
+enum class SpeakToChatTimeout(
+    val code: Int, val label: String, val short: String,
+    /** The WH-1000XM4 (MDR v1) waits longer: about 15, 30 and 60 seconds. */
+    private val v1Label: String, private val v1Short: String
+) {
+    SHORT(0x00, "Short (about 5 seconds)", "5 sec", "Short (about 15 seconds)", "15 sec"),
+    STANDARD(0x01, "Standard (about 15 seconds)", "15 sec", "Standard (about 30 seconds)", "30 sec"),
+    LONG(0x02, "Long (about 30 seconds)", "30 sec", "Long (about 1 minute)", "1 min"),
+    NEVER(0x03, "Never", "Never", "Never", "Never");
+
+    fun labelFor(v1: Boolean): String = if (v1) v1Label else label
+    fun shortFor(v1: Boolean): String = if (v1) v1Short else short
 
     companion object {
         fun from(code: Int?): SpeakToChatTimeout? = entries.firstOrNull { it.code == code }
@@ -371,54 +378,69 @@ data class DeviceSettings(
     /** The earbuds' own list of supported functions, table 1 and table 2, as hex (see [SupportedFunctions]). */
     val functions1: String? = null,
     val functions2: String? = null,
+    /** MDR v1 headphones (the WH-1000XM4): [functions1] holds v1 codes ([FnV1]). */
+    val mdrV1: Boolean = false,
+    /** WH-1000XM4: what the CUSTOM button does (an index into [customButtonOptions], Sony's keys), and its general setting slot. */
+    val customButton: Int? = null,
+    val customButtonOptions: List<String>? = null,
+    val customButtonSlot: Int = 0xd1,
     val readAt: Long = 0L
 ) {
     val eqPreset: EqPreset? get() = EqPreset.from(eqPresetCode)
 
     /** What the earbuds said they support; null until they've been asked. */
     internal val functions: SupportedFunctions? by lazy(LazyThreadSafetyMode.PUBLICATION) {
-        SupportedFunctions.decode(functions1)?.let { SupportedFunctions(it, SupportedFunctions.decode(functions2)) }
+        SupportedFunctions.decode(functions1)?.let { SupportedFunctions(it, SupportedFunctions.decode(functions2), v1 = mdrV1) }
     }
 
     /** Sony's name for the upscaler: DSEE Extreme on the WF-1000XM5, DSEE on the WF-C710N. */
     val dseeName: String get() = if (EarbudModel.fromName(modelName) == EarbudModel.WF_C710N) "DSEE" else "DSEE Extreme"
 
-    /** True unless the earbuds' own list says they lack it (so earbuds not yet asked keep everything). */
-    internal fun has(feature: Feature): Boolean = functions?.let(feature.test) ?: true
+    /**
+     * True unless the earbuds' own list says they lack it (so earbuds not yet asked keep everything).
+     * v1 headphones not yet asked keep only what v1 can do.
+     */
+    internal fun has(feature: Feature): Boolean = functions?.has(feature) ?: (!mdrV1 || feature.v1(FnV1.ALL))
 
     /** True only when the earbuds' own list says they have it. */
-    internal fun listed(feature: Feature): Boolean = functions?.let(feature.test) == true
+    internal fun listed(feature: Feature): Boolean = functions?.has(feature) == true
 
     /** True when the connected device supports Sony's Classic / LE Audio switch (`0x42`). */
     val leSwitchOffered: Boolean get() = leModeSupported == true
 }
 
-/** Features SunPods shows only when the earbuds list them (Sound Connect does the same). */
-internal enum class Feature(val test: (SupportedFunctions) -> Boolean) {
-    SPEAK_TO_CHAT({ it.has1(Fn.SPEAK_TO_CHAT_1, Fn.SPEAK_TO_CHAT_2) }),
-    /** Automatic wind noise reduction: part of noise control type 0x15 (the WF-1000XM4). */
-    WIND_REDUCTION({ it.ncAsmType == 0x15 }),
+/**
+ * Features SunPods shows only when the earbuds list them (Sound Connect does the same). [test] reads
+ * a v2 list; [v1] a v1 one ([FnV1] codes), and is false for what v1 headphones can't do.
+ */
+internal enum class Feature(val test: (SupportedFunctions) -> Boolean, val v1: (Set<Int>) -> Boolean = { false }) {
+    SPEAK_TO_CHAT({ it.has1(Fn.SPEAK_TO_CHAT_1, Fn.SPEAK_TO_CHAT_2) }, { FnV1.SMART_TALKING_MODE in it }),
+    /**
+     * Wind noise reduction: part of noise control type 0x15 (the WF-1000XM4, automatic), or v1
+     * NCASM type 02 (the WH-1000XM4, in place of noise cancelling).
+     */
+    WIND_REDUCTION({ it.ncAsmType == 0x15 }, { FnV1.NC_ASM in it }),
     /** Auto Ambient Sound: part of noise control type 0x19 (the WH-1000XM6). */
     AUTO_AMBIENT({ it.ncAsmType == 0x19 }),
     /** An equaliser that describes its own bands and presets (the WH-1000XM6's 10 bands); see [EqLayout]. */
     EQ_DESCRIBED({ it.has1(Fn.PRESET_EQ_AND_ERRORCODE) }),
-    CODEC({ it.has1(Fn.CODEC_INDICATOR) }),
-    DSEE({ it.has1(Fn.UPSCALING, Fn.UPSCALING_AUTO_OFF, Fn.UPSCALING_WITH_REASON) }),
+    CODEC({ it.has1(Fn.CODEC_INDICATOR) }, { FnV1.CODEC_INDICATOR in it }),
+    DSEE({ it.has1(Fn.UPSCALING, Fn.UPSCALING_AUTO_OFF, Fn.UPSCALING_WITH_REASON) }, { FnV1.UPSCALING in it }),
     TOUCH({ it.has1(Fn.ASSIGNABLE, Fn.ASSIGNABLE_LIMITED) }),
     // Automatic switching lives in table 2; the WF-1000XM5 lists only "not over LE Audio" (0x6f) on LE.
     AUTO_SWITCH({ it.has2(Fn.T2_LINK_AUTO_SWITCH, Fn.T2_LINK_AUTO_SWITCH_SPEAKER, Fn.T2_LINK_AUTO_SWITCH_NOT_LE) }),
-    PAUSE_WHEN_REMOVED({ it.has1(Fn.PLAYBACK_BY_WEARING) }),
-    AUTO_OFF_WHEN_REMOVED({ it.has1(Fn.AUTO_POWER_OFF_WEARING, Fn.AUTO_POWER_OFF) }),
-    WEARING({ it.has1(Fn.PLAYBACK_BY_WEARING, Fn.AUTO_POWER_OFF_WEARING, Fn.AUTO_POWER_OFF) }),
+    PAUSE_WHEN_REMOVED({ it.has1(Fn.PLAYBACK_BY_WEARING) }, { FnV1.CONTROL_BY_WEARING in it }),
+    AUTO_OFF_WHEN_REMOVED({ it.has1(Fn.AUTO_POWER_OFF_WEARING, Fn.AUTO_POWER_OFF) }, { FnV1.AUTO_POWER_OFF in it }),
+    WEARING({ it.has1(Fn.PLAYBACK_BY_WEARING, Fn.AUTO_POWER_OFF_WEARING, Fn.AUTO_POWER_OFF) }, { FnV1.CONTROL_BY_WEARING in it || FnV1.AUTO_POWER_OFF in it }),
     HEAD_GESTURES({ it.has1(Fn.HEAD_GESTURE) }),
     FIT_TEST({ it.has1(Fn.WEARING_STATUS) }),
     VOICE_ASSISTANT({ it.has1(Fn.VOICE_ASSISTANT) }),
     RESET({ it.has1(Fn.RESET) }),
-    POWER_OFF({ it.has1(Fn.POWER_OFF) }),
+    POWER_OFF({ it.has1(Fn.POWER_OFF) }, { FnV1.POWER_OFF in it }),
     LE_AUDIO_SWITCH({ it.has1(Fn.CLASSIC_LE_SETTING) }),
-    VOICE_PROMPTS({ it.has2Any(Fn.T2_VOICE_GUIDANCE) }),
+    VOICE_PROMPTS({ it.has2Any(Fn.T2_VOICE_GUIDANCE) }, { FnV1.VOICE_GUIDANCE in it }),
     SAFE_LISTENING({ it.has2Any(Fn.T2_SAFE_LISTENING) }),
-    /** Headphones: the NC/AMB button's cycle (instead of a touch control's). */
+    /** Headphones: the NC/AMB button's cycle (instead of a touch control's). v1 has no such setting. */
     NC_AMB_BUTTON({ it.has1(Fn.NC_AMB_SELECT) }),
     VOLUME_PROTECTION({ it.has2(Fn.T2_SAFE_VOLUME) }),
 }
@@ -511,10 +533,16 @@ internal object SonyFeatures {
     private const val AUTO_OFF_WHEN_REMOVED = 0x10
     private const val AUTO_OFF_DISABLED = 0x11
 
+    /*
+     * On a v1 session (the WH-1000XM4) every reader and setter goes to [SonyFeaturesV1] instead, and
+     * what v1 headphones don't have does nothing: no v2 message may reach them.
+     */
+
     fun readAll(s: SonyBatteryClient.SonySession, previous: DeviceSettings): DeviceSettings {
+        if (s.v1) return SonyFeaturesV1.readAll(s, previous)
         val model = readString(s, INFO_MODEL)
-        // Another pair of earbuds (another model): nothing saved for the last pair applies.
-        var r = if (model != null && previous.modelName != null && model != previous.modelName) DeviceSettings() else previous
+        // Another pair of earbuds (another model, or v1 headphones before): nothing saved for the last pair applies.
+        var r = if ((model != null && previous.modelName != null && model != previous.modelName) || previous.mdrV1) DeviceSettings() else previous
         val prevFirmware = previous.firmware
         val prevFunctions1 = previous.functions1
         r = r.copy(modelName = model ?: r.modelName)
@@ -573,12 +601,14 @@ internal object SonyFeatures {
 
     /** The earbuds' own connection setting: true = LE Audio, false = Classic only, null = no answer. */
     fun readLeOn(s: SonyBatteryClient.SonySession): Boolean? {
+        if (s.v1) return null // no LE Audio on v1 headphones
         val p = s.request(bytes(LEA_GET_PARAM, LEA_CLASSIC_LE), timeoutMs = 1_500) ?: return null
         return if (p.size >= 3) u(p[2]) == 0 else null
     }
 
     /** The device's Bluetooth addresses (Classic and LE), parsing 2-address headphones and 3-address earbuds. */
     fun leAddresses(s: SonyBatteryClient.SonySession): List<String> {
+        if (s.v1) return emptyList()
         val p = s.request(bytes(LEA_GET_CAPABILITY, 0x00), timeoutMs = 1_000) ?: return emptyList()
         if (p.size < 19) return emptyList()
         return (2..p.size - 17 step 17).map { String(p, it, 17, Charsets.US_ASCII) }.filter { Regex("([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}").matches(it) }
@@ -591,6 +621,7 @@ internal object SonyFeatures {
      * the change; they then disconnect and come back in the new mode.
      */
     fun setLeAudio(s: SonyBatteryClient.SonySession, r: DeviceSettings, on: Boolean, phoneSupportsLe: Boolean = true): Boolean {
+        if (s.v1) return false
         // Going to Classic the earbuds answer with alert 0x2e (they'll drop the link and wait in
         // Classic pairing mode); going to LE with 0x09. Either way nothing happens until it's
         // confirmed, so try twice before giving up.
@@ -618,12 +649,14 @@ internal object SonyFeatures {
     }
 
     fun setPrompts(s: SonyBatteryClient.SonySession, r: DeviceSettings, on: Boolean): DeviceSettings {
+        // VoicePrompts writes the v1 form itself ([48 01 01 v], 01 = on).
         val sent = VoicePrompts.setOn(s, on)
         // If the read-back doesn't come, the earbuds acknowledged the change: show what was set.
         return readPrompts(s, if (sent) r.copy(promptsOn = on) else r, patient = true)
     }
 
     fun setPromptVolume(s: SonyBatteryClient.SonySession, r: DeviceSettings, volume: Int): DeviceSettings {
+        if (s.v1) return r // no prompt volume on v1 headphones
         val ok = VoicePrompts.setVolume(s, volume, r.promptTail)
         return readPrompts(s, if (ok) r.copy(promptVolume = volume) else r, patient = true)
     }
@@ -652,7 +685,8 @@ internal object SonyFeatures {
     }
 
     fun setGeneral(s: SonyBatteryClient.SonySession, r: DeviceSettings, slot: Int, on: Boolean): DeviceSettings {
-        val write = { s.command(bytes(GS_GET_PARAM + 2, slot, GS_BOOLEAN, if (on) GS_ON else GS_OFF)); Unit }
+        if (s.v1) return SonyFeaturesV1.setGeneral(s, r, slot, on)
+        val write ={ s.command(bytes(GS_GET_PARAM + 2, slot, GS_BOOLEAN, if (on) GS_ON else GS_OFF)); Unit }
         // Settings that make the earbuds reconnect, like Connect to Two Devices, wait for the app to confirm.
         if (r.general?.firstOrNull { it.slot == slot }?.key in GS_CONFIRMED) s.withConfirmation { write() } else write()
         // The earbuds may drop the link to apply it, so a failed read keeps the value just set.
@@ -662,12 +696,13 @@ internal object SonyFeatures {
 
     // ---- readers ----
 
-    private fun readColor(s: SonyBatteryClient.SonySession): Int? {
+    /** Colour, model and firmware: the same CONNECT messages (04 tt) on v1 and v2. */
+    internal fun readColor(s: SonyBatteryClient.SonySession): Int? {
         val p = s.request(bytes(CONNECT_GET_DEVICE_INFO, 0x03), timeoutMs = 700) ?: return null
         return if (p.size >= 4) u(p[3]) else null
     }
 
-    private fun readString(s: SonyBatteryClient.SonySession, type: Int): String? {
+    internal fun readString(s: SonyBatteryClient.SonySession, type: Int): String? {
         val p = s.request(bytes(CONNECT_GET_DEVICE_INFO, type)) ?: return null
         if (p.size < 4) return null
         val length = u(p[2]).coerceAtMost(p.size - 3)
@@ -685,20 +720,23 @@ internal object SonyFeatures {
         if (next.codec != stored.codec) SettingsStore.save(context, next)
     }
 
-    private fun readCodec(s: SonyBatteryClient.SonySession, r: DeviceSettings): DeviceSettings {
+    internal fun readCodec(s: SonyBatteryClient.SonySession, r: DeviceSettings): DeviceSettings {
+        if (s.v1) return SonyFeaturesV1.readCodec(s, r)
         val p = s.request(bytes(COMMON_GET_STATUS, COMMON_AUDIO_CODEC)) ?: return r
         if (p.size < 3) return r
-        val name = when (u(p[2])) {
-            0x01 -> "SBC"
-            0x02 -> "AAC"
-            0x10 -> "LDAC"
-            0x20 -> "aptX"
-            0x21 -> "aptX HD"
-            0x30 -> "LC3"
-            0x00 -> null
-            else -> "Other"
-        }
-        return r.copy(codec = name)
+        return r.copy(codec = codecName(u(p[2])))
+    }
+
+    /** Sony's codec codes, the same on v1 and v2. */
+    internal fun codecName(code: Int): String? = when (code) {
+        0x01 -> "SBC"
+        0x02 -> "AAC"
+        0x10 -> "LDAC"
+        0x20 -> "aptX"
+        0x21 -> "aptX HD"
+        0x30 -> "LC3"
+        0x00 -> null
+        else -> "Other"
     }
 
     /**
@@ -832,6 +870,7 @@ internal object SonyFeatures {
     }
 
     fun setHeadGestures(s: SonyBatteryClient.SonySession, r: DeviceSettings, on: Boolean): DeviceSettings {
+        if (s.v1) return r
         val ok = s.command(bytes(SYSTEM_GET_PARAM + 2, SYSTEM_HEAD_GESTURE, if (on) 0x00 else 0x01))
         return readHeadGestures(s, if (ok) r.copy(headGestures = on) else r, patient = true)
     }
@@ -843,12 +882,14 @@ internal object SonyFeatures {
     }
 
     fun setAutoSwitch(s: SonyBatteryClient.SonySession, r: DeviceSettings, on: Boolean): DeviceSettings {
+        if (s.v1) return r
         val ok = s.command(bytes(SYSTEM_GET_PARAM + 2, SYSTEM_T2_AUTO_SWITCH, if (on) 0x00 else 0x01, 0x00, 0x00), type = SonyProtocol.DATA_MDR_NO2)
         return readAutoSwitch(s, if (ok) r.copy(autoSwitch = on) else r, patient = true)
     }
 
     /** Turns the earbuds off, like holding both sensors: POWER_SET_STATUS [03 power off, 01 by the user]. */
     fun powerOff(s: SonyBatteryClient.SonySession) {
+        if (s.v1) return SonyFeaturesV1.powerOff(s)
         s.send(bytes(0x24, 0x03, 0x01))
     }
 
@@ -871,6 +912,7 @@ internal object SonyFeatures {
     }
 
     fun setNoiseCycle(s: SonyBatteryClient.SonySession, r: DeviceSettings, cycle: NoiseCycle): DeviceSettings {
+        if (s.v1) return r // the CUSTOM button's cycle is fixed on v1 headphones
         val ok = if (r.has(Feature.NC_AMB_BUTTON)) s.command(bytes(NCASM_GET_PARAM + 2, NCASM_BUTTON, cycle.code)) else {
             // Send back the preset byte the earbuds report here (the WF-1000XM5 reports 00), as Sound Connect does.
             val preset = s.request(bytes(SYSTEM_GET_EXT_PARAM, SYSTEM_ASSIGNABLE))?.takeIf { it.size == 7 }?.let { u(it[3]) }
@@ -887,6 +929,7 @@ internal object SonyFeatures {
 
     /** A preset by its code, from [EqLayout.presets]: [58 00 preset 00] keeps the preset's own bands. */
     fun setEqPreset(s: SonyBatteryClient.SonySession, r: DeviceSettings, code: Int): DeviceSettings {
+        if (s.v1) return SonyFeaturesV1.setEqPreset(s, r, EqPreset.from(code) ?: EqPreset.MANUAL)
         val ok = s.command(bytes(EQEBB_GET_PARAM + 2, EQ_PRESET, code, 0x00))
         return readEq(s, if (ok) r.copy(eqPresetCode = code) else r)
     }
@@ -896,6 +939,7 @@ internal object SonyFeatures {
      * only on layouts that have it; [bands] are the rest, as many as [EqLayout.bandCount].
      */
     fun setEqBands(s: SonyBatteryClient.SonySession, r: DeviceSettings, clearBass: Int?, bands: List<Int>): DeviceSettings {
+        if (s.v1) return SonyFeaturesV1.setEqBands(s, r, clearBass ?: 0, bands)
         val layout = r.eqLayout
         require(bands.size == layout.bandCount) {
             if (layout.described) "These headphones have ${layout.bandCount} EQ bands"
@@ -914,6 +958,7 @@ internal object SonyFeatures {
     }
 
     fun setDsee(s: SonyBatteryClient.SonySession, r: DeviceSettings, on: Boolean): DeviceSettings {
+        if (s.v1) return SonyFeaturesV1.setDsee(s, r, on)
         val value = if (on) 1 else 0
         val ok = s.command(
             if (r.dseeType == DSEE_SHORT_LAYOUT) bytes(AUDIO_GET_PARAM + 2, AUDIO_UPSCALING, value)
@@ -923,6 +968,7 @@ internal object SonyFeatures {
     }
 
     fun setPriority(s: SonyBatteryClient.SonySession, r: DeviceSettings, priority: ConnectionPriority): DeviceSettings {
+        if (s.v1) return SonyFeaturesV1.setPriority(s, r, priority)
         // With Connect to Two Devices on, a change of codec priority can need confirming too.
         s.withConfirmation(timeoutMs = 1_200) {
             // Type 05 has one more byte, which Sound Connect always sends as 00.
@@ -933,6 +979,7 @@ internal object SonyFeatures {
     }
 
     fun setSpeakToChat(s: SonyBatteryClient.SonySession, r: DeviceSettings, on: Boolean): DeviceSettings {
+        if (s.v1) return SonyFeaturesV1.setSpeakToChat(s, r, on)
         val ok = s.command(bytes(SYSTEM_GET_PARAM + 2, stcType(r), if (on) 0x00 else 0x01, 0x01))
         return readSpeakToChat(s, if (ok) r.copy(speakToChat = on) else r)
     }
@@ -943,6 +990,7 @@ internal object SonyFeatures {
         sensitivity: SpeakToChatSensitivity,
         timeout: SpeakToChatTimeout
     ): DeviceSettings {
+        if (s.v1) return SonyFeaturesV1.setSpeakToChatConfig(s, r, sensitivity, timeout)
         val type = stcType(r)
         val current = s.request(bytes(SYSTEM_GET_EXT_PARAM, type))
         // Type 02: [fc 02 sens voiceFocus time], voice focus sent back as the earbuds report it (01 off).
@@ -959,6 +1007,7 @@ internal object SonyFeatures {
     }
 
     fun setWindReduction(s: SonyBatteryClient.SonySession, r: DeviceSettings, on: Boolean): DeviceSettings {
+        if (s.v1) return SonyFeaturesV1.setWindReduction(s, r, on)
         val now = s.readMode() ?: throw EarbudsUnavailableException("Couldn't read noise control. Make sure your ${EarbudModel.active.noun} are connected and try again.")
         s.setAmbientSoundMode(now.mode, now.ambientLevel, now.focusOnVoice, windAuto = on)
         return r.copy(windAuto = s.reportedMode?.windAuto ?: on)
@@ -991,6 +1040,7 @@ internal object SonyFeatures {
         }
 
     fun setPauseWhenRemoved(s: SonyBatteryClient.SonySession, r: DeviceSettings, on: Boolean): DeviceSettings {
+        if (s.v1) return SonyFeaturesV1.setPauseWhenRemoved(s, r, on)
         val ok = s.command(bytes(SYSTEM_GET_PARAM + 2, SYSTEM_PLAYBACK_BY_WEARING, if (on) 0x00 else 0x01))
         return readPause(s, if (ok) r.copy(pauseWhenRemoved = on) else r)
     }
@@ -1000,6 +1050,7 @@ internal object SonyFeatures {
 
     /** Sets the option in force; the time last chosen goes back too, as Sound Connect sends it. */
     fun setAutoOffOption(s: SonyBatteryClient.SonySession, r: DeviceSettings, code: Int): DeviceSettings {
+        if (s.v1) return SonyFeaturesV1.setAutoOffOption(s, r, code)
         val time = if (code in AutoOff.TIMES) code else r.autoOffTime ?: 0x00
         val ok = s.command(bytes(POWER_GET_PARAM + 2, autoOffType(r), code, time))
         return readAutoOff(s, if (ok) r.copy(autoOffCode = code, autoOffTime = time, autoOffWhenRemoved = code == AUTO_OFF_WHEN_REMOVED) else r)
@@ -1010,6 +1061,7 @@ internal object SonyFeatures {
      * sent back exactly as the earbuds report it, so it never needs to have been read beforehand.
      */
     fun setTouch(s: SonyBatteryClient.SonySession, r: DeviceSettings, left: TouchFunction?, right: TouchFunction?): DeviceSettings {
+        if (s.v1) return r // no per-side touch on v1 headphones
         val now = s.request(bytes(SYSTEM_GET_PARAM, SYSTEM_ASSIGNABLE))?.takeIf { it.size >= 5 }
         // Noise control has two codes (0x00 and 0x35); write it back in the form these earbuds report.
         val ambientCode = listOfNotNull(now?.let { u(it[3]) }, now?.let { u(it[4]) })
@@ -1087,6 +1139,8 @@ object SettingsStore {
                 eqCap = str("eqCap"), eqInfo = str("eqInfo"),
                 leModeSupported = bool("leSup"), leOn = bool("leOn"),
                 functions1 = str("fn1"), functions2 = str("fn2"),
+                mdrV1 = bool("v1") ?: false, customButton = int("cbtn"), customButtonSlot = int("cbtnSlot") ?: 0xd1,
+                customButtonOptions = if (o.has("cbtnOpts")) o.getJSONArray("cbtnOpts").let { a -> (0 until a.length()).map(a::getString) } else null,
                 readAt = if (o.has("at")) o.getLong("at") else 0L
             )
         } catch (_: Exception) {
@@ -1142,6 +1196,10 @@ object SettingsStore {
         s.promptTail?.let { o.put("vgTail", it) }
         s.functions1?.let { o.put("fn1", it) }
         s.functions2?.let { o.put("fn2", it) }
+        if (s.mdrV1) o.put("v1", true)
+        s.customButton?.let { o.put("cbtn", it) }
+        if (s.customButtonOptions != null) o.put("cbtnSlot", s.customButtonSlot)
+        s.customButtonOptions?.let { o.put("cbtnOpts", org.json.JSONArray(it)) }
         o.put("at", s.readAt)
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, o.toString()).apply()
     }

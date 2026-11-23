@@ -13,8 +13,10 @@ internal fun stateFrom(app: Context, previous: BatteryState, result: SonyBattery
     val leftOn = (result.left ?: 0) > 0
     val rightOn = (result.right ?: 0) > 0
     val mode = result.mode
+    // v1 headphones report the ambient level and Voice Focus only in Ambient Sound; elsewhere keep ours.
+    val ambient = mode?.takeIf { it.ambientReported }
     if (mode == null) { if (!live) DiagnosticsStore.add(app, "Earbuds didn't report their listening mode") }
-    else if (mode.mode != previous.listeningMode || mode.ambientLevel != previous.ambientLevel || mode.focusOnVoice != previous.focusOnVoice)
+    else if (mode.mode != previous.listeningMode || (ambient != null && (ambient.ambientLevel != previous.ambientLevel || ambient.focusOnVoice != previous.focusOnVoice)))
         DiagnosticsStore.add(app, "Earbuds report ${mode.mode.name} (app showed ${previous.listeningMode?.name}); ${mode.raw}")
     return BatteryState(
         result.left,
@@ -24,8 +26,8 @@ internal fun stateFrom(app: Context, previous: BatteryState, result: SonyBattery
         inferred("right", previous.right, result.right, result.rightCharging, rightOn && !leftOn),
         inferred("case", previous.case, result.case, result.caseCharging),
         mode?.mode ?: previous.listeningMode,
-        mode?.ambientLevel ?: previous.ambientLevel,
-        mode?.focusOnVoice ?: previous.focusOnVoice,
+        ambient?.ambientLevel ?: previous.ambientLevel,
+        ambient?.focusOnVoice ?: previous.focusOnVoice,
         System.currentTimeMillis(),
         checkedAt,
         if (result.case == null) "Updated. Open the case to refresh its battery." else "Updated"

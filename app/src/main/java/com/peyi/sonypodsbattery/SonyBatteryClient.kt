@@ -28,6 +28,12 @@ private const val ALERT_ANSWER = 0x98.toByte()
 /** Which inquired type these earbuds answer noise control questions on, once known. */
 @Volatile private var noiseType: Byte? = null
 
+/**
+ * v1 headphones (the WH-1000XM4): Wind Noise Reduction takes the place of noise cancelling. The
+ * last choice seen or made, so choosing Noise Cancelling again keeps it.
+ */
+@Volatile private var v1Wind: Boolean? = null
+
 class SonyControlChannelUnavailableException(cause: Throwable?) :
     IOException("Sony control channel unavailable", cause)
 
@@ -440,6 +446,18 @@ class SonyBatteryClient(private val context: Context) {
         /** A paired entry of supported earbuds; false when Android won't give its name. */
         @SuppressLint("MissingPermission")
         fun isSupportedEntry(device: BluetoothDevice): Boolean = runCatching { EarbudModel.isSupported(device.name) }.getOrDefault(false)
+
+        /**
+         * Everything a refresh asks the earbuds, in order: battery, mode, then quiet hours and the
+         * codec (the steps that need a Context are passed in, so tests can run the same sequence).
+         */
+        internal fun refreshOn(s: SonySession, quietHours: (SonySession) -> Unit, codec: (SonySession) -> Unit): Result {
+            val result = s.readBattery()
+            val mode = runCatching { s.readMode() }.getOrNull()
+            runCatching { quietHours(s) }
+            runCatching { codec(s) }
+            return result.copy(mode = mode)
+        }
     }
 
     data class Result(
@@ -464,10 +482,14 @@ class SonyBatteryClient(private val context: Context) {
         val ncValue: Int? = null,
         /** Type 0x19 only: Auto Ambient Sound (00 off, 01 on) and its sensitivity, sent back with every change. */
         val naOn: Int? = null,
-        val naSens: Int? = null
+        val naSens: Int? = null,
+        /** v1 headphones, in noise cancelling: true when Wind Noise Reduction is on in its place. */
+        val wind: Boolean? = null,
+        /** False when the level and focus are placeholders (v1 headphones report them only in Ambient Sound). */
+        val ambientReported: Boolean = true
     ) {
-        /** Automatic wind noise reduction, on earbuds that have the switch; null otherwise. */
-        val windAuto: Boolean? get() = ncValue?.let { it == NC_WIND_AUTO || it == NC_WIND_AUTO_REPORTED }
+        /** Wind noise reduction, on earbuds or headphones that have it; null otherwise. */
+        val windAuto: Boolean? get() = wind ?: ncValue?.let { it == NC_WIND_AUTO || it == NC_WIND_AUTO_REPORTED }
 
         /** Auto Ambient Sound, on headphones that have it; null otherwise. */
         val autoAmbient: Boolean? get() = naOn?.let { it == 0x01 }
@@ -476,6 +498,29 @@ class SonyBatteryClient(private val context: Context) {
             const val NC_DUAL = 0x02
             const val NC_WIND_AUTO = 0x03
             const val NC_WIND_AUTO_REPORTED = 0x05
+
+            /**
+             * MDR v1, NCASM type 02 (the WH-1000XM4), reply 0x67 or notification 0x69:
+             * [c 02 effect ncType ncValue asmType asmId asmValue]. effect 00 = all off; ncValue 02 noise
+             * cancelling, 01 Wind Noise Reduction, 00 Ambient Sound; asmId 01 = Focus on Voice.
+             */
+            fun parseV1(p: ByteArray): ModeReport? {
+                if (p.size < 8 || (p[0] != 0x67.toByte() && p[0] != 0x69.toByte()) || p[1] != 0x02.toByte()) return null
+                val nc = p[4].toInt() and 0xff
+                val mode = when {
+                    p[2].toInt() == 0 -> ListeningMode.OFF
+                    nc == 0x02 || nc == 0x01 -> ListeningMode.NOISE_CANCELLING
+                    nc == 0x00 -> ListeningMode.AMBIENT
+                    else -> return null
+                }
+                val level = p[7].toInt() and 0xff
+                return ModeReport(
+                    mode, p[6].toInt() == 1, level.coerceIn(1, 20),
+                    p.joinToString(" ") { "%02x".format(it.toInt() and 0xff) },
+                    wind = if (mode == ListeningMode.NOISE_CANCELLING) nc == 0x01 else null,
+                    ambientReported = mode == ListeningMode.AMBIENT && level in 1..20
+                )
+            }
 
             fun parse(p: ByteArray): ModeReport? {
                 if (p.size < 7 || (p[0] != 0x67.toByte() && p[0] != 0x69.toByte()) || (p[1] != 0x15.toByte() && p[1] != 0x17.toByte() && p[1] != 0x19.toByte())) return null
@@ -573,11 +618,7 @@ class SonyBatteryClient(private val context: Context) {
     @SuppressLint("MissingPermission")
     fun read(device: BluetoothDevice): Result =
         SonyControlSessionManager.withSession(context, device) { s ->
-            val result = s.readBattery()
-            val mode = runCatching { s.readMode() }.getOrNull()
-            runCatching { QuietHours.enforce(context, s) }
-            runCatching { SonyFeatures.refreshCodec(context, s) }
-            result.copy(mode = mode)
+            refreshOn(s, quietHours = { QuietHours.enforce(context, it) }, codec = { SonyFeatures.refreshCodec(context, it) })
         }
 
     /** Levels, case and mode only, for live updates. Null if another command is using the link. */
@@ -607,10 +648,33 @@ class SonyBatteryClient(private val context: Context) {
         private val decoder = SonyProtocol.Decoder()
         private var sequence = 0
 
+        /**
+         * MDR v1 (the WH-1000XM4): the handshake answered with the 4-byte reply. Set by [initialize];
+         * on a v1 session only the messages [MdrV1.allowed] lists are ever sent.
+         */
+        @Volatile var v1 = false
+            private set
+
+        /** Messages the v1 gate refused, for tests and diagnostics. Always empty on v2. */
+        val blocked = mutableListOf<Pair<Int, ByteArray>>()
+
+        /** ACKs the earbuds still owe for data frames sent (each one gets exactly one). */
+        @Volatile private var owed = 0
+
+        /** False (and noted) for a message that must not reach a v1 headset. */
+        private fun permitted(payload: ByteArray, type: Int): Boolean {
+            if (!v1 || MdrV1.allowed(type, payload)) return true
+            blocked += type to payload.copyOf()
+            android.util.Log.w("SunPods", "Not sent to v1 headphones: table $type [${hex(payload)}]")
+            return false
+        }
+
         internal fun send(payload: ByteArray, type: Int = SonyProtocol.DATA_MDR) {
+            if (!permitted(payload, type)) throw EarbudsUnavailableException("That isn't available on your ${EarbudModel.active.noun}.")
             output.write(SonyProtocol.encode(type, sequence, payload))
             output.flush()
             sequence = 1 - sequence
+            owed++
         }
 
         /**
@@ -634,7 +698,7 @@ class SonyBatteryClient(private val context: Context) {
                     if (count < 0) throw EOFException("Sony control channel reached EOF")
                     if (count > 0) lastHeard = System.currentTimeMillis()
                     if (count > 0) for (frame in decoder.feed(buffer.copyOf(count))) {
-                        if (frame.type == SonyProtocol.ACK) sequence = frame.sequence
+                        if (frame.type == SonyProtocol.ACK) { sequence = frame.sequence; if (owed > 0) owed-- }
                         else {
                             if (BuildConfig.DEBUG) android.util.Log.d("SunPods", "rx ${frame.type}: ${hex(frame.payload)}")
                             ProtocolCapture.record(frame.type, frame.payload)
@@ -644,7 +708,10 @@ class SonyBatteryClient(private val context: Context) {
                             output.flush()
                         }
                         // The earbuds announce mode changes they make themselves (touch, one earbud in or out).
-                        if (frame.type == SonyProtocol.DATA_MDR) ModeReport.parse(frame.payload)?.let { reportedMode = it }
+                        if (frame.type == SonyProtocol.DATA_MDR) {
+                            if (v1) ModeReport.parseV1(frame.payload)?.let { reportedMode = it; it.wind?.let { w -> v1Wind = w } }
+                            else ModeReport.parse(frame.payload)?.let { reportedMode = it }
+                        }
                         // A confirmation alert the earbuds want answered (see withConfirmation).
                         if (frame.type == SonyProtocol.DATA_MDR && frame.payload.size >= 3 && frame.payload[0] == ALERT_NOTIFY) lastAlert = frame.payload
                         backlog.addLast(frame)
@@ -669,7 +736,9 @@ class SonyBatteryClient(private val context: Context) {
         fun withConfirmation(timeoutMs: Long = 2_500, change: () -> Unit): ByteArray? {
             // Sent before every confirmed change, not once per session: a switch back to Classic
             // over LE Audio was seen to get no alert when this had been sent earlier on the link.
-            command(byteArrayOf(0x94.toByte(), 0x00, 0x00), 1_000)
+            // v1 headphones take alerts on as [94 01 00] (FIXED_MESSAGE, enable); the answer
+            // echoes the alert's own kind byte, so it is right for both.
+            command(byteArrayOf(0x94.toByte(), if (v1) 0x01 else 0x00, 0x00), 1_000)
             alertsOn = true
             lastAlert = null
             change()
@@ -678,10 +747,26 @@ class SonyBatteryClient(private val context: Context) {
             return alert
         }
 
+        /**
+         * The handshake, which also tells the protocol: v2 answers [01 00 v3 v2 v1 v0 t1 t2] (8 bytes),
+         * v1 [01 00 vH vL] (4 bytes). v1 headphones sometimes ignore the first one, so it's sent up to
+         * three times, a second apart (the same 3 seconds in all as one long wait).
+         */
         fun initialize() {
-            send(byteArrayOf(0x00, 0x00))
-            waitFor(3_000) { it.type == SonyProtocol.DATA_MDR && it.payload.firstOrNull() == 0x01.toByte() }
-                ?: throw IOException("Sony handshake did not answer")
+            var reply: SonyFrame? = null
+            for (attempt in 0 until 3) {
+                send(byteArrayOf(0x00, 0x00))
+                reply = waitFor(1_000) { it.type == SonyProtocol.DATA_MDR && it.payload.firstOrNull() == 0x01.toByte() }
+                if (reply != null) break
+            }
+            if (reply == null) throw IOException("Sony handshake did not answer")
+            v1 = reply.payload.size == 4
+            if (v1) {
+                // v1 sends a reply before its ACK: let the handshake's ACKs land, then start counting afresh.
+                if (owed > 0) waitFor(300) { owed == 0 }
+                owed = 0
+                android.util.Log.i("SunPods", "MDR v1 headphones (protocol ${hex(reply.payload)})")
+            }
         }
 
         /** What these earbuds support, asked once per connection (it can differ between Classic and LE). */
@@ -694,6 +779,16 @@ class SonyBatteryClient(private val context: Context) {
         }
 
         fun readBattery(): Result {
+            if (v1) {
+                // v1 headphones: one battery on COMMON 10 00 -> 11 00 [level, status], reported as "left".
+                val p = request(byteArrayOf(0x10, 0x00), 3_000)?.takeIf { it.size >= 4 } ?: throw IOException("Battery was not reported")
+                return Result(
+                    left = percent(p[2]), right = null, case = null,
+                    // Status: 00 not charging, 01 charging, f0 unknown (v1 has no "charged").
+                    leftCharging = p[3].toInt() == 0x01, rightCharging = false, caseCharging = false,
+                    raw = "battery=${hex(p)}"
+                )
+            }
             // Both earbuds and the case, on the inquired types these earbuds list: with thresholds
             // (0x09, 0x0a; the WF-1000XM5) or without (0x01, 0x02). Same fields either way.
             val f = functions()
@@ -740,6 +835,10 @@ class SonyBatteryClient(private val context: Context) {
 
         /** Asks the earbuds which listening mode they're actually in. */
         fun readMode(): ModeReport? {
+            if (v1) {
+                val p = request(byteArrayOf(0x66, 0x02), 800) ?: return reportedMode
+                return ModeReport.parseV1(p)?.also { reportedMode = it; it.wind?.let { w -> v1Wind = w } } ?: reportedMode
+            }
             // The type these earbuds list for noise control, else the last one that answered, else probe.
             val listed = functions()?.ncAsmType?.toByte()
             val types = listed?.let { listOf(it) } ?: noiseType?.let { listOf(it) } ?: listOf<Byte>(0x17, 0x15, 0x19)
@@ -765,6 +864,7 @@ class SonyBatteryClient(private val context: Context) {
             mode: ListeningMode, ambientLevel: Int, focusOnVoice: Boolean, windAuto: Boolean? = null,
             autoAmbient: Boolean? = null, autoAmbientSensitivity: Int? = null
         ): String {
+            if (v1) return setModeV1(mode, ambientLevel, focusOnVoice, windAuto)
             val enabled = if (mode == ListeningMode.OFF) 0 else 1
             val ambient = if (mode == ListeningMode.AMBIENT) 1 else 0
             val type = functions()?.ncAsmType?.toByte()
@@ -821,23 +921,59 @@ class SonyBatteryClient(private val context: Context) {
                 if (after != null) "applied" else "still ${reportedMode?.raw ?: "unknown"}"
         }
 
+        /**
+         * v1 noise control, NCASM type 02, the way Gadgetbridge drives the WH-1000XM4:
+         *   [68 02 effect 02 ncValue 01 asmId asmValue]
+         * effect 11 for any mode on, 00 for off (the headphones report 01 back); ncValue 02 noise
+         * cancelling, 01 Wind Noise Reduction, 00 Ambient Sound. Level and Voice Focus go only with
+         * Ambient Sound (00 00 otherwise); off keeps the level. Values are not inverted (01 = on).
+         */
+        private fun setModeV1(mode: ListeningMode, ambientLevel: Int, focusOnVoice: Boolean, windAuto: Boolean?): String {
+            val level = ambientLevel.coerceIn(1, 20)
+            val wind = windAuto ?: v1Wind ?: false
+            val payload = when (mode) {
+                ListeningMode.NOISE_CANCELLING -> byteArrayOf(0x68, 0x02, 0x11, 0x02, if (wind) 0x01 else 0x02, 0x01, 0x00, 0x00)
+                ListeningMode.AMBIENT -> byteArrayOf(0x68, 0x02, 0x11, 0x02, 0x00, 0x01, if (focusOnVoice) 0x01 else 0x00, level.toByte())
+                ListeningMode.OFF -> byteArrayOf(0x68, 0x02, 0x00, 0x02, 0x00, 0x01, 0x00, level.toByte())
+            }
+            if (mode == ListeningMode.NOISE_CANCELLING) v1Wind = wind
+            if (!command(payload, 2_500)) throw IOException("Headphones did not confirm the listening mode")
+            val now = readMode()
+            return if (now?.mode == mode) "applied (sent ${hex(payload)})"
+                else "not applied, headphones report ${now?.raw ?: "nothing"} (sent ${hex(payload)})"
+        }
+
+        /** v1 headphones: the Wind Noise Reduction choice to use the next time noise cancelling is chosen. */
+        fun keepWind(on: Boolean) { v1Wind = on }
+
         private fun percent(value: Byte): Int? = (value.toInt() and 0xff).takeIf { it in 0..100 }
 
-        /** Sends a GET (payload[0] = command) and returns the matching RET payload (command + 1, same inquired type). */
-        fun request(payload: ByteArray, timeoutMs: Long = 1_500, type: Int = SonyProtocol.DATA_MDR): ByteArray? {
+        /**
+         * Sends a GET (payload[0] = command) and returns the matching RET payload (command + 1, same
+         * inquired type, and the same [sub] byte after it when given: v1's a6 01 dt and T2 46 01 dt).
+         */
+        fun request(payload: ByteArray, timeoutMs: Long = 1_500, type: Int = SonyProtocol.DATA_MDR, sub: Byte? = null): ByteArray? {
+            if (!permitted(payload, type)) return null
             val retCode = ((payload[0].toInt() and 0xff) + 1).toByte()
             val inquired = payload.getOrNull(1)
             send(payload, type)
             return waitFor(timeoutMs) { frame ->
                 frame.type == type && frame.payload.size >= 2 &&
-                    frame.payload[0] == retCode && (inquired == null || frame.payload[1] == inquired)
+                    frame.payload[0] == retCode && (inquired == null || frame.payload[1] == inquired) &&
+                    (sub == null || frame.payload.getOrNull(2) == sub)
             }?.payload
         }
 
         /** Sends a SET and waits for the earbuds to acknowledge it. */
         fun command(payload: ByteArray, timeoutMs: Long = 2_000, type: Int = SonyProtocol.DATA_MDR): Boolean {
+            if (!permitted(payload, type)) return false
             send(payload, type)
-            return waitFor(timeoutMs) { it.type == SonyProtocol.ACK } != null
+            if (!v1) return waitFor(timeoutMs) { it.type == SonyProtocol.ACK } != null
+            // v1 headphones send a GET's reply before its ACK, so the ACK for an earlier request can
+            // still be on its way: wait until every ACK owed has come, the last being this one's.
+            val acked = waitFor(timeoutMs) { owed == 0 } != null
+            if (!acked) owed = 0
+            return acked
         }
     }
 }

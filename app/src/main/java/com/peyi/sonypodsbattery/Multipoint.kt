@@ -46,6 +46,7 @@ internal object Multipoint {
 
     /** Reads the list, or null when these earbuds don't answer (no multipoint management). */
     fun read(s: SonyBatteryClient.SonySession): PairedDevices? {
+        if (s.v1) return null // v1 headphones don't share their list this way
         for (inq in listOfNotNull(inquired) + listOf(CLASSIC, WITH_CLASS).filter { it != inquired }) {
             val p = s.request(byteArrayOf(GET_PARAM.toByte(), inq.toByte()), timeoutMs = 1_200, type = TABLE2) ?: continue
             val parsed = parse(p, inq == WITH_CLASS) ?: continue

@@ -451,6 +451,11 @@ class SunpodsViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    /** WH-1000XM4: what the CUSTOM button does. The headphones restart to apply it. */
+    fun setCustomButton(index: Int) = change("CUSTOM Button", { it.copy(customButton = index) }) { s, r ->
+        SonyFeaturesV1.setCustomButton(s, r, index)
+    }
+
     fun setNoiseCycle(cycle: NoiseCycle) = change("Noise Control Cycle", { it.copy(noiseCycle = cycle) }) { s, r ->
         SonyFeatures.setNoiseCycle(s, r, cycle)
     }

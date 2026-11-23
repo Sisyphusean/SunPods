@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.5.0
+
+The WH-1000XM4 headphones join, in testing: own a pair? Tell us how it goes.
+
+**New**
+- WH-1000XM4 support: one battery reading across Home, the widgets, the notification and Battery, noise cancelling and Ambient Sound with Focus on Voice, Wind Noise Reduction, the equaliser with CLEAR BASS, DSEE Extreme, sound quality mode, Speak-to-Chat, pause when you take them off, power off when you take them off, touch controls on or off, the CUSTOM button, two devices at once, voice prompts and turn off
+- The WH-1000XM4 speaks Sony's older protocol. SunPods tells which one your headphones speak when it connects, and never sends them a message from the newer one
+- Setup explains how to put the WH-1000XM4 in pairing mode
+
 ## 3.4.0
 
 The WH-1000XM6 headphones join, in testing: own a pair? Tell us how it goes.

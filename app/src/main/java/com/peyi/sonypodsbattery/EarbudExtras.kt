@@ -13,6 +13,8 @@ object VoiceAssistantSetting {
 
     /** The current choice and the choices the earbuds offer, or null if they don't have one. */
     internal fun read(s: SonyBatteryClient.SonySession): Pair<Int?, List<Int>>? {
+        // v1 headphones: SYSTEM type 04 is automatic power off there; the CUSTOM button holds the assistant.
+        if (s.v1) return null
         val options = s.request(bytes(GET_CAPABILITY, TYPE), timeoutMs = 700)?.let(::options) ?: return null
         val now = s.request(bytes(GET_PARAM, TYPE), timeoutMs = 2_000)?.takeIf { it.size >= 3 }?.let { u(it[2]) }
         return now to options
@@ -26,6 +28,7 @@ object VoiceAssistantSetting {
     }
 
     internal fun set(s: SonyBatteryClient.SonySession, value: Int) {
+        if (s.v1) return
         s.command(bytes(SET_PARAM, TYPE, value))
     }
 

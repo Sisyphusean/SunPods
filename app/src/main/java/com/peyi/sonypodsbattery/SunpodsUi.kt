@@ -1512,7 +1512,10 @@ private fun NoiseControl(battery: BatteryState, settings: DeviceSettings, vm: Su
             ) {
                 Column {
                     RowDivider(inset = 20.dp)
-                    ToggleRow(null, "Automatic Wind Noise Reduction", "Cuts wind noise outdoors. Uses a little more battery.", windAuto == true) {
+                    // The WF-1000XM4 adds it to noise cancelling by itself; the WH-1000XM4 uses it instead.
+                    if (settings.mdrV1) ToggleRow(null, "Wind Noise Reduction", "Use it instead of noise cancelling when it's windy outdoors.", windAuto == true) {
+                        vm.setWindReduction(it)
+                    } else ToggleRow(null, "Automatic Wind Noise Reduction", "Cuts wind noise outdoors. Uses a little more battery.", windAuto == true) {
                         vm.setWindReduction(it)
                     }
                 }
@@ -1565,7 +1568,11 @@ private fun NoiseControl(battery: BatteryState, settings: DeviceSettings, vm: Su
         }
         val context = LocalContext.current
         val automation = remember(battery.listeningMode, battery.updatedAt) { AutomationStore.active(context) }
-        Footer(automation?.let { "Set automatically: $it. Choose a mode to take over." } ?: if (hasNcAmbButton) "You can also press the NC/AMB button to switch modes." else "You can also tap the earbuds to switch modes.")
+        Footer(automation?.let { "Set automatically: $it. Choose a mode to take over." } ?: when {
+            EarbudModel.active == EarbudModel.WH_1000XM4 -> "You can also press the CUSTOM button to switch modes."
+            hasNcAmbButton -> "You can also press the NC/AMB button to switch modes."
+            else -> "You can also tap the earbuds to switch modes."
+        })
     }
 }
 
@@ -1917,7 +1924,21 @@ private fun ControlsScreen(settings: DeviceSettings, vm: SunpodsViewModel) {
     val left = settings.touchLeft
     val right = settings.touchRight
 
-    if (!settings.has(Feature.TOUCH) && settings.has(Feature.NC_AMB_BUTTON)) Column {
+    val customOptions = settings.customButtonOptions
+    if (customOptions != null) Column {
+        // The WH-1000XM4's CUSTOM button: noise control or a voice assistant.
+        SunCard {
+            var open by remember { mutableStateOf(false) }
+            NavRow(Icons.Rounded.NoiseAware, "CUSTOM Button", settings.customButton?.let { customOptions.getOrNull(it) }?.let(CustomButton::label) ?: "—") { open = true }
+            if (open) {
+                ChoiceSheet("CUSTOM Button", customOptions.indices.toList(), settings.customButton,
+                    label = { CustomButton.label(customOptions[it]) }, detail = { CustomButton.detail(customOptions[it]) },
+                    onDismiss = { open = false }, onPick = vm::setCustomButton)
+            }
+        }
+        Footer("The CUSTOM button is on the left ear cup. Your headphones restart when you change what it does.")
+    } else if (settings.mdrV1) Unit
+    else if (!settings.has(Feature.TOUCH) && settings.has(Feature.NC_AMB_BUTTON)) Column {
         SunCard { NoiseCycleRow("NC/AMB Button", "NC/AMB Button Cycles Through", settings, vm) }
         Footer("Press the NC/AMB button on the left ear cup to switch. Tap and swipe controls are on the right ear cup.")
     } else Column {
@@ -1984,10 +2005,10 @@ private fun SpeakToChatPage(settings: DeviceSettings, vm: SunpodsViewModel) {
                 }
                 add {
                     var open by remember { mutableStateOf(false) }
-                    NavRow(Icons.Rounded.Timer, "End Chat Mode", settings.speakToChatTimeout?.short ?: "—") { open = true }
+                    NavRow(Icons.Rounded.Timer, "End Chat Mode", settings.speakToChatTimeout?.shortFor(settings.mdrV1) ?: "—") { open = true }
                     if (open) {
                         ChoiceSheet("End Chat Mode After", SpeakToChatTimeout.entries.toList(), settings.speakToChatTimeout,
-                            label = { it.label }, onDismiss = { open = false }) { vm.setSpeakToChatConfig(sensitivity, it) }
+                            label = { it.labelFor(settings.mdrV1) }, onDismiss = { open = false }) { vm.setSpeakToChatConfig(sensitivity, it) }
                     }
                 }
             }
@@ -2286,7 +2307,7 @@ private fun EarbudsGroup(settings: DeviceSettings) {
         AlertDialog(
             onDismissRequest = { confirmOff = false },
             title = { Text("Turn off your ${model.noun}?") },
-            text = { Text(if (model.headphones) "They stay off until you press the power button again." else "They stay off until you put them in the case and take them out again.") },
+            text = { Text(if (model.headphones) "Hold the power button to turn them back on." else "They stay off until you put them in the case and take them out again.") },
             confirmButton = { TextButton(onClick = { confirmOff = false; vm.powerOff { ok -> note = if (ok) null else "Couldn't turn off your ${model.noun}. Make sure they're connected." } }) { Text("Turn Off") } },
             dismissButton = { TextButton(onClick = { confirmOff = false }) { Text("Cancel") } }
         )

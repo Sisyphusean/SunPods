@@ -163,6 +163,7 @@ internal fun budArt(colorCode: Int?, model: EarbudModel = EarbudModel.active): B
         EarbudModel.WF_C710N -> c710nArt(c)
         EarbudModel.WH_1000XM5 -> wh1000xm5Art(c)
         EarbudModel.WH_1000XM6 -> wh1000xm6Art(c)
+        EarbudModel.WH_1000XM4 -> wh1000xm4Art(c)
         EarbudModel.WF_1000XM4 -> wf1000xm4Art(c)
         EarbudModel.WF_1000XM5 -> when (c) {
             0x03 -> BudArt(R.drawable.bud_left_silver, R.drawable.bud_right_silver, R.drawable.bud_case_silver, R.drawable.buds_pair_silver, "silver", R.raw.anim_pair_silver, R.raw.anim_open)
@@ -205,6 +206,13 @@ private fun wh1000xm6Art(c: Int?): BudArt = when (c) {
     0x05 -> BudArt(R.drawable.wh1000xm6_side_blue, R.drawable.wh1000xm6_front_blue, R.drawable.wh1000xm6_case_blue, R.drawable.wh1000xm6_pair_blue, "blue", R.raw.wh1000xm6_anim_pair_black, R.raw.wh1000xm6_anim_open_black, model = EarbudModel.WH_1000XM6)
     0x06 -> BudArt(R.drawable.wh1000xm6_side_pink, R.drawable.wh1000xm6_front_pink, R.drawable.wh1000xm6_case_pink, R.drawable.wh1000xm6_pair_pink, "pink", R.raw.wh1000xm6_anim_pair_black, R.raw.wh1000xm6_anim_open_black, model = EarbudModel.WH_1000XM6)
     else -> BudArt(R.drawable.wh1000xm6_side_black, R.drawable.wh1000xm6_front_black, R.drawable.wh1000xm6_case_black, R.drawable.wh1000xm6_pair_black, "black", R.raw.wh1000xm6_anim_pair_black, R.raw.wh1000xm6_anim_open_black, model = EarbudModel.WH_1000XM6)
+}
+
+/** WH-1000XM4 finishes: Black, Platinum Silver, Midnight Blue and Silent White (Sony's codes are a guess until a pair reports them). */
+private fun wh1000xm4Art(c: Int?): BudArt {
+    val name = when (c) { 0x02 -> "white"; 0x03 -> "silver"; 0x05 -> "blue"; else -> "black" }
+    // A placeholder: stills, clips and the 3D model land with the WH-1000XM4 renders.
+    return BudArt(R.drawable.bud_left, R.drawable.bud_right, R.drawable.bud_case, R.drawable.buds_pair, name, R.raw.anim_pair, R.raw.anim_open, device = EarbudModel.WH_1000XM4.id)
 }
 
 /** The current earbuds' pictures; provided by the app shell from the colour the earbuds report. */

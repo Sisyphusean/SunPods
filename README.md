@@ -1,6 +1,6 @@
 # SunPods
 
-An unofficial, free and open source companion app for the Sony WF-1000XM5, WF-1000XM4, WF-C710N, WH-1000XM5 and WH-1000XM6 on Android.
+An unofficial, free and open source companion app for the Sony WF-1000XM5, WF-1000XM4, WF-C710N, WH-1000XM5, WH-1000XM6 and WH-1000XM4 on Android.
 Not made by or affiliated with Sony.
 
 [![Build](https://github.com/Sisyphusean/SunPods/actions/workflows/android.yml/badge.svg)](https://github.com/Sisyphusean/SunPods/actions/workflows/android.yml)
@@ -60,7 +60,7 @@ new version, and you can turn that off.
 | **WF-1000XM4** | 🧪 Testing | Built from recorded replies (firmware 1.4.2) and tested on simulated earbuds; needs a tester |
 | **WH-1000XM5** | 🧪 Testing | Headphones. Built from Sony's own app and other projects' captures, tested on simulated headphones; needs a tester |
 | **WH-1000XM6** | 🧪 Testing | Headphones. Built from other projects' captures and Sony's own app, tested on simulated headphones; needs a tester |
-| WH-1000XM4 | ⏳ Not yet | |
+| **WH-1000XM4** | 🧪 Testing | Headphones on Sony's older protocol. Built from Sony's v1 command table and other projects' captures, tested on simulated headphones; needs a tester |
 | LinkBuds, LinkBuds S, Fit, Open | ⏳ Not yet | |
 | Earbuds from other brands | ❌ Not supported | Sony only |
 

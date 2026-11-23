@@ -969,6 +969,11 @@ private fun EarbudsStep(
                     HowToRow(i + 1, step)
                 }
             }
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "WF-1000XM4: wear both earbuds and hold both touch sensors for 5 seconds.\nWH-1000XM4: hold the power button for 7 seconds, until the light flashes blue twice.\nOther headphones: hold the power button for 5 seconds, until the light flashes blue.",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center
+            )
             note?.let {
                 Spacer(Modifier.height(16.dp))
                 Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center)
