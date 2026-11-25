@@ -20,7 +20,7 @@ Not made by or affiliated with Sony.
 Get the APK from the [latest release](https://github.com/Sisyphusean/SunPods/releases/latest).
 Android 10 or later.
 
-Open SunPods, pick your device and follow the guided setup (it walks you through pairing or picks up an existing Bluetooth pairing). SunPods connects to one device at a time; to switch later, use **Device > Help and About > Run Setup Again**.
+Open SunPods, pick your device and follow the guided setup (it walks you through pairing or picks up an existing Bluetooth pairing). Have more than one Sony pair? Add extra devices from the Devices tab and switch anytime, or let SunPods follow whichever saved pair connects.
 Close Sony Sound Connect while you use SunPods: Sony earbuds and headphones only talk to one control app at a time.
 
 SunPods tells you when a new version is out. To have updates installed for you, use
