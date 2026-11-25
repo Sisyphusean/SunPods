@@ -150,8 +150,21 @@ internal object OnboardingStore {
 
 internal enum class OnboardingStep { WELCOME, DEVICE, NEARBY, EARBUDS, LEAUDIO, UPDATES, EXTRAS, DONE }
 
-internal fun onboardingSteps(model: EarbudModel, phoneSupportsLeAudio: Boolean): List<OnboardingStep> =
-    OnboardingStep.entries.filter { it != OnboardingStep.LEAUDIO || (phoneSupportsLeAudio && model.supportsLeAudio) }
+internal fun onboardingSteps(
+    model: EarbudModel,
+    phoneSupportsLeAudio: Boolean,
+    addingDevice: Boolean = false,
+    needsBackground: Boolean = true,
+    needsExtras: Boolean = true
+): List<OnboardingStep> = OnboardingStep.entries.filter { s ->
+    when {
+        s == OnboardingStep.LEAUDIO -> phoneSupportsLeAudio && model.supportsLeAudio
+        addingDevice && s == OnboardingStep.WELCOME -> false
+        addingDevice && s == OnboardingStep.UPDATES -> needsBackground
+        addingDevice && s == OnboardingStep.EXTRAS -> needsExtras
+        else -> true
+    }
+}
 
 private fun Context.findActivity(): Activity? {
     var c: Context? = this
@@ -215,17 +228,44 @@ private fun openNotificationSettings(context: Context) = runCatching {
 // -------------------------------------------------------------------------------- flow
 
 @Composable
-internal fun Onboarding(vm: SunpodsViewModel, onDone: () -> Unit) {
-    var step by rememberSaveable { mutableStateOf(OnboardingStep.WELCOME) }
+internal fun Onboarding(
+    vm: SunpodsViewModel,
+    addingDevice: Boolean = false,
+    initialModel: EarbudModel? = null,
+    onCancel: (() -> Unit)? = null,
+    onDone: () -> Unit
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var selectedModel by rememberSaveable { mutableStateOf(EarbudModel.chosen(context) ?: EarbudModel.WF_1000XM5) }
+    val leAudio = remember { LeAudio.support(context) != LeAudio.Support.NOT_SUPPORTED }
+    val needsBackground = remember {
+        !addingDevice || !BackgroundAccess.unrestricted(context) ||
+            (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+    }
+    val needsExtras = remember { !addingDevice || (!LastSeenStore.enabled(context) && !LastSeenStore.promptDismissed(context)) }
+    var selectedModel by rememberSaveable { mutableStateOf(initialModel ?: EarbudModel.chosen(context) ?: EarbudModel.WF_1000XM5) }
     var browsedModel by rememberSaveable { mutableStateOf(selectedModel) }
     var demoOn by remember { mutableStateOf(BuildConfig.TOOLS && SimMode.active(context)) }
-    // The LE Audio page only shows on phones and models that can use it, so it drops out of
-    // order immediately when !selectedModel.supportsLeAudio without progress-bar flicker.
-    val leAudio = remember { LeAudio.support(context) != LeAudio.Support.NOT_SUPPORTED }
-    val order = remember(selectedModel, leAudio) { onboardingSteps(selectedModel, leAudio) }
+    var addedDeviceId by rememberSaveable { mutableStateOf<String?>(null) }
+    val order = remember(selectedModel, leAudio, addingDevice, needsBackground, needsExtras) {
+        onboardingSteps(selectedModel, leAudio, addingDevice, needsBackground, needsExtras)
+    }
+    var step by rememberSaveable {
+        mutableStateOf(
+            if (addingDevice) {
+                if (initialModel != null) {
+                    if (OnboardingStore.hasNearby(context)) OnboardingStep.EARBUDS else OnboardingStep.NEARBY
+                } else OnboardingStep.DEVICE
+            } else OnboardingStep.WELCOME
+        )
+    }
+    LaunchedEffect(addingDevice, initialModel) {
+        if (addingDevice && initialModel != null && addedDeviceId == null) {
+            val added = SavedDevices.add(context, initialModel, activate = true)
+            addedDeviceId = added.id
+            vm.syncDevices()
+        }
+    }
     fun advanceFrom(fromStep: OnboardingStep, steps: List<OnboardingStep>): OnboardingStep {
         val idx = steps.indexOf(fromStep)
         val candidate = steps[(idx + 1).coerceAtMost(steps.lastIndex)]
@@ -242,33 +282,56 @@ internal fun Onboarding(vm: SunpodsViewModel, onDone: () -> Unit) {
         demoOn = enable
     }
     fun selectModelAndNext(picked: EarbudModel) {
-        val cachedModel = EarbudModel.fromName(SettingsStore.modelName(context))
-        val previousChosen = EarbudModel.chosen(context)
-        val switched = (cachedModel != null && cachedModel != picked) || previousChosen != picked
-        if (BuildConfig.TOOLS && demoOn) {
-            SimMode.startDemo(context, picked)
-        } else if (switched) {
-            resetDeviceState(context, "setup: model switched", closeSession = false)
-            scope.launch(Dispatchers.IO) { SonyControlSessionManager.closeForReset(context, "setup: model switched") }
+        if (addingDevice) {
+            addedDeviceId?.let { SavedDevices.remove(context, it) }
+            val added = SavedDevices.add(context, picked, activate = true)
+            addedDeviceId = added.id
+        } else {
+            val cachedModel = EarbudModel.fromName(SettingsStore.modelName(context))
+            val previousChosen = EarbudModel.chosen(context)
+            val switched = (cachedModel != null && cachedModel != picked) || previousChosen != picked
+            if (BuildConfig.TOOLS && demoOn) {
+                SimMode.startDemo(context, picked)
+            } else if (switched) {
+                resetDeviceState(context, "setup: model switched", closeSession = false)
+                scope.launch(Dispatchers.IO) { SonyControlSessionManager.closeForReset(context, "setup: model switched") }
+            }
+            if (SavedDevices.all(context).size <= 1) {
+                SavedDevices.all(context).firstOrNull()?.takeIf { it.model != picked }?.let { SavedDevices.remove(context, it.id) }
+                SavedDevices.add(context, picked, activate = true)
+            }
+            EarbudModel.choose(context, picked)
         }
         selectedModel = picked
         browsedModel = picked
-        EarbudModel.choose(context, picked)
-        vm.reloadCached()
-        step = advanceFrom(OnboardingStep.DEVICE, onboardingSteps(picked, leAudio))
+        vm.syncDevices()
+        step = advanceFrom(
+            OnboardingStep.DEVICE,
+            onboardingSteps(picked, leAudio, addingDevice, needsBackground, needsExtras)
+        )
+    }
+    fun cancelAdd() {
+        addedDeviceId?.let { SavedDevices.remove(context, it) }
+        vm.syncDevices()
+        onCancel?.invoke()
     }
     // Material predictive back: the step shrinks toward the finger, and letting go returns to it.
     var backProgress by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     var backCommitted by remember { mutableStateOf(false) }
-    androidx.activity.compose.PredictiveBackHandler(enabled = step != OnboardingStep.WELCOME) { events ->
+    androidx.activity.compose.PredictiveBackHandler(enabled = addingDevice || step != OnboardingStep.WELCOME) { events ->
         try {
             events.collect { backProgress = it.progress }
             backCommitted = true
-            var prev = order[(order.indexOf(step) - 1).coerceAtLeast(0)]
-            if (prev == OnboardingStep.NEARBY && OnboardingStore.hasNearby(context)) {
-                prev = OnboardingStep.DEVICE
+            val firstStep = order.firstOrNull() ?: OnboardingStep.DEVICE
+            if (addingDevice && (step == firstStep || (initialModel != null && step == OnboardingStep.EARBUDS))) {
+                cancelAdd()
+            } else {
+                var prev = order[(order.indexOf(step) - 1).coerceAtLeast(0)]
+                if (prev == OnboardingStep.NEARBY && OnboardingStore.hasNearby(context)) {
+                    prev = order[(order.indexOf(prev) - 1).coerceAtLeast(0)]
+                }
+                step = prev
             }
-            step = prev
         } catch (e: kotlin.coroutines.cancellation.CancellationException) {
             androidx.compose.animation.core.animate(backProgress, 0f, animationSpec = androidx.compose.animation.core.spring(stiffness = 500f)) { v, _ -> backProgress = v }
         }
@@ -1265,6 +1328,9 @@ private fun DoneStep(vm: SunpodsViewModel, model: EarbudModel, onDone: () -> Uni
         body = if (connected) "Your ${model.noun} are ready." else "SunPods connects as soon as your ${model.noun} do.",
         primary = "Start Using SunPods",
         onPrimary = {
+            if (SavedDevices.findMatching(context, model = model) == null) {
+                SavedDevices.add(context, model, address = EarbudAddresses.classic(context), activate = true)
+            }
             OnboardingStore.setHeroIntroPending(context, connected)
             OnboardingStore.setDone(context, true)
             onDone()

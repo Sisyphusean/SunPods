@@ -112,8 +112,8 @@ object LastSeenStore {
     fun promptDismissed(context: Context): Boolean = prefs(context).getBoolean("prompt_dismissed", false)
     fun dismissPrompt(context: Context) = prefs(context).edit().putBoolean("prompt_dismissed", true).apply()
 
-    fun load(context: Context): LastSeen? {
-        val p = prefs(context)
+    fun load(context: Context, deviceId: String? = null): LastSeen? {
+        val p = prefs(context, deviceId)
         if (!p.contains("time")) return null
         return LastSeen(
             lat = p.getString("lat", null)?.toDoubleOrNull() ?: return null,
@@ -125,8 +125,8 @@ object LastSeenStore {
         )
     }
 
-    fun clear(context: Context) {
-        prefs(context).edit().remove("lat").remove("lng").remove("accuracy").remove("time").remove("seen_until").remove("at_disconnect").apply()
+    fun clear(context: Context, deviceId: String? = null) {
+        prefs(context, deviceId).edit().remove("lat").remove("lng").remove("accuracy").remove("time").remove("seen_until").remove("at_disconnect").apply()
     }
 
     fun hasLocationPermission(context: Context): Boolean =
@@ -137,35 +137,36 @@ object LastSeenStore {
         granted(context, Manifest.permission.ACCESS_BACKGROUND_LOCATION)
 
     /** Saves the spot where the earbuds just disconnected. */
-    suspend fun captureAtDisconnect(context: Context) {
-        stamp(context)
-        val current = load(context)
+    suspend fun captureAtDisconnect(context: Context, deviceId: String? = null) {
+        stamp(context, deviceId)
+        val current = load(context, deviceId)
         if (current != null && current.atDisconnect && System.currentTimeMillis() - current.time < 60_000) return
-        capture(context, atDisconnect = true)
+        capture(context, atDisconnect = true, deviceId = deviceId)
     }
 
     /**
      * While connected, refreshes the "last place they were with you" at most every 30 minutes, and
      * only from a location the phone already worked out for something else. No GPS is switched on.
      */
-    suspend fun captureWhileConnected(context: Context) {
-        stamp(context)
-        val current = load(context)
+    suspend fun captureWhileConnected(context: Context, deviceId: String? = null) {
+        stamp(context, deviceId)
+        val current = load(context, deviceId)
         if (current != null && System.currentTimeMillis() - current.time < CONNECTED_THROTTLE_MS) return
-        capture(context, atDisconnect = false)
+        capture(context, atDisconnect = false, deviceId = deviceId)
     }
 
     /**
      * Notes "still with you" without touching location, so the time stays right even when the
      * place is only refreshed every 30 minutes or a fix at disconnect fails.
      */
-    private fun stamp(context: Context) {
-        if (!enabled(context) || !prefs(context).contains("time")) return
-        prefs(context).edit().putLong("seen_until", System.currentTimeMillis()).apply()
+    private fun stamp(context: Context, deviceId: String? = null) {
+        val p = prefs(context, deviceId)
+        if (!enabled(context) || !p.contains("time")) return
+        p.edit().putLong("seen_until", System.currentTimeMillis()).apply()
     }
 
     @SuppressLint("MissingPermission")
-    private suspend fun capture(context: Context, atDisconnect: Boolean) {
+    private suspend fun capture(context: Context, atDisconnect: Boolean, deviceId: String? = null) {
         if (!enabled(context) || !hasLocationPermission(context)) return
         val fix = try {
             if (atDisconnect) bestFix(context) else passiveFix(context)
@@ -173,7 +174,7 @@ object LastSeenStore {
             DiagnosticsStore.add(context, "Last seen: location not allowed right now")
             null
         } ?: return
-        prefs(context).edit()
+        prefs(context, deviceId).edit()
             .putString("lat", fix.latitude.toString())
             .putString("lng", fix.longitude.toString())
             .putFloat("accuracy", if (fix.hasAccuracy()) fix.accuracy else 0f)
@@ -225,5 +226,6 @@ object LastSeenStore {
     private fun granted(context: Context, permission: String) =
         context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
 
-    private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private fun prefs(context: Context, deviceId: String? = null) =
+        context.getSharedPreferences(SavedDevices.prefsName(context, PREFS, deviceId), Context.MODE_PRIVATE)
 }

@@ -39,10 +39,40 @@ class SunpodsViewModel(application: Application) : AndroidViewModel(application)
 
     private val settingsLock = Mutex()
 
+    private val _savedDevices = MutableStateFlow(SavedDevices.all(application))
+    val savedDevices: StateFlow<List<SavedDevice>> = _savedDevices.asStateFlow()
+
+    private val _activeDeviceId = MutableStateFlow(SavedDevices.activeId(application))
+    val activeDeviceId: StateFlow<String?> = _activeDeviceId.asStateFlow()
+
+    private val _unregisteredConnected = MutableStateFlow<EarbudModel?>(null)
+    val unregisteredConnected: StateFlow<EarbudModel?> = _unregisteredConnected.asStateFlow()
+
+    private var observedBatteryPrefs: android.content.SharedPreferences? = null
+
     // Background refreshes (earbuds connecting, polling, the widget) save to BatteryStore. Follow
     // those saves so the open screen updates by itself instead of waiting for a pull.
     private val batteryListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
         _battery.value = BatteryStore.load(app)
+    }
+
+    private val savedDevicesListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+        val list = SavedDevices.all(app)
+        val active = SavedDevices.activeId(app)
+        _savedDevices.value = list
+        if (_activeDeviceId.value != active) {
+            _activeDeviceId.value = active
+            attachBatteryListener(active)
+        }
+        _battery.value = BatteryStore.load(app, active)
+        _settings.value = SettingsStore.load(app, active)
+    }
+
+    private fun attachBatteryListener(deviceId: String?) {
+        observedBatteryPrefs?.unregisterOnSharedPreferenceChangeListener(batteryListener)
+        val nextPrefs = BatteryStore.prefs(app, deviceId)
+        nextPrefs.registerOnSharedPreferenceChangeListener(batteryListener)
+        observedBatteryPrefs = nextPrefs
     }
 
     /** Bumps whenever the earbuds connect or disconnect, so the screen re-checks the link. */
@@ -54,7 +84,7 @@ class SunpodsViewModel(application: Application) : AndroidViewModel(application)
     private val connectionListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key != "a2dp_state" && key != "state") return@OnSharedPreferenceChangeListener
         _link.value++
-        _battery.value = BatteryStore.load(app)
+        syncDevices()
         if (key == "a2dp_state" &&
             OnboardingStore.done(app) &&
             EarbudConnectionStateStore.a2dpState(app) == A2dpConnectionState.CONNECTED
@@ -72,7 +102,8 @@ class SunpodsViewModel(application: Application) : AndroidViewModel(application)
         Updates.schedule(application)
         // Opening the app also checks the connection, so a problem left from earlier gets fixed.
         ClassicRepair.check(application, "SunPods opened")
-        BatteryStore.prefs(application).registerOnSharedPreferenceChangeListener(batteryListener)
+        SavedDevices.prefs(application).registerOnSharedPreferenceChangeListener(savedDevicesListener)
+        attachBatteryListener(_activeDeviceId.value)
         EarbudConnectionStateStore.prefs(application).registerOnSharedPreferenceChangeListener(connectionListener)
         StartupLog.mark("viewmodel init done")
     }
@@ -98,7 +129,8 @@ class SunpodsViewModel(application: Application) : AndroidViewModel(application)
     }
 
     override fun onCleared() {
-        BatteryStore.prefs(app).unregisterOnSharedPreferenceChangeListener(batteryListener)
+        SavedDevices.prefs(app).unregisterOnSharedPreferenceChangeListener(savedDevicesListener)
+        observedBatteryPrefs?.unregisterOnSharedPreferenceChangeListener(batteryListener)
         EarbudConnectionStateStore.prefs(app).unregisterOnSharedPreferenceChangeListener(connectionListener)
     }
 
@@ -108,6 +140,7 @@ class SunpodsViewModel(application: Application) : AndroidViewModel(application)
      */
     fun refreshIfStale() {
         if (!OnboardingStore.done(app)) return
+        checkUnregisteredConnected()
         val b = _battery.value
         val age = System.currentTimeMillis() - maxOf(b.updatedAt, b.lastCheckedAt)
         if ((age > 60_000 || _settings.value.modelName == null) && audioLinkUp(app)) refreshAll()
@@ -118,8 +151,89 @@ class SunpodsViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun reloadCached() {
-        _battery.value = BatteryStore.load(app)
-        _settings.value = SettingsStore.load(app)
+        syncDevices()
+    }
+
+    fun syncDevices() {
+        val list = SavedDevices.all(app)
+        val active = SavedDevices.activeId(app)
+        _savedDevices.value = list
+        if (_activeDeviceId.value != active) {
+            _activeDeviceId.value = active
+            attachBatteryListener(active)
+        }
+        _battery.value = BatteryStore.load(app, active)
+        _settings.value = SettingsStore.load(app, active)
+        checkUnregisteredConnected()
+    }
+
+    fun selectDevice(id: String) {
+        val chosen = SavedDevices.setActive(app, id) ?: return
+        _savedDevices.value = SavedDevices.all(app)
+        _activeDeviceId.value = chosen.id
+        attachBatteryListener(chosen.id)
+        _battery.value = BatteryStore.load(app, chosen.id)
+        _settings.value = SettingsStore.load(app, chosen.id)
+        _assistant.value = null
+        _nowPlaying.value = null
+        viewModelScope.launch {
+            if (modelAudioLinkUp(app, chosen.model)) refreshAll()
+        }
+    }
+
+    fun renameDevice(id: String, nickname: String?) {
+        _savedDevices.value = SavedDevices.rename(app, id, nickname)
+    }
+
+    fun removeDevice(id: String) {
+        val remaining = SavedDevices.remove(app, id)
+        val active = SavedDevices.activeId(app)
+        _savedDevices.value = remaining
+        _activeDeviceId.value = active
+        attachBatteryListener(active)
+        _battery.value = BatteryStore.load(app, active)
+        _settings.value = SettingsStore.load(app, active)
+        checkUnregisteredConnected()
+    }
+
+    fun dismissUnregisteredBanner(model: EarbudModel) {
+        SavedDevices.dismissBannerModel(app, model)
+        _unregisteredConnected.value = null
+    }
+
+    @android.annotation.SuppressLint("MissingPermission")
+    fun checkUnregisteredConnected() {
+        if (!OnboardingStore.done(app) || !OnboardingStore.hasNearby(app)) {
+            _unregisteredConnected.value = null
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            val saved = SavedDevices.all(app)
+            if (saved.isEmpty()) {
+                _unregisteredConnected.value = null
+                return@launch
+            }
+            val dismissed = SavedDevices.dismissedBannerModel(app)
+            val adapter = android.bluetooth.BluetoothAdapter.getDefaultAdapter()
+            val liveAddrs = buildSet {
+                addAll(A2dpConnectionHelper.connectedNow().mapNotNull { runCatching { it.address }.getOrNull() })
+                if (LeAudio.anyConnected(app)) {
+                    addAll(LeAudio.connectedEarbuds(app).mapNotNull { runCatching { it.address }.getOrNull() })
+                }
+            }
+            val candidate = runCatching {
+                adapter?.bondedDevices.orEmpty().firstNotNullOfOrNull { device ->
+                    val name = runCatching { device.name }.getOrNull() ?: return@firstNotNullOfOrNull null
+                    val addr = runCatching { device.address }.getOrNull() ?: return@firstNotNullOfOrNull null
+                    val model = EarbudModel.fromName(name) ?: return@firstNotNullOfOrNull null
+                    if (addr !in liveAddrs) return@firstNotNullOfOrNull null
+                    if (SavedDevices.findMatching(app, addr, model) != null) return@firstNotNullOfOrNull null
+                    if (model.id == dismissed) return@firstNotNullOfOrNull null
+                    model
+                }
+            }.getOrNull()
+            _unregisteredConnected.value = candidate
+        }
     }
 
     fun refreshAll() {

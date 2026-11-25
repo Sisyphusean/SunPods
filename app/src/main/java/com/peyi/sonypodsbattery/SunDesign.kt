@@ -219,6 +219,9 @@ private fun wh1000xm4Art(c: Int?): BudArt = when (c) {
 /** The current earbuds' pictures; provided by the app shell from the colour the earbuds report. */
 internal val LocalBudArt = staticCompositionLocalOf { budArt(null) }
 
+/** The currently viewed saved device's ID, so per-device remember() caches refresh when switching. */
+internal val LocalActiveDeviceId = staticCompositionLocalOf<String?> { null }
+
 /** Pages one tap deeper than a tab, so each tab stays short. */
 internal enum class Page(val title: String) {
     AUTOMATIONS("Automations"),

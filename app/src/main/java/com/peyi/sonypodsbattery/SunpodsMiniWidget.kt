@@ -39,10 +39,12 @@ import androidx.glance.text.TextStyle
 /** Compact 2x1 battery widget. Tap the levels to refresh, tap the header to open SunPods. */
 class SunpodsMiniWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val pinnedId = WidgetDevicePrefs.claimOrGet(context, id)
+        val pinnedLabel = if (pinnedId != null && SavedDevices.hasMultiple(context)) SavedDevices.byId(context, pinnedId)?.label else null
         provideContent {
             currentState<Preferences>()[REDRAW_AT] // recompose when SonyPodsBatteryWidgetUpdater bumps it
             SunpodsGlanceTheme(context) { palette ->
-                MiniContent(widgetSnapshot(context), palette)
+                MiniContent(widgetSnapshot(context, pinnedId), palette, pinnedLabel)
             }
         }
     }
@@ -53,7 +55,7 @@ class SunpodsMiniWidgetReceiver : GlanceAppWidgetReceiver() {
 }
 
 @Composable
-private fun MiniContent(snapshot: WidgetSnapshot, palette: WidgetPalette) {
+private fun MiniContent(snapshot: WidgetSnapshot, palette: WidgetPalette, deviceLabel: String? = null) {
     val colors = GlanceTheme.colors
     val state = snapshot.state
     val last = snapshot.last
@@ -76,11 +78,11 @@ private fun MiniContent(snapshot: WidgetSnapshot, palette: WidgetPalette) {
                 modifier = GlanceModifier.size(16.dp)
             )
             Text(
-                text = if (!snapshot.connected) "Not Connected" else when (state.listeningMode) {
+                text = if (!snapshot.connected) (deviceLabel?.let { "$it · Away" } ?: "Not Connected") else when (state.listeningMode) {
                     ListeningMode.NOISE_CANCELLING -> "Noise Cancelling"
                     ListeningMode.AMBIENT -> "Ambient Sound ${state.ambientLevel}"
                     ListeningMode.OFF -> "Noise Control Off"
-                    null -> "SunPods"
+                    null -> deviceLabel ?: "SunPods"
                 },
                 style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, color = colors.onSurfaceVariant),
                 maxLines = 1,

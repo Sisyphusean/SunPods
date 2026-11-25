@@ -62,13 +62,15 @@ private sealed interface Switch {
 /** The earbuds' addresses as they report them: Classic first, then one LE address per earbud. */
 internal object EarbudAddresses {
     private const val PREFS = "earbud_addresses"
-    fun save(context: Context, addresses: List<String>) =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("all", addresses.joinToString(",")).apply()
-    fun load(context: Context): List<String> =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("all", null)?.split(",")?.filter { it.isNotBlank() }.orEmpty()
-    fun classic(context: Context): String? = load(context).firstOrNull()
+    private fun prefs(context: Context, deviceId: String? = null) =
+        context.getSharedPreferences(SavedDevices.prefsName(context, PREFS, deviceId), Context.MODE_PRIVATE)
+    fun save(context: Context, addresses: List<String>, deviceId: String? = null) =
+        prefs(context, deviceId).edit().putString("all", addresses.joinToString(",")).apply()
+    fun load(context: Context, deviceId: String? = null): List<String> =
+        prefs(context, deviceId).getString("all", null)?.split(",")?.filter { it.isNotBlank() }.orEmpty()
+    fun classic(context: Context, deviceId: String? = null): String? = load(context, deviceId).firstOrNull()
     /** LE addresses, the random static one first: pairing that earbud makes Android pair the other. */
-    fun le(context: Context): List<String> = load(context).drop(1).distinct().sortedByDescending { isRandom(it) }
+    fun le(context: Context, deviceId: String? = null): List<String> = load(context, deviceId).drop(1).distinct().sortedByDescending { isRandom(it) }
     fun isRandom(address: String) = (address.take(2).toIntOrNull(16) ?: 0) and 0xC0 == 0xC0
 }
 

@@ -116,18 +116,21 @@ object SonyControlSessionManager {
      * Classic, SunPods never opens its LE control channel. Holding that link open after a switch
      * kept the right earbud on LE Audio indefinitely, because it waits for the phone to let go.
      */
-    fun setClassicOnly(context: Context, classicOnly: Boolean) {
-        context.getSharedPreferences("sunpods_connection", Context.MODE_PRIVATE).edit().putBoolean("classic_only", classicOnly).apply()
+    fun setClassicOnly(context: Context, classicOnly: Boolean, deviceId: String? = null) {
+        context.getSharedPreferences("sunpods_connection", Context.MODE_PRIVATE)
+            .edit().putBoolean(SavedDevices.classicOnlyKey(context, deviceId), classicOnly).apply()
     }
 
-    fun classicOnlyKnown(context: Context): Boolean =
-        context.getSharedPreferences("sunpods_connection", Context.MODE_PRIVATE).contains("classic_only")
+    fun classicOnlyKnown(context: Context, deviceId: String? = null): Boolean =
+        context.getSharedPreferences("sunpods_connection", Context.MODE_PRIVATE)
+            .contains(SavedDevices.classicOnlyKey(context, deviceId))
 
-    fun classicOnly(context: Context): Boolean {
+    fun classicOnly(context: Context, deviceId: String? = null): Boolean {
         val p = context.getSharedPreferences("sunpods_connection", Context.MODE_PRIVATE)
-        if (p.contains("classic_only")) return p.getBoolean("classic_only", false)
+        val key = SavedDevices.classicOnlyKey(context, deviceId)
+        if (p.contains(key)) return p.getBoolean(key, false)
         // Installs from before this flag: fall back to the last reading of the earbuds' setting.
-        return SettingsStore.load(context).leOn == false
+        return SettingsStore.load(context, deviceId).leOn == false
     }
 
     /** A switch between Classic and LE Audio just started; the links are expected to be in flux. */
@@ -554,6 +557,9 @@ class SonyBatteryClient(private val context: Context) {
     fun findEarbuds(): BluetoothDevice? {
         SimMode.device(context)?.let { device -> SimMode.model(context)?.let { EarbudModel.noteModelName(it.displayName) }; return device }
         val pick = pickEarbudsWithLive() ?: return null
+        if (pick.isLive) {
+            SavedDevices.activateMatching(context, pick.device.address, pick.name)
+        }
         val chosen = EarbudModel.chosen(context)
         if (pick.device.address != notedAddress && (pick.isLive || chosen == null || pick.model == chosen)) {
             notedAddress = pick.device.address

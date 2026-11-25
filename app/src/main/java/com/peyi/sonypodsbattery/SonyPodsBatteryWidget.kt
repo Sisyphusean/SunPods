@@ -96,9 +96,13 @@ open class SonyPodsBatteryWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val pinnedId = WidgetDevicePrefs.claimOrGet(context, id)
+        val headerTitle = if (pinnedId != null && SavedDevices.hasMultiple(context)) {
+            SavedDevices.byId(context, pinnedId)?.label ?: "SunPods"
+        } else "SunPods"
         provideContent {
             SunpodsGlanceTheme(context) { palette ->
-                val snapshot = widgetSnapshot(context)
+                val snapshot = widgetSnapshot(context, pinnedId)
                 val storedState = snapshot.state
                 val preferences = currentState<Preferences>()
                 preferences[REDRAW_AT]
@@ -121,7 +125,8 @@ open class SonyPodsBatteryWidget : GlanceAppWidget() {
                     refreshing = refreshing,
                     palette = palette,
                     snapshot = snapshot,
-                    controls = controls
+                    controls = controls,
+                    title = headerTitle
                 )
             }
         }
@@ -245,7 +250,8 @@ private fun WidgetContent(
     refreshing: Boolean,
     palette: WidgetPalette,
     snapshot: WidgetSnapshot,
-    controls: Boolean = true
+    controls: Boolean = true,
+    title: String = "SunPods"
 ) {
     val size = LocalSize.current
     val wide = size.width >= 290.dp
@@ -258,7 +264,7 @@ private fun WidgetContent(
             .cornerRadius(24.dp)
             .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
-        Header(state, context, refreshing, snapshot.connected)
+        Header(state, context, refreshing, snapshot.connected, title)
         if (!snapshot.connected) {
             NotConnectedBody(snapshot.last, snapshot.model, palette, GlanceModifier.fillMaxWidth().defaultWeight())
             return@Column
@@ -334,7 +340,7 @@ private fun LastLevel(label: String, level: Int?, palette: WidgetPalette, modifi
 }
 
 @Composable
-private fun Header(state: BatteryState, context: Context, refreshing: Boolean, connected: Boolean) {
+private fun Header(state: BatteryState, context: Context, refreshing: Boolean, connected: Boolean, title: String = "SunPods") {
     val colors = GlanceTheme.colors
     val timestamp = state.lastCheckedAt.takeIf { it != 0L } ?: state.updatedAt
     Row(
@@ -353,8 +359,9 @@ private fun Header(state: BatteryState, context: Context, refreshing: Boolean, c
                 modifier = GlanceModifier.size(20.dp)
             )
             Text(
-                text = "SunPods",
+                text = title,
                 style = titleText.copy(color = colors.onSurface),
+                maxLines = 1,
                 modifier = GlanceModifier.padding(start = 8.dp)
             )
         }

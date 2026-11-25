@@ -1096,17 +1096,20 @@ object SettingsStore {
     private const val PREFS = "device_settings"
     private const val KEY = "json"
 
-    fun clear(context: Context, commit: Boolean = false) {
-        val editor = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear()
+    private fun prefs(context: Context, deviceId: String? = null) =
+        context.getSharedPreferences(SavedDevices.prefsName(context, PREFS, deviceId), Context.MODE_PRIVATE)
+
+    fun clear(context: Context, commit: Boolean = false, deviceId: String? = null) {
+        val editor = prefs(context, deviceId).edit().clear()
         if (commit) editor.commit() else editor.apply()
     }
 
     /** Just the saved model name, without building the whole settings. */
-    fun modelName(context: Context): String? = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)
+    fun modelName(context: Context, deviceId: String? = null): String? = prefs(context, deviceId).getString(KEY, null)
         ?.let { runCatching { org.json.JSONObject(it).optString("model").ifEmpty { null } }.getOrNull() }
 
-    fun load(context: Context): DeviceSettings {
-        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)
+    fun load(context: Context, deviceId: String? = null): DeviceSettings {
+        val raw = prefs(context, deviceId).getString(KEY, null)
             ?: return DeviceSettings()
         return try {
             val o = JSONObject(raw)
@@ -1148,11 +1151,13 @@ object SettingsStore {
         }
     }
 
-    fun save(context: Context, s: DeviceSettings) {
+    fun save(context: Context, s: DeviceSettings, deviceId: String? = null) {
         // Picks up a switch made in Sony's app or by hand, not only SunPods' own.
         // Only a first guess: after that the user's own switch decides. The earbuds can report LE
         // while the phone has them on Classic, and that mustn't turn the Classic repair off.
-        if (!SonyControlSessionManager.classicOnlyKnown(context)) s.leOn?.let { SonyControlSessionManager.setClassicOnly(context, !it) }
+        if (!SonyControlSessionManager.classicOnlyKnown(context, deviceId)) {
+            s.leOn?.let { SonyControlSessionManager.setClassicOnly(context, !it, deviceId) }
+        }
         EarbudModel.noteModelName(s.modelName)
         val o = JSONObject()
         s.modelName?.let { o.put("model", it) }
@@ -1201,7 +1206,7 @@ object SettingsStore {
         if (s.customButtonOptions != null) o.put("cbtnSlot", s.customButtonSlot)
         s.customButtonOptions?.let { o.put("cbtnOpts", org.json.JSONArray(it)) }
         o.put("at", s.readAt)
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, o.toString()).apply()
+        prefs(context, deviceId).edit().putString(KEY, o.toString()).apply()
     }
 }
 

@@ -21,11 +21,11 @@ object BatteryStore {
     private const val PREFS = "battery_state"
 
     /** The saved battery values; listen to it to see refreshes made anywhere in the app. */
-    fun prefs(context: Context): android.content.SharedPreferences =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    fun prefs(context: Context, deviceId: String? = null): android.content.SharedPreferences =
+        context.getSharedPreferences(SavedDevices.prefsName(context, PREFS, deviceId), Context.MODE_PRIVATE)
 
-    fun load(context: Context): BatteryState {
-        val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    fun load(context: Context, deviceId: String? = null): BatteryState {
+        val p = prefs(context, deviceId)
         fun level(key: String) = p.getInt(key, -1).takeIf { it in 0..100 }
         return BatteryState(
             left = level("left"), right = level("right"), case = level("case"),
@@ -41,8 +41,8 @@ object BatteryStore {
         )
     }
 
-    fun save(context: Context, state: BatteryState) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().apply {
+    fun save(context: Context, state: BatteryState, deviceId: String? = null) {
+        prefs(context, deviceId).edit().apply {
             fun putLevel(key: String, value: Int?) {
                 if (value == null) remove(key) else putInt(key, value)
             }
@@ -57,24 +57,25 @@ object BatteryStore {
             putLong("last_checked_at", state.lastCheckedAt)
             putString("status", state.status)
         }.apply()
-        BatteryHistory.record(context, state)
+        BatteryHistory.record(context, state, deviceId)
     }
 
     /** The case reports its level only when the earbuds come out of it, so note when that was. */
-    fun markCaseFresh(context: Context, at: Long = System.currentTimeMillis()) =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong("case_at", at).apply()
+    fun markCaseFresh(context: Context, at: Long = System.currentTimeMillis(), deviceId: String? = null) =
+        prefs(context, deviceId).edit().putLong("case_at", at).apply()
 
-    fun caseAt(context: Context): Long = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong("case_at", 0L)
+    fun caseAt(context: Context, deviceId: String? = null): Long =
+        prefs(context, deviceId).getLong("case_at", 0L)
 
-    fun clearAll(context: Context, commit: Boolean = false) {
-        val editor = prefs(context).edit().clear()
+    fun clearAll(context: Context, commit: Boolean = false, deviceId: String? = null) {
+        val editor = prefs(context, deviceId).edit().clear()
         if (commit) editor.commit() else editor.apply()
     }
 
-    fun clearBatteryValues(context: Context, status: String = "Earbuds disconnected") {
+    fun clearBatteryValues(context: Context, status: String = "Earbuds disconnected", deviceId: String? = null) {
         save(
             context,
-            load(context).copy(
+            load(context, deviceId).copy(
                 left = null,
                 right = null,
                 case = null,
@@ -82,7 +83,8 @@ object BatteryStore {
                 rightCharging = false,
                 caseCharging = false,
                 status = status
-            )
+            ),
+            deviceId = deviceId
         )
     }
 }

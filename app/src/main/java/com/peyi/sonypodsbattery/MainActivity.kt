@@ -23,6 +23,8 @@ class MainActivity : ComponentActivity() {
     private var hasPermission by mutableStateOf(false)
     private var dynamicColor by mutableStateOf(false)
     private var onboarding by mutableStateOf(false)
+    private var showAddDevice by mutableStateOf(false)
+    private var addingDeviceModel by mutableStateOf<EarbudModel?>(null)
     private var animateEntrance by mutableStateOf(false)
 
     private val permissionLauncher = registerForActivityResult(
@@ -71,6 +73,24 @@ class MainActivity : ComponentActivity() {
                         onboarding = false
                         hasPermission = hasBluetoothPermission()
                         vm.setLive(true)
+                        vm.syncDevices()
+                        if (hasPermission) vm.refreshAll()
+                    }
+                    return@SunpodsTheme
+                }
+                if (showAddDevice) {
+                    Onboarding(
+                        vm = vm,
+                        addingDevice = true,
+                        initialModel = addingDeviceModel,
+                        onCancel = { showAddDevice = false; addingDeviceModel = null; vm.syncDevices() }
+                    ) {
+                        animateEntrance = OnboardingStore.heroIntroPending(this@MainActivity)
+                        showAddDevice = false
+                        addingDeviceModel = null
+                        hasPermission = hasBluetoothPermission()
+                        vm.setLive(true)
+                        vm.syncDevices()
                         if (hasPermission) vm.refreshAll()
                     }
                     return@SunpodsTheme
@@ -100,6 +120,10 @@ class MainActivity : ComponentActivity() {
                         vm.setLive(false)
                         vm.reloadCached()
                         onboarding = true
+                    },
+                    onAddDevice = { preselected ->
+                        addingDeviceModel = preselected
+                        showAddDevice = true
                     },
                 )
             }

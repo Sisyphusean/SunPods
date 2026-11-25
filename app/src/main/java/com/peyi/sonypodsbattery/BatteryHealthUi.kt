@@ -47,7 +47,8 @@ private fun hm(hours: Double) = BatteryInsights.formatMinutes((hours * 60).round
 @Composable
 internal fun BatteryHealthCard(refreshKey: Long) {
     val context = LocalContext.current
-    val report by produceState<BatteryHealth.Report?>(null, refreshKey) {
+    val activeId = LocalActiveDeviceId.current
+    val report by produceState<BatteryHealth.Report?>(null, refreshKey, activeId) {
         value = withContext(Dispatchers.IO) {
             runCatching { BatteryHealth.update(context); BatteryHealth.report(context) }.getOrNull()
         }
