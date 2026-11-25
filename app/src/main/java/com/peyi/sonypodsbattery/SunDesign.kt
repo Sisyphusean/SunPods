@@ -209,10 +209,11 @@ private fun wh1000xm6Art(c: Int?): BudArt = when (c) {
 }
 
 /** WH-1000XM4 finishes: Black, Platinum Silver, Midnight Blue and Silent White (Sony's codes are a guess until a pair reports them). */
-private fun wh1000xm4Art(c: Int?): BudArt {
-    val name = when (c) { 0x02 -> "white"; 0x03 -> "silver"; 0x05 -> "blue"; else -> "black" }
-    // A placeholder: stills, clips and the 3D model land with the WH-1000XM4 renders.
-    return BudArt(R.drawable.bud_left, R.drawable.bud_right, R.drawable.bud_case, R.drawable.buds_pair, name, R.raw.anim_pair, R.raw.anim_open, device = EarbudModel.WH_1000XM4.id)
+private fun wh1000xm4Art(c: Int?): BudArt = when (c) {
+    0x03 -> BudArt(R.drawable.wh1000xm5_side_silver, R.drawable.wh1000xm5_front_silver, R.drawable.wh1000xm5_case_silver, R.drawable.wh1000xm5_pair_silver, "silver", R.raw.wh1000xm5_anim_pair_black, R.raw.wh1000xm5_anim_open_black, model = EarbudModel.WH_1000XM4)
+    0x05 -> BudArt(R.drawable.wh1000xm5_side_blue, R.drawable.wh1000xm5_front_blue, R.drawable.wh1000xm5_case_blue, R.drawable.wh1000xm5_pair_blue, "blue", R.raw.wh1000xm5_anim_pair_black, R.raw.wh1000xm5_anim_open_black, model = EarbudModel.WH_1000XM4)
+    0x02 -> BudArt(R.drawable.wh1000xm5_side_silver, R.drawable.wh1000xm5_front_silver, R.drawable.wh1000xm5_case_silver, R.drawable.wh1000xm5_pair_silver, "white", R.raw.wh1000xm5_anim_pair_black, R.raw.wh1000xm5_anim_open_black, model = EarbudModel.WH_1000XM4)
+    else -> BudArt(R.drawable.wh1000xm5_side_black, R.drawable.wh1000xm5_front_black, R.drawable.wh1000xm5_case_black, R.drawable.wh1000xm5_pair_black, "black", R.raw.wh1000xm5_anim_pair_black, R.raw.wh1000xm5_anim_open_black, model = EarbudModel.WH_1000XM4)
 }
 
 /** The current earbuds' pictures; provided by the app shell from the colour the earbuds report. */

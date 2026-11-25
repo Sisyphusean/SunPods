@@ -47,6 +47,10 @@ enum class EarbudModel(
 
     /** The numbered steps for putting them in pairing mode. */
     val pairSteps: List<String> get() = when {
+        this == WH_1000XM4 -> listOf(
+            "Turn the headphones off.",
+            "Press and hold the power button for about 7 seconds, until the light flashes blue twice."
+        )
         headphones -> listOf(
             "Turn the headphones off.",
             "Press and hold the power button for about 5 seconds, until the light flashes blue."

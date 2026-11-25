@@ -74,9 +74,9 @@ class SimulatedWh1000xm4Test {
         assertFalse(EarbudModel.WH_1000XM4.matches("WF-1000XM4"))
         assertFalse(EarbudModel.WH_1000XM4.matches("WH-1000XM5"))
         assertFalse(EarbudModel.WH_1000XM5.matches("WH-1000XM4"))
-        assertTrue(EarbudModel.scanPattern.matcher("WH-1000XM4").matches())
-        assertFalse(EarbudModel.scanPattern.matcher("LE_WH-1000XM4").matches())
-        assertFalse(EarbudModel.scanPattern.matcher("WH-1000XM4C").matches())
+        assertTrue(EarbudModel.WH_1000XM4.namePattern.matcher("WH-1000XM4").matches())
+        assertFalse(EarbudModel.WH_1000XM4.namePattern.matcher("LE_WH-1000XM4").matches())
+        assertFalse(EarbudModel.WH_1000XM4.namePattern.matcher("WH-1000XM4C").matches())
 
         val m = EarbudModel.WH_1000XM4
         assertTrue(m.headphones)

@@ -260,12 +260,15 @@ class SunpodsViewModel(application: Application) : AndroidViewModel(application)
     internal val updateState: StateFlow<SelfUpdate.State> = _updateState.asStateFlow()
 
     init {
-        checkUpdates()
+        checkUpdates(onLaunch = true)
     }
 
-    /** Checks GitHub if due (every 10 min on foreground open/resume, ETag cached). */
-    fun checkUpdates() {
-        viewModelScope.launch { _update.value = Updates.checkIfDue(app)?.takeUnless { Updates.dismissed(app, it.version) } }
+    /** Checks GitHub on launch, or if due on resume (every 10 min, ETag cached). */
+    fun checkUpdates(onLaunch: Boolean = false) {
+        viewModelScope.launch {
+            val release = if (onLaunch) Updates.checkOnLaunch(app) else Updates.checkIfDue(app)
+            _update.value = release?.takeUnless { Updates.dismissed(app, it.version) }
+        }
     }
 
     internal fun setAvailableUpdate(release: Updates.Release?) { _update.value = release }
