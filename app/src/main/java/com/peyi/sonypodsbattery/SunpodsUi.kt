@@ -14,6 +14,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Campaign
@@ -519,7 +522,7 @@ fun SunpodsApp(
         ) {
             androidx.compose.runtime.CompositionLocalProvider(
                 LocalOpenPage provides { go(tab, it) },
-                LocalBudArt provides budArt(settings),
+                LocalBudArt provides budArt(settings, savedDevices.firstOrNull { it.id == activeDeviceId }?.model),
                 LocalActiveDeviceId provides activeDeviceId
             ) {
                 navTransition.AnimatedContent(
@@ -617,6 +620,11 @@ fun SunpodsApp(
                                 }
                             },
                             actions = {
+                                if (shownPage == null && shownTab == Tab.HOME && savedDevices.size <= 1) {
+                                    IconButton(onClick = { buzz(Buzz.TICK); onAddDevice(null) }) {
+                                        Icon(Icons.Rounded.Add, contentDescription = "Add another device")
+                                    }
+                                }
                                 IconButton(onClick = { if (!busy) { buzz(Buzz.TICK); refresh() } }) {
                                     Icon(
                                         Icons.Rounded.Refresh,
@@ -971,11 +979,12 @@ private fun HomeScreen(
     val connected = (battery.left != null || battery.right != null) && linkUp
     Column(verticalArrangement = Arrangement.spacedBy(GroupGap)) {
         Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
+            val heroModelName = activeDevice?.model?.displayName ?: settings.modelName ?: EarbudModel.active.displayName
             SolarHero(
                 mode = battery.listeningMode,
                 ambientLevel = battery.ambientLevel,
                 connected = connected,
-                model = settings.modelName ?: EarbudModel.active.displayName,
+                model = heroModelName,
                 color = LocalBudArt.current.hero3d,
                 device = LocalBudArt.current.device,
                 animateEntrance = animateEntrance,
@@ -2308,6 +2317,21 @@ private fun UnregisteredDeviceCard(model: EarbudModel, onAdd: () -> Unit, onDism
 }
 
 @Composable
+private fun DeviceThumbnail(model: EarbudModel, colorCode: Int?, size: Dp = 40.dp) {
+    Box(
+        Modifier.size(size).clip(CookieShape()).background(MaterialTheme.colorScheme.secondaryContainer),
+        contentAlignment = Alignment.Center
+    ) {
+        Image(
+            painterResource(budArt(colorCode, model).pair),
+            contentDescription = null,
+            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+            modifier = Modifier.size(size * 0.86f)
+        )
+    }
+}
+
+@Composable
 private fun DeviceSwitcherSheet(
     devices: List<SavedDevice>,
     activeId: String?,
@@ -2322,15 +2346,21 @@ private fun DeviceSwitcherSheet(
             devices.forEach { d ->
                 val selected = d.id == activeId
                 val cached = remember(d.id) { BatteryStore.load(context, d.id) }
-                val summary = listOfNotNull(
-                    cached.left?.takeIf { it in 1..100 }?.let { "L $it%" },
-                    cached.right?.takeIf { it in 1..100 }?.let { "R $it%" }
-                ).joinToString(" · ").ifEmpty { d.model.titleNoun }
+                val cachedSettings = remember(d.id) { SettingsStore.load(context, d.id) }
+                val summary = if (d.model.headphones) {
+                    cached.left?.takeIf { it in 1..100 }?.let { "$it%" } ?: d.model.titleNoun
+                } else {
+                    listOfNotNull(
+                        cached.left?.takeIf { it in 1..100 }?.let { "L $it%" },
+                        cached.right?.takeIf { it in 1..100 }?.let { "R $it%" }
+                    ).joinToString(" · ").ifEmpty { d.model.titleNoun }
+                }
                 ListItem(
                     modifier = Modifier.clickable { onSelect(d.id) },
                     headlineContent = { Text(d.label) },
                     supportingContent = { Text(summary) },
-                    leadingContent = { RadioButton(selected = selected, onClick = null) },
+                    leadingContent = { DeviceThumbnail(d.model, cachedSettings.colorCode) },
+                    trailingContent = if (selected) { { Icon(Icons.Rounded.Check, contentDescription = "Active", tint = MaterialTheme.colorScheme.primary) } } else null,
                     colors = TransparentItem
                 )
             }
@@ -2338,7 +2368,11 @@ private fun DeviceSwitcherSheet(
             ListItem(
                 modifier = Modifier.clickable(onClick = onAdd),
                 headlineContent = { Text("Add Another Device") },
-                leadingContent = { Icon(Icons.Rounded.Devices, contentDescription = null) },
+                leadingContent = {
+                    Box(Modifier.size(40.dp).clip(CookieShape()).background(MaterialTheme.colorScheme.surfaceContainerHighest), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.Add, contentDescription = null)
+                    }
+                },
                 colors = TransparentItem
             )
         }
@@ -2347,13 +2381,14 @@ private fun DeviceSwitcherSheet(
 
 @Composable
 private fun SavedDevicesGroup(vm: SunpodsViewModel, onAddDevice: (EarbudModel?) -> Unit) {
+    val context = LocalContext.current
     val devices by vm.savedDevices.collectAsState()
     val activeId by vm.activeDeviceId.collectAsState()
     if (devices.size <= 1) {
         Group(
             null,
             rows = listOf {
-                NavRow(Icons.Rounded.Devices, "Add Another Device", null) { onAddDevice(null) }
+                NavRow(Icons.Rounded.Add, "Add Another Device", null) { onAddDevice(null) }
             }
         )
         return
@@ -2366,35 +2401,63 @@ private fun SavedDevicesGroup(vm: SunpodsViewModel, onAddDevice: (EarbudModel?) 
         "Your Devices",
         rows = devices.map { d ->
             @Composable {
-                NavRow(
-                    if (d.model.headphones) Icons.Rounded.Headphones else Icons.Rounded.Earbuds,
-                    d.label,
-                    if (d.id == activeId) "Active" else ""
-                ) { manageTarget = d }
+                val cachedSettings = remember(d.id) { SettingsStore.load(context, d.id) }
+                val colors = MaterialTheme.colorScheme
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable { manageTarget = d }
+                        .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    DeviceThumbnail(d.model, cachedSettings.colorCode)
+                    Spacer(Modifier.width(14.dp))
+                    Text(d.label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Spacer(Modifier.width(12.dp))
+                    if (d.id == activeId) {
+                        Text("Active", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(end = 6.dp))
+                    }
+                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = colors.outline)
+                }
             }
         } + listOf {
-            NavRow(Icons.Rounded.Devices, "Add Another Device", null) { onAddDevice(null) }
+            NavRow(Icons.Rounded.Add, "Add Another Device", null) { onAddDevice(null) }
         }
     )
     manageTarget?.let { target ->
-        AlertDialog(
+        val cachedSettings = remember(target.id) { SettingsStore.load(context, target.id) }
+        ModalBottomSheet(
             onDismissRequest = { manageTarget = null },
-            title = { Text(target.label) },
-            text = { Text("${target.model.displayName}. Choose an action.") },
-            confirmButton = {
-                TextButton(onClick = { manageTarget = null; if (target.id != activeId) vm.selectDevice(target.id) else { draftName = target.nickname ?: ""; renameTarget = target } }) {
-                    Text(if (target.id != activeId) "Switch to Device" else "Rename")
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ) {
+            Column(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
+                ListItem(
+                    headlineContent = { Text(target.label, style = MaterialTheme.typography.titleLarge) },
+                    supportingContent = { Text(target.model.displayName) },
+                    leadingContent = { DeviceThumbnail(target.model, cachedSettings.colorCode, size = 44.dp) },
+                    colors = TransparentItem
+                )
+                HorizontalDivider(Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
+                if (target.id != activeId) {
+                    ListItem(
+                        modifier = Modifier.clickable { manageTarget = null; vm.selectDevice(target.id) },
+                        headlineContent = { Text("Switch to Device") },
+                        leadingContent = { Icon(Icons.Rounded.SwapHoriz, contentDescription = null) },
+                        colors = TransparentItem
+                    )
                 }
-            },
-            dismissButton = {
-                Row {
-                    if (target.id != activeId) {
-                        TextButton(onClick = { manageTarget = null; draftName = target.nickname ?: ""; renameTarget = target }) { Text("Rename") }
-                    }
-                    TextButton(onClick = { manageTarget = null; removeTarget = target }) { Text("Remove") }
-                }
+                ListItem(
+                    modifier = Modifier.clickable { manageTarget = null; draftName = target.nickname ?: ""; renameTarget = target },
+                    headlineContent = { Text("Rename") },
+                    leadingContent = { Icon(Icons.Rounded.Edit, contentDescription = null) },
+                    colors = TransparentItem
+                )
+                ListItem(
+                    modifier = Modifier.clickable { manageTarget = null; removeTarget = target },
+                    headlineContent = { Text("Remove", color = MaterialTheme.colorScheme.error) },
+                    leadingContent = { Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+                    colors = TransparentItem
+                )
             }
-        )
+        }
     }
     renameTarget?.let { target ->
         AlertDialog(

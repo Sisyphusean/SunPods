@@ -173,7 +173,15 @@ internal fun budArt(colorCode: Int?, model: EarbudModel = EarbudModel.active): B
     }
 }
 
-internal fun budArt(settings: DeviceSettings): BudArt = budArt(settings.colorCode, EarbudModel.fromName(settings.modelName) ?: EarbudModel.active)
+internal fun budArt(settings: DeviceSettings, activeModel: EarbudModel? = null): BudArt {
+    val reported = EarbudModel.fromName(settings.modelName)
+    val resolved = when {
+        activeModel != null && reported == activeModel -> reported
+        activeModel != null -> activeModel
+        else -> reported ?: EarbudModel.active
+    }
+    return budArt(settings.colorCode, resolved)
+}
 
 /** WF-C710N finishes; the 3D hero names them black, white, blue and pink. */
 private fun c710nArt(c: Int?): BudArt = when (c) {

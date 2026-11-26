@@ -243,7 +243,16 @@ internal fun Onboarding(
             (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
     }
     val needsExtras = remember { !addingDevice || (!LastSeenStore.enabled(context) && !LastSeenStore.promptDismissed(context)) }
-    var selectedModel by rememberSaveable { mutableStateOf(initialModel ?: EarbudModel.chosen(context) ?: EarbudModel.WF_1000XM5) }
+    val alreadyAddedModels = remember(addingDevice) {
+        if (addingDevice) SavedDevices.all(context).mapTo(mutableSetOf()) { it.model } else emptySet()
+    }
+    var selectedModel by rememberSaveable {
+        mutableStateOf(
+            initialModel
+                ?: if (addingDevice) EarbudModel.entries.firstOrNull { it !in alreadyAddedModels } ?: EarbudModel.WF_1000XM5
+                else EarbudModel.chosen(context) ?: EarbudModel.WF_1000XM5
+        )
+    }
     var browsedModel by rememberSaveable { mutableStateOf(selectedModel) }
     var demoOn by remember { mutableStateOf(BuildConfig.TOOLS && SimMode.active(context)) }
     var addedDeviceId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -283,9 +292,14 @@ internal fun Onboarding(
     }
     fun selectModelAndNext(picked: EarbudModel) {
         if (addingDevice) {
+            if (picked in alreadyAddedModels) return
             addedDeviceId?.let { SavedDevices.remove(context, it) }
             val added = SavedDevices.add(context, picked, activate = true)
             addedDeviceId = added.id
+            if (BuildConfig.TOOLS && demoOn) {
+                SimMode.switchModel(context, picked)
+            }
+            EarbudModel.choose(context, picked)
         } else {
             val cachedModel = EarbudModel.fromName(SettingsStore.modelName(context))
             val previousChosen = EarbudModel.chosen(context)
@@ -383,6 +397,7 @@ internal fun Onboarding(
                 OnboardingStep.WELCOME -> WelcomeStep(onStart = ::next)
                 OnboardingStep.DEVICE -> DeviceStep(
                     initialModel = selectedModel,
+                    alreadyAddedModels = alreadyAddedModels,
                     onModelChange = { browsedModel = it },
                     onContinue = ::selectModelAndNext
                 )
@@ -571,6 +586,7 @@ private fun Feature(icon: ImageVector, title: String, body: String) {
 @Composable
 private fun DeviceStep(
     initialModel: EarbudModel,
+    alreadyAddedModels: Set<EarbudModel> = emptySet(),
     onModelChange: (EarbudModel) -> Unit,
     onContinue: (EarbudModel) -> Unit,
 ) {
@@ -596,7 +612,8 @@ private fun DeviceStep(
                 val hp = i == 1
                 if (headphones != hp) {
                     headphones = hp
-                    selectedModel = EarbudModel.entries.first { it.headphones == hp }
+                    selectedModel = EarbudModel.entries.firstOrNull { it.headphones == hp && it !in alreadyAddedModels }
+                        ?: EarbudModel.entries.first { it.headphones == hp }
                 }
             }
         )
@@ -619,9 +636,10 @@ private fun DeviceStep(
                     state = pager, modifier = Modifier.fillMaxSize(), key = { models.getOrNull(it)?.id ?: it }
                 ) { page ->
                     val m = models.getOrNull(page) ?: return@HorizontalPager
+                    val alreadyAdded = m in alreadyAddedModels
                     Column(
                         Modifier.fillMaxSize().semantics(mergeDescendants = true) {
-                            contentDescription = "${m.displayName}, ${m.noun}. ${page + 1} of ${models.size}"
+                            contentDescription = "${m.displayName}, ${m.noun}${if (alreadyAdded) ", already added" else ""}. ${page + 1} of ${models.size}"
                             val actions = mutableListOf<CustomAccessibilityAction>()
                             if (page > 0) actions += CustomAccessibilityAction("Previous device") { goTo(page - 1); true }
                             if (page < models.size - 1) actions += CustomAccessibilityAction("Next device") { goTo(page + 1); true }
@@ -633,13 +651,25 @@ private fun DeviceStep(
                             painter = painterResource(budArt(null, m).pair),
                             contentDescription = null,
                             contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                            modifier = Modifier.fillMaxWidth(0.86f).height(heroH)
+                            modifier = Modifier.fillMaxWidth(0.86f).height(heroH).graphicsLayer { alpha = if (alreadyAdded) 0.35f else 1f }
                         )
                         Spacer(Modifier.height(12.dp))
                         Text(
                             m.displayName, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold,
+                            color = colors.onSurface.copy(alpha = if (alreadyAdded) 0.5f else 1f),
                             textAlign = TextAlign.Center, maxLines = 1
                         )
+                        if (alreadyAdded) {
+                            Spacer(Modifier.height(6.dp))
+                            Surface(shape = CircleShape, color = colors.surfaceContainerHighest) {
+                                Text(
+                                    "Already added",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = colors.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
                     }
                 }
                 // Page dots; each is a 48dp target that jumps to its device.
@@ -664,13 +694,16 @@ private fun DeviceStep(
             }
           }
         }
+        val selectedAdded = selectedModel in alreadyAddedModels
         Button(
             onClick = { onContinue(selectedModel) },
+            enabled = !selectedAdded,
             modifier = Modifier.fillMaxWidth().height(56.dp)
-        ) { Text("Continue") }
+        ) { Text(if (selectedAdded) "Already Added" else "Continue") }
         TextButton(onClick = { showAll = true }, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("See All") }
     }
     if (showAll) AllDevicesSheet(
+        alreadyAddedModels = alreadyAddedModels,
         onPick = { m -> showAll = false; selectedModel = m; onContinue(m) },
         onDismiss = { showAll = false }
     )
@@ -711,7 +744,11 @@ private fun FamilySwitch(labels: List<String>, selected: Int, reduceMotion: Bool
 /** Every supported model by series, with search. Everything comes from [EarbudModel.entries]. */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-private fun AllDevicesSheet(onPick: (EarbudModel) -> Unit, onDismiss: () -> Unit) {
+private fun AllDevicesSheet(
+    alreadyAddedModels: Set<EarbudModel> = emptySet(),
+    onPick: (EarbudModel) -> Unit,
+    onDismiss: () -> Unit
+) {
     val colors = MaterialTheme.colorScheme
     var query by rememberSaveable { mutableStateOf("") }
     val groups = remember(query) { groupBySeries(query) }
@@ -745,9 +782,12 @@ private fun AllDevicesSheet(onPick: (EarbudModel) -> Unit, onDismiss: () -> Unit
                     }
                     items(g.models.size, key = { g.models[it].id }) { i ->
                         val m = g.models[i]
+                        val added = m in alreadyAddedModels
                         Row(
-                            Modifier.fillMaxWidth().heightIn(min = 76.dp).clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button) { onPick(m) }
-                                .semantics(mergeDescendants = true) { contentDescription = "${m.displayName}, ${m.noun}" },
+                            Modifier.fillMaxWidth().heightIn(min = 76.dp).clip(RoundedCornerShape(16.dp))
+                                .clickable(enabled = !added, role = Role.Button) { onPick(m) }
+                                .graphicsLayer { alpha = if (added) 0.45f else 1f }
+                                .semantics(mergeDescendants = true) { contentDescription = "${m.displayName}, ${m.noun}${if (added) ", already added" else ""}" },
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             // The model's own black picture on the same tonal cookie as every other icon.
@@ -763,7 +803,7 @@ private fun AllDevicesSheet(onPick: (EarbudModel) -> Unit, onDismiss: () -> Unit
                             Spacer(Modifier.width(14.dp))
                             Column {
                                 Text(m.displayName, style = MaterialTheme.typography.titleSmall)
-                                Text(m.titleNoun, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                                Text(if (added) "Already added" else m.titleNoun, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                             }
                         }
                     }
@@ -1032,11 +1072,6 @@ private fun EarbudsStep(
                     HowToRow(i + 1, step)
                 }
             }
-            Spacer(Modifier.height(12.dp))
-            Text(
-                "WF-1000XM4: wear both earbuds and hold both touch sensors for 5 seconds.\nWH-1000XM4: hold the power button for 7 seconds, until the light flashes blue twice.\nOther headphones: hold the power button for 5 seconds, until the light flashes blue.",
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center
-            )
             note?.let {
                 Spacer(Modifier.height(16.dp))
                 Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center)

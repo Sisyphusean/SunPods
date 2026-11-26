@@ -65,4 +65,18 @@ class SavedDevicesTest {
         assertTrue(OnboardingStep.LEAUDIO in quickAdd)
         assertTrue(OnboardingStep.DONE in quickAdd)
     }
+
+    @Test fun `selectBondedDeviceIndex switches cleanly when two Sony models are both connected`() {
+        val xm4 = BondedDeviceInfo("AA:BB:CC:00:00:01", EarbudModel.WH_1000XM4, isLive = true, isClassic = true)
+        val xm5 = BondedDeviceInfo("AA:BB:CC:00:00:02", EarbudModel.WF_1000XM5, isLive = true, isClassic = true)
+        val list = listOf(xm4, xm5)
+
+        // When user switches active device to WF-1000XM5 even with a stale lastPick on XM4, XM5 wins.
+        assertEquals(1, selectBondedDeviceIndex(list, EarbudModel.WF_1000XM5, xm4.address, xm5.address))
+        assertEquals(0, selectBondedDeviceIndex(list, EarbudModel.WH_1000XM4, xm5.address, xm4.address))
+
+        // When only one is live (other disconnected) and active points at the disconnected one, the live one still answers.
+        val xm4Off = xm4.copy(isLive = false)
+        assertEquals(1, selectBondedDeviceIndex(listOf(xm4Off, xm5), EarbudModel.WH_1000XM4, xm4.address, xm4.address))
+    }
 }

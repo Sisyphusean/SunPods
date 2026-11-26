@@ -7,15 +7,17 @@ import {
   weldPolarSeamNormals,
 } from "./geometryUtils.js";
 
+// Two-tier WH-1000XM4 conical oval frustum: steep sculpted lower housing rising cleanly to a shoulder step,
+// then a gently crowned broad oval outer touch plate (never a spherical ball).
 const OUTER_SHELL_DOME_SPLINE = new THREE.SplineCurve([
   new THREE.Vector2(0.0, 1.0),
-  new THREE.Vector2(0.24, 0.985),
-  new THREE.Vector2(0.44, 0.942),
-  new THREE.Vector2(0.62, 0.870),
-  new THREE.Vector2(0.77, 0.768),
-  new THREE.Vector2(0.89, 0.620),
-  new THREE.Vector2(0.962, 0.435),
-  new THREE.Vector2(0.996, 0.220),
+  new THREE.Vector2(0.28, 0.992),
+  new THREE.Vector2(0.52, 0.968),
+  new THREE.Vector2(0.68, 0.922),
+  new THREE.Vector2(0.75, 0.855),
+  new THREE.Vector2(0.83, 0.680),
+  new THREE.Vector2(0.92, 0.450),
+  new THREE.Vector2(0.985, 0.210),
   new THREE.Vector2(1.0, 0.0),
 ]);
 
@@ -147,26 +149,23 @@ function orientObjectOnShellFrame(targetObject, surfaceFrame, surfaceInset = 0) 
 }
 
 function createSignaturePillMicBezel(sideSign, materials) {
-  // WH-1000XM4 iconic copper/champagne metallic pill mic grille near upper-front of each outer shell.
-  const surfaceFrame = evaluateShellSurfaceFrame(0.54, Math.PI * 0.34, sideSign);
+  // Subtle recessed WH-1000XM4 champagne/bronze pill mic grille sitting flush on the chamfer shoulder.
+  const surfaceFrame = evaluateShellSurfaceFrame(0.56, Math.PI * 0.34, sideSign);
   const micGroup = new THREE.Group();
   micGroup.name = `${sideSign > 0 ? "left" : "right"}SignatureMicGrille`;
-  orientObjectOnShellFrame(micGroup, surfaceFrame, 0.0005);
+  orientObjectOnShellFrame(micGroup, surfaceFrame, 0.0002);
 
-  const slotLength = 0.088;
-  const slotWidth = 0.032;
+  const slotLength = 0.072;
+  const slotWidth = 0.024;
 
-  const outerBezelShape = createStadiumShape(slotLength + 0.012, slotWidth + 0.012);
+  const outerBezelShape = createStadiumShape(slotLength + 0.006, slotWidth + 0.006);
   outerBezelShape.holes.push(createStadiumShape(slotLength, slotWidth));
   const bezelGeo = new THREE.ExtrudeGeometry(outerBezelShape, {
-    depth: 0.0045,
-    bevelEnabled: true,
-    bevelThickness: 0.0012,
-    bevelSize: 0.0012,
-    bevelSegments: 2,
+    depth: 0.0022,
+    bevelEnabled: false,
     curveSegments: 14,
   });
-  bezelGeo.translate(0, 0, -0.0020);
+  bezelGeo.translate(0, 0, -0.0012);
   const bezelMesh = new THREE.Mesh(bezelGeo, materials.metallicAccentMaterial);
   bezelMesh.name = "micMetallicBezel";
 
@@ -175,8 +174,8 @@ function createSignaturePillMicBezel(sideSign, materials) {
   const cavityMesh = new THREE.Mesh(cavityGeo, materials.recessedCavityMaterial);
   cavityMesh.name = "micRecessedCavity";
 
-  const grilleGeo = new THREE.ShapeGeometry(createStadiumShape(slotLength * 0.88, slotWidth * 0.80), 12);
-  grilleGeo.translate(0, 0, 0.0006);
+  const grilleGeo = new THREE.ShapeGeometry(createStadiumShape(slotLength * 0.90, slotWidth * 0.82), 12);
+  grilleGeo.translate(0, 0, 0.0004);
   const grilleMesh = new THREE.Mesh(grilleGeo, materials.micGrilleMaterial);
   grilleMesh.name = "micFineMesh";
 

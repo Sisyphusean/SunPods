@@ -123,27 +123,28 @@ internal fun Hero3D(
     // Suppress the standalone-buds placeholder while starting closed for the unpack entrance.
     val suppressPlaceholder = wantEntrance || state.pendingUnpack || targetProgress > 0.5f
     val snapKey = if (centered) "centered" else "buds"
-    val placeholder = if (state.drawn || suppressPlaceholder) null else remember(shownDevice, color, snapKey) { HeroSnapshots.load(context, shownDevice, color, snapKey) }
+    val placeholder = remember(shownDevice, color, snapKey) { HeroSnapshots.load(context, shownDevice, color, snapKey) }
+    val showPlaceholder = placeholder != null && !suppressPlaceholder && (!state.drawn || !state.snapped)
     if (cycling && isOwner) LaunchedEffect(state.drawn, state.snapped) {
         if (!state.drawn || !state.snapped) return@LaunchedEffect
         while (true) { kotlinx.coroutines.delay(CYCLE_MS); step++ }
     }
-    val cover = androidx.compose.animation.core.animateFloatAsState(
-        if (state.drawn) 0f else 1f, androidx.compose.animation.core.tween(240), label = "heroCover"
-    )
     var revealed by remember { mutableStateOf(reduceMotion || (placeholder != null && state.snapped)) }
-    LaunchedEffect(state.drawn, state.snapped, isOwner, placeholder, reduceMotion) {
+    LaunchedEffect(state.drawn, state.snapped, state.awaitingSnap, isOwner, placeholder, reduceMotion) {
         if (reduceMotion) {
             revealed = true
-        } else if (placeholder != null && state.drawn) {
+        } else if (placeholder != null && state.drawn && (!state.awaitingSnap || state.snapped)) {
             revealed = true
-        } else if (state.drawn && state.snapped && isOwner) {
+        } else if (state.drawn && (!state.awaitingSnap || state.snapped) && isOwner) {
             withFrameNanos { }
             revealed = true
         } else {
             revealed = false
         }
     }
+    val cover = androidx.compose.animation.core.animateFloatAsState(
+        if (revealed) 0f else 1f, androidx.compose.animation.core.tween(240), label = "heroCover"
+    )
     val webAlpha by androidx.compose.animation.core.animateFloatAsState(
         if (revealed) 1f else 0f,
         if (reduceMotion) androidx.compose.animation.core.snap() else androidx.compose.animation.core.tween(260),
@@ -165,7 +166,7 @@ internal fun Hero3D(
             // A page change can build the next screen's hero before this one is released; only the last host lets go.
             onRelease = { view -> if (--state.hosts <= 0) (view.parent as? android.view.ViewGroup)?.removeView(view) },
         )
-        if (placeholder != null) androidx.compose.foundation.Image(
+        if ((showPlaceholder || cover.value > 0.01f) && placeholder != null && !suppressPlaceholder) androidx.compose.foundation.Image(
             placeholder, contentDescription = null,
             contentScale = androidx.compose.ui.layout.ContentScale.Fit,
             modifier = Modifier.matchParentSize().graphicsLayer { alpha = cover.value }
@@ -348,6 +349,8 @@ private class Hero3DState {
         sentDevice = device; sentColor = color
         sentCaseProgress = initialCaseProgress
         sentCentered = centered; sentW = 0f; sentH = 0f
+        snapped = true
+        awaitingSnap = false
     }
 
     fun sync(forceSnap: Boolean = false) {

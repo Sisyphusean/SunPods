@@ -83,11 +83,14 @@ for (const clip of which === 'both' ? ['open', 'pair'] : [which]) {
       };
       const [yb, pb] = await page.evaluate(`window.XMCLIP.facing('powerButton')`);
       const hero = await page.evaluate(`(async () => { const d = await window.sunpods.debugMod('wh1000xm4', false); return d.M.HERO.rot; })()`);
+      // Keep the camera at a natural side-rear 3/4 pitch so the full WH-1000XM4 silhouette reads clearly
+      // (never flipping straight underneath the earcups).
+      const sidePitch = Math.max(-20, Math.min(14, pb * 0.25));
       aim = {
-        hero: [hero[0], hero[1], hero[2], 0, 0, 2.25],
-        button: await centre([yb + 20, pb - 10, 0, 0, 0, 2.55], 'powerButton'),
-        led: await centre([yb + 16, pb - 8, 0, 0, 0, 2.50], 'statusLed'),
-        ledClose: await centre([yb + 14, pb - 7, 0, 0, 0, 2.58], 'statusLed'),
+        hero: [hero[0], hero[1], hero[2], 0, 0, 2.20],
+        button: await centre([yb + 22, sidePitch - 6, 0, 0, 0, 2.25], 'powerButton'),
+        led: await centre([yb + 18, sidePitch - 4, 0, 0, 0, 2.25], 'statusLed'),
+        ledClose: await centre([yb + 16, sidePitch - 3, 0, 0, 0, 2.32], 'statusLed'),
       };
     }
     const n = clip === 'open' ? 120 : 210;

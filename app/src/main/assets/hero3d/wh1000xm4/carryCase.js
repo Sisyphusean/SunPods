@@ -10,11 +10,12 @@ import {
 } from "./textures.js";
 
 const CASE_DIMENSIONS = {
-  halfWidthX: 1.04,
+  // True Sony WH-1000XM4 zippered hard-shell travel case: elongated D-oval planform, crisp flat shell plateaus.
+  halfWidthX: 0.90,
   halfDepthZ: 1.24,
-  seamHeightY: 0.36,
-  rearSpineZ: -1.16,
-  frontApexZ: 1.16,
+  seamHeightY: 0.27,
+  rearSpineZ: -1.14,
+  frontApexZ: 1.18,
   perimeterSampleCount: 160,
   maxLidOpenRadians: THREE.MathUtils.degToRad(156),
 };
@@ -67,9 +68,9 @@ function resolveCaseColorwayKey(name) {
 function evaluateCasePerimeterPoint(thetaRadians) {
   const sinTheta = Math.sin(thetaRadians);
   const cosTheta = Math.cos(thetaRadians);
-  const dShapeFactor = cosTheta < 0 ? 0.90 : 1.0 + 0.08 * cosTheta;
-  const x = CASE_DIMENSIONS.halfWidthX * Math.sign(sinTheta) * Math.pow(Math.abs(sinTheta), 0.90);
-  const z = CASE_DIMENSIONS.halfDepthZ * Math.sign(cosTheta) * Math.pow(Math.abs(cosTheta), 0.94) * dShapeFactor;
+  const dShapeFactor = cosTheta < 0 ? 0.92 : 1.0 + 0.06 * cosTheta;
+  const x = CASE_DIMENSIONS.halfWidthX * Math.sign(sinTheta) * Math.pow(Math.abs(sinTheta), 0.92);
+  const z = CASE_DIMENSIONS.halfDepthZ * Math.sign(cosTheta) * Math.pow(Math.abs(cosTheta), 0.96) * dShapeFactor;
   return new THREE.Vector2(x, z);
 }
 
@@ -137,30 +138,30 @@ function createZipperPullTab(trimMaterial, darkMaterial, wordmarkTexture) {
   const pullGroup = new THREE.Group();
   pullGroup.name = "carryCaseZipperPull";
 
-  const sliderBody = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.045, 0.055), trimMaterial);
-  const pullPlateGeo = new THREE.BoxGeometry(0.115, 0.014, 0.068);
+  // Compact low-profile slider head + flat-tucked SONY zipper tab hugging the perimeter seam.
+  const sliderBody = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.032, 0.040), darkMaterial);
+  const pullPlateGeo = new THREE.BoxGeometry(0.082, 0.010, 0.048);
   const pullPlate = new THREE.Mesh(pullPlateGeo, trimMaterial);
-  pullPlate.position.set(0.088, -0.004, 0);
+  pullPlate.position.set(0.056, -0.010, 0);
+  pullPlate.rotation.z = -0.35;
 
   const wordmarkMat = new THREE.MeshStandardMaterial({
     map: wordmarkTexture,
     color: trimMaterial.color,
     transparent: true,
     alphaTest: 0.1,
-    roughness: 0.3,
-    metalness: 0.6,
+    roughness: 0.35,
+    metalness: 0.55,
     polygonOffset: true,
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -1,
   });
-  const logoPlane = new THREE.Mesh(new THREE.PlaneGeometry(0.085, 0.032), wordmarkMat);
+  const logoPlane = new THREE.Mesh(new THREE.PlaneGeometry(0.062, 0.022), wordmarkMat);
   logoPlane.rotation.x = -Math.PI / 2;
-  logoPlane.position.set(0.088, 0.005, 0);
+  logoPlane.position.set(0.056, -0.004, 0);
+  logoPlane.rotation.y = 0;
 
-  const bridgeRing = new THREE.Mesh(new THREE.TorusGeometry(0.018, 0.005, 8, 16), darkMaterial);
-  bridgeRing.position.set(0.034, 0, 0);
-
-  pullGroup.add(sliderBody, pullPlate, logoPlane, bridgeRing);
+  pullGroup.add(sliderBody, pullPlate, logoPlane);
   return { pullGroup, wordmarkMat };
 }
 
@@ -249,13 +250,14 @@ export function createCarryCaseModel(initialColorway = "black", options = {}) {
 
   const lowerOuterProfiles = [
     { scaleX: 0.001, scaleZ: 0.001, heightY: 0.012 },
-    { scaleX: 0.52, scaleZ: 0.52, heightY: 0.014 },
-    { scaleX: 0.80, scaleZ: 0.80, heightY: 0.026 },
-    { scaleX: 0.94, scaleZ: 0.94, heightY: 0.072 },
-    { scaleX: 0.992, scaleZ: 0.992, heightY: 0.18 },
-    { scaleX: 1.0, scaleZ: 1.0, heightY: CASE_DIMENSIONS.seamHeightY },
-    { scaleX: 0.978, scaleZ: 0.978, heightY: CASE_DIMENSIONS.seamHeightY + 0.004 },
-    { scaleX: 0.955, scaleZ: 0.955, heightY: CASE_DIMENSIONS.seamHeightY - 0.004 },
+    { scaleX: 0.34, scaleZ: 0.34, heightY: 0.014 },
+    { scaleX: 0.62, scaleZ: 0.62, heightY: 0.020 },
+    { scaleX: 0.84, scaleZ: 0.84, heightY: 0.036 },
+    { scaleX: 0.945, scaleZ: 0.945, heightY: 0.076 },
+    { scaleX: 0.992, scaleZ: 0.992, heightY: 0.158 },
+    { scaleX: 1.0, scaleZ: 1.0, heightY: CASE_DIMENSIONS.seamHeightY - 0.014 },
+    { scaleX: 0.972, scaleZ: 0.972, heightY: CASE_DIMENSIONS.seamHeightY - 0.004 },
+    { scaleX: 0.950, scaleZ: 0.950, heightY: CASE_DIMENSIONS.seamHeightY - 0.004 },
   ];
   const lowerShellMesh = new THREE.Mesh(
     createLoftedShellGeometry(perimeterPoints, lowerOuterProfiles, false, false, true),
@@ -264,9 +266,9 @@ export function createCarryCaseModel(initialColorway = "black", options = {}) {
   lowerShellMesh.name = "carryCaseLowerShell";
 
   const lowerInnerProfiles = [
-    { scaleX: 0.955, scaleZ: 0.955, heightY: CASE_DIMENSIONS.seamHeightY - 0.004 },
-    { scaleX: 0.945, scaleZ: 0.945, heightY: 0.22 },
-    { scaleX: 0.92, scaleZ: 0.92, heightY: 0.07 },
+    { scaleX: 0.950, scaleZ: 0.950, heightY: CASE_DIMENSIONS.seamHeightY - 0.004 },
+    { scaleX: 0.940, scaleZ: 0.940, heightY: 0.17 },
+    { scaleX: 0.915, scaleZ: 0.915, heightY: 0.065 },
     { scaleX: 0.84, scaleZ: 0.84, heightY: 0.04 },
   ];
   const lowerInnerWallMesh = new THREE.Mesh(
@@ -276,7 +278,7 @@ export function createCarryCaseModel(initialColorway = "black", options = {}) {
   lowerInnerWallMesh.name = "carryCaseLowerInnerWall";
 
   const lowerZipperTrackMesh = new THREE.Mesh(
-    createPerimeterZipperBandGeometry(perimeterPoints, CASE_DIMENSIONS.seamHeightY - 0.006, 1.003, 0.014),
+    createPerimeterZipperBandGeometry(perimeterPoints, CASE_DIMENSIONS.seamHeightY - 0.008, 0.998, 0.012),
     zipperTeethMaterial,
   );
   lowerZipperTrackMesh.name = "carryCaseLowerZipperTrack";
@@ -285,28 +287,28 @@ export function createCarryCaseModel(initialColorway = "black", options = {}) {
   const interiorTrayGroup = new THREE.Group();
   interiorTrayGroup.name = "carryCaseInteriorTray";
 
-  const trayGeo = new THREE.CylinderGeometry(0.95, 0.92, 0.024, 48);
-  trayGeo.scale(1.0, 1, 1.16);
+  const trayGeo = new THREE.CylinderGeometry(0.82, 0.80, 0.022, 48);
+  trayGeo.scale(1.0, 1, 1.32);
   const baseTrayMesh = new THREE.Mesh(trayGeo, interiorFeltMaterial);
-  baseTrayMesh.position.y = 0.055;
+  baseTrayMesh.position.y = 0.052;
 
   const yDividerMesh = new THREE.Mesh(createInteriorYDividerGeometry(), interiorFeltMaterial);
-  yDividerMesh.position.set(0, 0.14, 0.06);
-  yDividerMesh.scale.set(0.75, 0.45, 0.75);
+  yDividerMesh.position.set(0, 0.125, 0.04);
+  yDividerMesh.scale.set(0.68, 0.42, 0.68);
   yDividerMesh.name = "carryCaseYDivider";
 
   interiorTrayGroup.add(baseTrayMesh, yDividerMesh);
 
   // Subtle flat fabric hanging loop tab tucked flush at rear-right spine seam.
-  const loopGeo = new THREE.TorusGeometry(0.064, 0.014, 8, 20, Math.PI * 1.15);
+  const loopGeo = new THREE.TorusGeometry(0.055, 0.012, 8, 20, Math.PI * 1.15);
   const sideLoopMesh = new THREE.Mesh(loopGeo, seamLipMaterial);
-  sideLoopMesh.position.set(0.86, CASE_DIMENSIONS.seamHeightY, CASE_DIMENSIONS.rearSpineZ * 0.56);
+  sideLoopMesh.position.set(0.76, CASE_DIMENSIONS.seamHeightY, CASE_DIMENSIONS.rearSpineZ * 0.56);
   sideLoopMesh.rotation.set(Math.PI / 2, 0, -Math.PI * 0.42);
   sideLoopMesh.name = "carryCaseSideRibbonLoop";
 
-  const spineHingeMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.60, 12), wovenFabricMaterial);
+  const spineHingeMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.52, 12), wovenFabricMaterial);
   spineHingeMesh.rotation.z = Math.PI / 2;
-  spineHingeMesh.position.set(0, CASE_DIMENSIONS.seamHeightY, CASE_DIMENSIONS.rearSpineZ + 0.05);
+  spineHingeMesh.position.set(0, CASE_DIMENSIONS.seamHeightY, CASE_DIMENSIONS.rearSpineZ + 0.06);
   spineHingeMesh.name = "carryCaseRearSpineHinge";
 
   const { pullGroup: zipperPullGroup, wordmarkMat: zipperPullLogoMat } = createZipperPullTab(
@@ -315,28 +317,28 @@ export function createCarryCaseModel(initialColorway = "black", options = {}) {
     zipperLogoTex,
   );
   const pullPos = evaluateCasePerimeterPoint(Math.PI * 0.30);
-  zipperPullGroup.position.set(pullPos.x * 1.00, CASE_DIMENSIONS.seamHeightY + 0.004, pullPos.y * 1.00);
-  zipperPullGroup.rotation.set(0, -Math.PI * 0.22, -0.18);
+  zipperPullGroup.position.set(pullPos.x * 0.995, CASE_DIMENSIONS.seamHeightY, pullPos.y * 0.995);
+  zipperPullGroup.rotation.set(0, -Math.PI * 0.22, -0.10);
 
   const lidPivot = new THREE.Group();
   lidPivot.name = "carryCaseLidPivot";
-  lidPivot.position.set(0, CASE_DIMENSIONS.seamHeightY, CASE_DIMENSIONS.rearSpineZ + 0.05);
+  lidPivot.position.set(0, CASE_DIMENSIONS.seamHeightY, CASE_DIMENSIONS.rearSpineZ + 0.06);
 
   const lidLocalOffsetGroup = new THREE.Group();
-  lidLocalOffsetGroup.position.set(0, -CASE_DIMENSIONS.seamHeightY, -(CASE_DIMENSIONS.rearSpineZ + 0.05));
+  lidLocalOffsetGroup.position.set(0, -CASE_DIMENSIONS.seamHeightY, -(CASE_DIMENSIONS.rearSpineZ + 0.06));
   lidPivot.add(lidLocalOffsetGroup);
 
+  // Crisp flat-crowned upper lid with rounded hard-shell shoulder bevels.
   const upperShellProfiles = [
-    { scaleX: 0.955, scaleZ: 0.955, heightY: CASE_DIMENSIONS.seamHeightY + 0.004 },
-    { scaleX: 0.978, scaleZ: 0.978, heightY: CASE_DIMENSIONS.seamHeightY - 0.004 },
-    { scaleX: 1.0, scaleZ: 1.0, heightY: CASE_DIMENSIONS.seamHeightY },
-    { scaleX: 1.0, scaleZ: 1.0, heightY: 0.44 },
-    { scaleX: 0.972, scaleZ: 0.972, heightY: 0.56 },
-    { scaleX: 0.895, scaleZ: 0.895, heightY: 0.65 },
-    { scaleX: 0.72, scaleZ: 0.72, heightY: 0.695 },
-    { scaleX: 0.46, scaleZ: 0.46, heightY: 0.715 },
-    { scaleX: 0.20, scaleZ: 0.20, heightY: 0.720 },
-    { scaleX: 0.001, scaleZ: 0.001, heightY: 0.722 },
+    { scaleX: 0.950, scaleZ: 0.950, heightY: CASE_DIMENSIONS.seamHeightY + 0.004 },
+    { scaleX: 0.972, scaleZ: 0.972, heightY: CASE_DIMENSIONS.seamHeightY + 0.004 },
+    { scaleX: 1.0, scaleZ: 1.0, heightY: CASE_DIMENSIONS.seamHeightY + 0.014 },
+    { scaleX: 0.992, scaleZ: 0.992, heightY: 0.405 },
+    { scaleX: 0.945, scaleZ: 0.945, heightY: 0.488 },
+    { scaleX: 0.84, scaleZ: 0.84, heightY: 0.528 },
+    { scaleX: 0.62, scaleZ: 0.62, heightY: 0.544 },
+    { scaleX: 0.34, scaleZ: 0.34, heightY: 0.550 },
+    { scaleX: 0.001, scaleZ: 0.001, heightY: 0.552 },
   ];
   const upperShellMesh = new THREE.Mesh(
     createLoftedShellGeometry(perimeterPoints, upperShellProfiles, false, false),
@@ -345,19 +347,18 @@ export function createCarryCaseModel(initialColorway = "black", options = {}) {
   upperShellMesh.name = "carryCaseUpperShell";
 
   const upperZipperTrackMesh = new THREE.Mesh(
-    createPerimeterZipperBandGeometry(perimeterPoints, CASE_DIMENSIONS.seamHeightY + 0.006, 1.003, 0.014),
+    createPerimeterZipperBandGeometry(perimeterPoints, CASE_DIMENSIONS.seamHeightY + 0.008, 0.998, 0.012),
     zipperTeethMaterial,
   );
   upperZipperTrackMesh.name = "carryCaseUpperZipperTrack";
 
   const lidInnerLinerProfiles = [
-    { scaleX: 0.955, scaleZ: 0.955, heightY: CASE_DIMENSIONS.seamHeightY + 0.004 },
-    { scaleX: 0.935, scaleZ: 0.935, heightY: 0.51 },
-    { scaleX: 0.86, scaleZ: 0.86, heightY: 0.62 },
-    { scaleX: 0.68, scaleZ: 0.68, heightY: 0.662 },
-    { scaleX: 0.42, scaleZ: 0.42, heightY: 0.680 },
-    { scaleX: 0.16, scaleZ: 0.16, heightY: 0.685 },
-    { scaleX: 0.001, scaleZ: 0.001, heightY: 0.688 },
+    { scaleX: 0.950, scaleZ: 0.950, heightY: CASE_DIMENSIONS.seamHeightY + 0.004 },
+    { scaleX: 0.930, scaleZ: 0.930, heightY: 0.415 },
+    { scaleX: 0.85, scaleZ: 0.85, heightY: 0.485 },
+    { scaleX: 0.68, scaleZ: 0.68, heightY: 0.512 },
+    { scaleX: 0.42, scaleZ: 0.42, heightY: 0.520 },
+    { scaleX: 0.001, scaleZ: 0.001, heightY: 0.522 },
   ];
   const lidInnerLinerGeometry = createLoftedShellGeometry(perimeterPoints, lidInnerLinerProfiles, false, false);
   const linerIndexAttr = lidInnerLinerGeometry.getIndex();
@@ -438,9 +439,9 @@ export function createCarryCaseModel(initialColorway = "black", options = {}) {
   }
 
   function getSeatedHeadphonePose() {
-    // Rotate headband crown toward +X inside the oval tray so folded earcups fill the center pocket without protruding.
+    // Rotate headband crown toward +X inside the elongated oval tray so folded earcups fill the center pocket cleanly.
     return {
-      position: new THREE.Vector3(-0.78, 0.26, 0.06),
+      position: new THREE.Vector3(-0.74, 0.22, 0.04),
       rotation: new THREE.Euler(-Math.PI / 2, 0, -Math.PI / 2, "XYZ"),
     };
   }

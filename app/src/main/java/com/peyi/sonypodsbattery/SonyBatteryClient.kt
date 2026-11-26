@@ -1024,8 +1024,8 @@ internal fun selectBondedDeviceIndex(
         else -> indexed
     }
     val chosenMatch =
-        lastPickAddress?.let { addr -> pool.firstOrNull { it.value.address == addr } }
-            ?: savedClassicAddress?.let { addr -> pool.firstOrNull { it.value.address.equals(addr, true) } }
+        savedClassicAddress?.let { addr -> pool.firstOrNull { it.value.address.equals(addr, true) } }
+            ?: lastPickAddress?.let { addr -> pool.firstOrNull { it.value.address == addr } }
             ?: pool.firstOrNull { it.value.isClassic }
             ?: pool.first()
     return chosenMatch.index

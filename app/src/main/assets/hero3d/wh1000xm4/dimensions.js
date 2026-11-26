@@ -4,51 +4,51 @@ export { clampUnitRange } from "./geometryUtils.js";
 
 export const HEADPHONE_DIMENSIONS = {
   // 1 Three.js unit equals 10 cm in physical scale.
-  // WH-1000XM4 wide rounded padded headband arch tapering cleanly into metallic slider collars.
+  // WH-1000XM4 sculpted headband arch: structured outer shell + plush underside crown cushion.
   headbandArchControlPoints: [
-    new THREE.Vector3(-0.655, 1.225, 0),
-    new THREE.Vector3(-0.690, 1.430, 0),
-    new THREE.Vector3(-0.575, 1.670, 0),
-    new THREE.Vector3(-0.338, 1.860, 0),
-    new THREE.Vector3(0, 1.935, 0),
-    new THREE.Vector3(0.338, 1.860, 0),
-    new THREE.Vector3(0.575, 1.670, 0),
-    new THREE.Vector3(0.690, 1.430, 0),
-    new THREE.Vector3(0.655, 1.225, 0),
+    new THREE.Vector3(-0.650, 1.235, 0),
+    new THREE.Vector3(-0.692, 1.445, 0),
+    new THREE.Vector3(-0.580, 1.685, 0),
+    new THREE.Vector3(-0.340, 1.875, 0),
+    new THREE.Vector3(0, 1.948, 0),
+    new THREE.Vector3(0.340, 1.875, 0),
+    new THREE.Vector3(0.580, 1.685, 0),
+    new THREE.Vector3(0.692, 1.445, 0),
+    new THREE.Vector3(0.650, 1.235, 0),
   ],
-  headbandCrownHalfWidthZ: 0.148,
-  headbandTipHalfWidthZ: 0.106,
+  headbandCrownHalfWidthZ: 0.132,
+  headbandTipHalfWidthZ: 0.100,
   headbandCrownHalfThicknessR: 0.056,
   headbandTipHalfThicknessR: 0.042,
 
-  // Flat stainless steel slider blade + compact flared SONY shoulder + flush sculpted fork yoke.
-  sliderRadius: 0.034,
+  // Flat-oval stainless steel slider band + sleek flared SONY shoulder + flush sculpted fork yoke.
+  sliderRadius: 0.032,
   sliderScaleX: 0.56,
   sliderScaleZ: 1.54,
   sliderTopAnchorY: 0.035,
-  sliderBaseExposedLength: 0.020,
+  sliderBaseExposedLength: 0.018,
   sliderMaxExtension: 0.20,
 
-  shoulderHeightY: 0.125,
-  shoulderWidthZ: 0.138,
-  shoulderThicknessX: 0.072,
+  shoulderHeightY: 0.128,
+  shoulderWidthZ: 0.134,
+  shoulderThicknessX: 0.068,
 
-  yokeDropY: 0.034,
-  yokeSpanHalfZ: 0.345,
-  yokeArmHalfThick: 0.017,
+  yokeDropY: 0.032,
+  yokeSpanHalfZ: 0.340,
+  yokeArmHalfThick: 0.016,
   yokeArmHalfWidth: 0.024,
   earcupFoldInwardAngleRadians: THREE.MathUtils.degToRad(58),
 
-  // Classic XM4 fuller oval earcup nested tightly under the sculpted fork with natural front angle.
-  earcupHalfHeightY: 0.452,
-  earcupHalfDepthZ: 0.388,
-  earcupShellThicknessX: 0.256,
-  earcupInwardTiltRadians: 0.145,
-  earcupSweepInwardTiltRadians: 0.065,
-  earcupForwardSweepRadians: 0.07,
+  // Classic two-tier WH-1000XM4 frustum earcup: sloped lower wall into crisp shoulder & gently crowned touch plate.
+  earcupHalfHeightY: 0.464,
+  earcupHalfDepthZ: 0.376,
+  earcupShellThicknessX: 0.242,
+  earcupInwardTiltRadians: 0.140,
+  earcupSweepInwardTiltRadians: 0.060,
+  earcupForwardSweepRadians: 0.070,
   earcupFlatFoldAngleRadians: Math.PI * 0.49,
 
-  earpadDepthX: 0.156,
+  earpadDepthX: 0.158,
   earpadInnerHalfHeightY: 0.285,
-  earpadInnerHalfDepthZ: 0.198,
+  earpadInnerHalfDepthZ: 0.194,
 };

@@ -171,21 +171,20 @@ function createHeadbandEndCap(tipPosition, downwardTangent, sideSign, materials)
   const domeMesh = new THREE.Mesh(domeGeometry, materials.leatheretteMaterial);
   domeMesh.name = `${sideLabel}TipDome`;
 
-  // Signature WH-1000XM4 slim metallic trim collar ringing the bottom of each headband tip.
+  // Subtle flush metallic hairline insert at headband exit (matches Sony's understated collar accent).
   const collarRingGeometry = buildLoftedGeometry({
-    ringCount: 4,
+    ringCount: 3,
     segmentCount: 36,
     fillVertex(_r, _s, uCoord, vCoord, positions, uvs) {
       const theta = uCoord * Math.PI * 2;
-      const rx = HEADPHONE_DIMENSIONS.headbandTipHalfThicknessR * 1.035;
-      const rz = HEADPHONE_DIMENSIONS.headbandTipHalfWidthZ * 1.028;
+      const rx = HEADPHONE_DIMENSIONS.headbandTipHalfThicknessR * 0.995;
+      const rz = HEADPHONE_DIMENSIONS.headbandTipHalfWidthZ * 0.995;
       const pt = evalSuperellipse(Math.cos(theta), Math.sin(theta), rx, rz, 2 / 2.6);
-      const flare = 1 + 0.03 * Math.sin(vCoord * Math.PI);
-      positions.push(pt.x * flare, 0.008 - vCoord * 0.020, pt.y * flare);
+      positions.push(pt.x, -0.008 - vCoord * 0.008, pt.y);
       uvs.push(uCoord, vCoord);
     },
   });
-  const metallicCollarMesh = new THREE.Mesh(collarRingGeometry, materials.metallicAccentMaterial);
+  const metallicCollarMesh = new THREE.Mesh(collarRingGeometry, materials.seamMaterial);
   metallicCollarMesh.name = `${sideLabel}TipMetallicCollar`;
 
   const exitSocketGeometry = new THREE.CylinderGeometry(
@@ -278,8 +277,34 @@ export function createHeadbandAssembly(materials) {
     crossSectionProfile,
     scratchVectors,
   );
-  const headbandBandMesh = new THREE.Mesh(headbandBandGeometry, materials.leatheretteMaterial);
-  headbandBandMesh.name = "headbandLeatherOuter";
+  const headbandBandMesh = new THREE.Mesh(headbandBandGeometry, materials.matteShellMaterial);
+  headbandBandMesh.name = "headbandShellOuter";
+
+  // Plush stitched leatherette cushion hugging the inner underside of the crown arch.
+  const cushionSteps = 56;
+  const cushionRadial = 20;
+  const cushionGeo = buildLoftedGeometry({
+    ringCount: cushionSteps,
+    segmentCount: cushionRadial,
+    flipWinding: false,
+    fillVertex(_r, _s, uCoord, vCoord, positions, uvs) {
+      const u = THREE.MathUtils.lerp(0.14, 0.86, vCoord);
+      const endFade = Math.sin(vCoord * Math.PI);
+      const taper = Math.pow(endFade, 0.35);
+      const centerPt = archCurve.getPointAt(u);
+      const tan = archCurve.getTangentAt(u);
+      const out = new THREE.Vector3().crossVectors(tan, scratchVectors.depthAxisVector).normalize();
+      const phi = uCoord * Math.PI * 2;
+      const localR = -0.022 * taper + Math.cos(phi) * 0.024 * taper;
+      const localZ = Math.sin(phi) * HEADPHONE_DIMENSIONS.headbandCrownHalfWidthZ * 0.84 * taper;
+      const p = centerPt.clone().addScaledVector(out, localR);
+      p.z += localZ;
+      positions.push(p.x, p.y, p.z);
+      uvs.push(uCoord * 2, vCoord * 4);
+    },
+  });
+  const innerCushionMesh = new THREE.Mesh(cushionGeo, materials.leatheretteMaterial);
+  innerCushionMesh.name = "headbandInnerCushion";
 
   const rightTipPosition = archCurve.getPointAt(0);
   const rightDownwardTangent = archCurve.getTangentAt(0).negate().normalize();
@@ -300,7 +325,7 @@ export function createHeadbandAssembly(materials) {
     materials,
   );
 
-  headbandAssembly.add(headbandBandMesh, rightEndCap, leftEndCap);
+  headbandAssembly.add(headbandBandMesh, innerCushionMesh, rightEndCap, leftEndCap);
 
   const leftTipAnchor = {
     position: leftTipPosition,

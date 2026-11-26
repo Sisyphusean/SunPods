@@ -168,7 +168,11 @@ class SunpodsViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun selectDevice(id: String) {
+        SonyBatteryClient.clearPickCache()
         val chosen = SavedDevices.setActive(app, id) ?: return
+        if (BuildConfig.TOOLS && SimMode.active(app)) {
+            SimMode.switchModel(app, chosen.model)
+        }
         _savedDevices.value = SavedDevices.all(app)
         _activeDeviceId.value = chosen.id
         attachBatteryListener(chosen.id)
@@ -177,7 +181,7 @@ class SunpodsViewModel(application: Application) : AndroidViewModel(application)
         _assistant.value = null
         _nowPlaying.value = null
         viewModelScope.launch {
-            if (modelAudioLinkUp(app, chosen.model)) refreshAll()
+            if ((BuildConfig.TOOLS && SimMode.active(app)) || modelAudioLinkUp(app, chosen.model)) refreshAll()
         }
     }
 

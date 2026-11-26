@@ -11,10 +11,19 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 
@@ -67,65 +76,75 @@ class MainActivity : ComponentActivity() {
         animateEntrance = OnboardingStore.heroIntroPending(this)
         setContent {
             SunpodsTheme(dynamicColor = dynamicColor) {
-                if (onboarding) {
-                    Onboarding(vm) {
-                        animateEntrance = OnboardingStore.heroIntroPending(this@MainActivity)
-                        onboarding = false
-                        hasPermission = hasBluetoothPermission()
-                        vm.setLive(true)
-                        vm.syncDevices()
-                        if (hasPermission) vm.refreshAll()
+                Box(Modifier.fillMaxSize()) {
+                    if (!onboarding) {
+                        SunpodsApp(
+                            vm = vm,
+                            hasPermission = hasPermission,
+                            onRequestPermission = ::askForPermissions,
+                            onShareDiagnostics = ::shareDiagnostics,
+                            onOpenBluetoothSettings = { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) },
+                            dynamicColor = dynamicColor,
+                            onDynamicColorChange = { on ->
+                                dynamicColor = on
+                                getSharedPreferences("ui", MODE_PRIVATE).edit().putBoolean("dynamic_color", on).commit()
+                                // Widgets follow the same colour choice as the app.
+                                lifecycleScope.launch { SonyPodsBatteryWidgetUpdater.updateAll(applicationContext) }
+                            },
+                            animateEntrance = animateEntrance,
+                            onEntrancePlayed = {
+                                animateEntrance = false
+                                OnboardingStore.setHeroIntroPending(this@MainActivity, false)
+                            },
+                            onRunSetupAgain = {
+                                OnboardingStore.setHeroIntroPending(this@MainActivity, false)
+                                OnboardingStore.setDone(this@MainActivity, false)
+                                if (BuildConfig.TOOLS) SimMode.stopDemo(this@MainActivity)
+                                vm.setLive(false)
+                                vm.reloadCached()
+                                onboarding = true
+                            },
+                            onAddDevice = { preselected ->
+                                addingDeviceModel = preselected
+                                showAddDevice = true
+                            },
+                        )
                     }
-                    return@SunpodsTheme
-                }
-                if (showAddDevice) {
-                    Onboarding(
-                        vm = vm,
-                        addingDevice = true,
-                        initialModel = addingDeviceModel,
-                        onCancel = { showAddDevice = false; addingDeviceModel = null; vm.syncDevices() }
+                    AnimatedVisibility(
+                        visible = onboarding,
+                        enter = fadeIn(tween(240, easing = Motion.Arrive)),
+                        exit = fadeOut(tween(260, easing = Motion.Leave))
                     ) {
-                        animateEntrance = OnboardingStore.heroIntroPending(this@MainActivity)
-                        showAddDevice = false
-                        addingDeviceModel = null
-                        hasPermission = hasBluetoothPermission()
-                        vm.setLive(true)
-                        vm.syncDevices()
-                        if (hasPermission) vm.refreshAll()
+                        Onboarding(vm) {
+                            animateEntrance = OnboardingStore.heroIntroPending(this@MainActivity)
+                            onboarding = false
+                            hasPermission = hasBluetoothPermission()
+                            vm.setLive(true)
+                            vm.syncDevices()
+                            if (hasPermission) vm.refreshAll()
+                        }
                     }
-                    return@SunpodsTheme
+                    AnimatedVisibility(
+                        visible = showAddDevice && !onboarding,
+                        enter = slideInHorizontally(tween(380, easing = Motion.Arrive)) { it } + fadeIn(tween(200)),
+                        exit = slideOutHorizontally(tween(320, easing = Motion.Leave)) { it } + fadeOut(tween(180))
+                    ) {
+                        Onboarding(
+                            vm = vm,
+                            addingDevice = true,
+                            initialModel = addingDeviceModel,
+                            onCancel = { showAddDevice = false; addingDeviceModel = null; vm.syncDevices() }
+                        ) {
+                            animateEntrance = OnboardingStore.heroIntroPending(this@MainActivity)
+                            showAddDevice = false
+                            addingDeviceModel = null
+                            hasPermission = hasBluetoothPermission()
+                            vm.setLive(true)
+                            vm.syncDevices()
+                            if (hasPermission || (BuildConfig.TOOLS && SimMode.active(this@MainActivity))) vm.refreshAll()
+                        }
+                    }
                 }
-                SunpodsApp(
-                    vm = vm,
-                    hasPermission = hasPermission,
-                    onRequestPermission = ::askForPermissions,
-                    onShareDiagnostics = ::shareDiagnostics,
-                    onOpenBluetoothSettings = { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) },
-                    dynamicColor = dynamicColor,
-                    onDynamicColorChange = { on ->
-                        dynamicColor = on
-                        getSharedPreferences("ui", MODE_PRIVATE).edit().putBoolean("dynamic_color", on).commit()
-                        // Widgets follow the same colour choice as the app.
-                        lifecycleScope.launch { SonyPodsBatteryWidgetUpdater.updateAll(applicationContext) }
-                    },
-                    animateEntrance = animateEntrance,
-                    onEntrancePlayed = {
-                        animateEntrance = false
-                        OnboardingStore.setHeroIntroPending(this@MainActivity, false)
-                    },
-                    onRunSetupAgain = {
-                        OnboardingStore.setHeroIntroPending(this@MainActivity, false)
-                        OnboardingStore.setDone(this@MainActivity, false)
-                        if (BuildConfig.TOOLS) SimMode.stopDemo(this@MainActivity)
-                        vm.setLive(false)
-                        vm.reloadCached()
-                        onboarding = true
-                    },
-                    onAddDevice = { preselected ->
-                        addingDeviceModel = preselected
-                        showAddDevice = true
-                    },
-                )
             }
         }
         StartupLog.mark("setContent done")

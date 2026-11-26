@@ -311,6 +311,14 @@ internal fun SimMode.startDemo(context: android.content.Context, model: EarbudMo
     resetDemoDevice(context)
 }
 
+/** Switch simulated device model during multi-device switching or adding without wiping other slots' saved data. */
+internal fun SimMode.switchModel(context: android.content.Context, model: EarbudModel) {
+    if (!BuildConfig.TOOLS) return
+    context.getSharedPreferences("sunpods_ui", android.content.Context.MODE_PRIVATE).edit()
+        .putString("sim_model", model.id).putInt("sim_color", 0x01).apply()
+    SimMode.forgetState()
+}
+
 /** End the demo pair and forget the pick, for "Run Setup Again". */
 internal fun SimMode.stopDemo(context: android.content.Context) {
     if (!BuildConfig.TOOLS) return
