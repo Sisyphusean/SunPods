@@ -658,23 +658,17 @@ private object SonyCommandCoordinator {
 
     private suspend fun executeRefresh(command: SonyCommand.Refresh): BatteryState {
         val app = command.context.applicationContext
-        val previous = BatteryStore.load(app)
         val client = SonyBatteryClient(app)
         val checkedAt = if (!command.automatic) System.currentTimeMillis() else 0L
-        fun checkedState(state: BatteryState): BatteryState =
-            if (checkedAt == 0L) state else state.copy(lastCheckedAt = checkedAt)
-        fun persistCheckedState(state: BatteryState): BatteryState {
-            val checked = checkedState(state)
-            if (checkedAt != 0L) BatteryStore.save(app, checked)
-            return checked
-        }
 
         if (command.postInteraction) postInteractionRefreshQueued = false
         if (command.a2dpTriggered) a2dpRefreshQueued = false
         if (command.automatic && command.automaticGeneration != automaticWorkGeneration) {
             DiagnosticsStore.add(app, "Automatic refresh skipped: stale disconnect work")
             command.onComplete?.invoke()
-            return persistCheckedState(previous)
+            val prev = BatteryStore.load(app)
+            if (checkedAt != 0L) BatteryStore.save(app, prev.copy(lastCheckedAt = checkedAt))
+            return if (checkedAt == 0L) prev else prev.copy(lastCheckedAt = checkedAt)
         }
 
         val manualReconnectAttempt = !command.automatic &&
@@ -690,6 +684,31 @@ private object SonyCommandCoordinator {
         // Bind A2DP before picking, so the pick can prefer the paired entry that's actually playing.
         A2dpConnectionHelper.ensureBound(app)
         val target = command.device ?: client.findEarbuds()
+        val hasSaved = SavedDevices.all(app).isNotEmpty()
+        val matched = if (target != null && hasSaved) {
+            val targetName = runCatching { target.name }.getOrNull()
+            val targetAddr = runCatching { target.address }.getOrNull()
+            SavedDevices.findMatching(app, targetAddr, EarbudModel.fromName(targetName))
+        } else null
+        if (command.device != null && matched != null) {
+            SavedDevices.activateMatching(app, command.device)
+        } else if (target != null && hasSaved && matched == null) {
+            val targetName = runCatching { target.name }.getOrNull()
+            if (EarbudModel.fromName(targetName) != null) {
+                DiagnosticsStore.add(app, "Refresh skipped for unregistered model $targetName to protect saved devices")
+                command.onComplete?.invoke()
+                return BatteryStore.load(app)
+            }
+        }
+        val targetId = matched?.id ?: SavedDevices.activeId(app)
+        val previous = BatteryStore.load(app, targetId)
+        fun checkedState(state: BatteryState): BatteryState =
+            if (checkedAt == 0L) state else state.copy(lastCheckedAt = checkedAt)
+        fun persistCheckedState(state: BatteryState): BatteryState {
+            val checked = checkedState(state)
+            if (checkedAt != 0L) BatteryStore.save(app, checked, targetId)
+            return checked
+        }
         if (target != null) {
             val onA2dp = A2dpConnectionHelper.isConnected(app, target)
             val manual = !command.automatic
@@ -765,10 +784,10 @@ private object SonyCommandCoordinator {
             EarbudConnectionStateStore.a2dpState(app) == A2dpConnectionState.DISCONNECTED
         ) {
             command.onComplete?.invoke()
-            return BatteryStore.load(app)
+            return BatteryStore.load(app, targetId)
         }
 
-        BatteryStore.save(app, state)
+        BatteryStore.save(app, state, targetId)
         SonyPodsBatteryWidgetUpdater.syncReportedMode(app, AudioMode.fromListeningMode(state.listeningMode))
         val batteryDataChanged = state.left != previous.left ||
             state.right != previous.right ||

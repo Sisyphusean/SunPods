@@ -1,6 +1,6 @@
 # SunPods
 
-An unofficial, free and open source companion app for the Sony WF-1000XM5, WF-1000XM4, WF-C710N, WH-1000XM5 and WH-1000XM6 on Android.
+An unofficial, free and open source companion app for the Sony WF-1000XM5, WF-1000XM4, WF-C710N, WH-1000XM5, WH-1000XM6 and WH-1000XM4 on Android.
 Not made by or affiliated with Sony.
 
 [![Build](https://github.com/Sisyphusean/SunPods/actions/workflows/android.yml/badge.svg)](https://github.com/Sisyphusean/SunPods/actions/workflows/android.yml)
@@ -20,7 +20,7 @@ Not made by or affiliated with Sony.
 Get the APK from the [latest release](https://github.com/Sisyphusean/SunPods/releases/latest).
 Android 10 or later.
 
-Open SunPods, pick your device and follow the guided setup (it walks you through pairing or picks up an existing Bluetooth pairing). SunPods connects to one device at a time; to switch later, use **Device > Help and About > Run Setup Again**.
+Open SunPods, pick your device and follow the guided setup (it walks you through pairing or picks up an existing Bluetooth pairing). Have more than one Sony pair? Add extra devices from the Devices tab and switch anytime, or let SunPods follow whichever saved pair connects.
 Close Sony Sound Connect while you use SunPods: Sony earbuds and headphones only talk to one control app at a time.
 
 SunPods tells you when a new version is out. To have updates installed for you, use
@@ -60,7 +60,7 @@ new version, and you can turn that off.
 | **WF-1000XM4** | 🧪 Testing | Built from recorded replies (firmware 1.4.2) and tested on simulated earbuds; needs a tester |
 | **WH-1000XM5** | 🧪 Testing | Headphones. Built from Sony's own app and other projects' captures, tested on simulated headphones; needs a tester |
 | **WH-1000XM6** | 🧪 Testing | Headphones. Built from other projects' captures and Sony's own app, tested on simulated headphones; needs a tester |
-| WH-1000XM4 | ⏳ Not yet | |
+| **WH-1000XM4** | 🧪 Testing | Headphones on Sony's older protocol. Built from Sony's v1 command table and other projects' captures, tested on simulated headphones; needs a tester |
 | LinkBuds, LinkBuds S, Fit, Open | ⏳ Not yet | |
 | Earbuds from other brands | ❌ Not supported | Sony only |
 

@@ -7,15 +7,21 @@ package com.peyi.sonypodsbattery
  * Function codes are Sound Connect's FunctionType values; the second byte of each pair isn't used.
  * The list can differ by connection: the WF-1000XM5 lists fewer functions over LE Audio.
  */
-internal data class SupportedFunctions(val table1: Set<Int>, val table2: Set<Int>?) {
+internal data class SupportedFunctions(
+    val table1: Set<Int>, val table2: Set<Int>?,
+    /** MDR v1 (the WH-1000XM4): [table1] holds [FnV1] codes, one byte each, and there is no table 2. */
+    val v1: Boolean = false
+) {
     fun has1(vararg codes: Int) = codes.any { it in table1 }
     /** Table 2 features count as there when the earbuds didn't answer for table 2 (an older pair). */
     fun has2(vararg codes: Int) = table2 == null || codes.any { it in table2 }
     fun has2Any(codes: IntRange) = table2 == null || codes.any { it in table2 }
     /** Safe Listening's inquired type: the listed T2 function minus 0x50 (0x52 headband = 02, 0x53 TWS = 03). */
     val safeListeningType: Int? get() = table2?.firstOrNull { it in 0x51..0x53 }?.minus(0x50)
-    /** The NC/ASM inquired type the listed noise control function is driven on. */
-    val ncAsmType: Int? get() = table1.firstNotNullOfOrNull(Fn::ncAsmType)
+    /** Whether the list offers [feature], read with the table of the protocol it came in. */
+    fun has(feature: Feature): Boolean = if (v1) feature.v1(table1) else feature.test(this)
+    /** The NC/ASM inquired type the listed noise control function is driven on (v2 only; v1 uses type 02). */
+    val ncAsmType: Int? get() = if (v1) null else table1.firstNotNullOfOrNull(Fn::ncAsmType)
 
     /** Sorted hex, for saving with the settings: "29 2a 6b ..." */
     fun encode1(): String = table1.sorted().joinToString(" ") { "%02x".format(it) }
@@ -36,6 +42,8 @@ internal data class SupportedFunctions(val table1: Set<Int>, val table2: Set<Int
         fun decode(hex: String?): Set<Int>? = hex?.split(' ')?.filter { it.isNotBlank() }?.map { it.toInt(16) }?.toSet()
 
         fun read(s: SonyBatteryClient.SonySession): SupportedFunctions? {
+            // v1 headphones: one byte per function, and no table 2 list to ask for.
+            if (s.v1) return FnV1.parse(s.request(byteArrayOf(GET.toByte(), 0x00), timeoutMs = 1_000))?.let { SupportedFunctions(it, null, v1 = true) }
             val t1 = parse(s.request(byteArrayOf(GET.toByte(), 0x00), timeoutMs = 1_000)) ?: return null
             val t2 = parse(s.request(byteArrayOf(GET.toByte(), 0x00), timeoutMs = 800, type = SonyProtocol.DATA_MDR_NO2))
             return SupportedFunctions(t1, t2)

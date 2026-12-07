@@ -124,28 +124,38 @@ class EarbudConnectionReceiver : BroadcastReceiver() {
             DiagnosticsStore.add(context.applicationContext, "Ignored Bluetooth event: $deviceLabel")
             return
         }
+        val eventModel = EarbudModel.fromName(name)
+        val hasSavedDevices = SavedDevices.all(app).isNotEmpty()
+        val matchedSaved = if (hasSavedDevices) SavedDevices.findMatching(app, address.ifBlank { null }, eventModel) else null
 
         if (action == LE_AUDIO_CONNECTION_STATE_CHANGED &&
             intent.getIntExtra(android.bluetooth.BluetoothProfile.EXTRA_STATE, -1) == android.bluetooth.BluetoothProfile.STATE_CONNECTED
         ) {
+            if (hasSavedDevices && matchedSaved == null) {
+                DiagnosticsStore.add(app, "LE Audio connected for unregistered device: $deviceLabel")
+                return
+            }
+            if (matchedSaved != null) SavedDevices.activateMatching(app, address.ifBlank { null }, name)
             ClassicRepair.check(app, "LE Audio connected while set to Classic")
             AutoPlay.onConnected(app)
         }
 
         if (action == BluetoothDevice.ACTION_ACL_DISCONNECTED) {
             val target = device ?: return
+            if (hasSavedDevices && matchedSaved == null) return
             DiagnosticsStore.add(context.applicationContext, "ACL disconnected fallback: $deviceLabel")
             SonyControlSessionManager.noteAclDrop(context.applicationContext)
             ClassicRepair.check(context.applicationContext, "Classic link dropped")
             val pendingResult = goAsync()
             CoroutineScope(Dispatchers.IO).launch {
                 try {
+                    if (handleInactiveDisconnect(app, matchedSaved)) return@launch
                     if (stillConnected(context.applicationContext)) {
                         DiagnosticsStore.add(context.applicationContext, "Ignored disconnect, still connected by another link: $deviceLabel")
                         return@launch
                     }
-                    val spot = launch { LastSeenStore.captureAtDisconnect(context.applicationContext) }
-                    RefreshCoordinator.handleDeviceDisconnected(context.applicationContext, target)
+                    val spot = launch { LastSeenStore.captureAtDisconnect(app, matchedSaved?.id) }
+                    RefreshCoordinator.handleDeviceDisconnected(app, target)
                     spot.join()
                 } finally {
                     pendingResult.finish()
@@ -169,21 +179,27 @@ class EarbudConnectionReceiver : BroadcastReceiver() {
         val stateLabel = a2dpState.name
         DiagnosticsStore.add(app, "A2DP state: $stateLabel $deviceLabel")
         val target = device ?: return
+        if (hasSavedDevices && matchedSaved == null) {
+            DiagnosticsStore.add(app, "Ignored A2DP $stateLabel for unregistered device: $deviceLabel")
+            return
+        }
         if (a2dpState == A2dpConnectionState.CONNECTED) {
+            if (matchedSaved != null) SavedDevices.activateMatching(app, target)
             EarbudConnectionStateStore.markA2dp(app, a2dpState, target)
-            BatteryStore.markCaseFresh(app)
+            BatteryStore.markCaseFresh(app, deviceId = matchedSaved?.id)
             RefreshCoordinator.handleA2dpConnected(app, target)
             AutoPlay.onConnected(app)
         } else {
             val pendingResult = goAsync()
             CoroutineScope(Dispatchers.IO).launch {
                 try {
+                    if (handleInactiveDisconnect(app, matchedSaved)) return@launch
                     if (stillConnected(app)) {
                         DiagnosticsStore.add(app, "Ignored disconnect, still connected by another link: $deviceLabel")
                         return@launch
                     }
                     EarbudConnectionStateStore.markA2dp(app, a2dpState, target)
-                    val spot = launch { LastSeenStore.captureAtDisconnect(app) }
+                    val spot = launch { LastSeenStore.captureAtDisconnect(app, matchedSaved?.id) }
                     RefreshCoordinator.handleDeviceDisconnected(app, target)
                     spot.join()
                 } finally {
@@ -191,6 +207,13 @@ class EarbudConnectionReceiver : BroadcastReceiver() {
                 }
             }
         }
+    }
+
+    private suspend fun handleInactiveDisconnect(app: Context, matchedSaved: SavedDevice?): Boolean {
+        if (matchedSaved == null || matchedSaved.id == SavedDevices.activeId(app)) return false
+        LastSeenStore.captureAtDisconnect(app, matchedSaved.id)
+        BatteryStore.clearBatteryValues(app, deviceId = matchedSaved.id)
+        return true
     }
 }
 

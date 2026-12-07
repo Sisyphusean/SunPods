@@ -51,7 +51,7 @@ internal class CookieShape(private val scallops: Int = 9, private val depth: Flo
     }
 }
 
-private val IconShape = CookieShape()
+internal val IconShape = CookieShape()
 
 /**
  * A settings icon, Material You: the glyph in the theme's on-container colour on its tonal
@@ -163,6 +163,7 @@ internal fun budArt(colorCode: Int?, model: EarbudModel = EarbudModel.active): B
         EarbudModel.WF_C710N -> c710nArt(c)
         EarbudModel.WH_1000XM5 -> wh1000xm5Art(c)
         EarbudModel.WH_1000XM6 -> wh1000xm6Art(c)
+        EarbudModel.WH_1000XM4 -> wh1000xm4Art(c)
         EarbudModel.WF_1000XM4 -> wf1000xm4Art(c)
         EarbudModel.WF_1000XM5 -> when (c) {
             0x03 -> BudArt(R.drawable.bud_left_silver, R.drawable.bud_right_silver, R.drawable.bud_case_silver, R.drawable.buds_pair_silver, "silver", R.raw.anim_pair_silver, R.raw.anim_open)
@@ -172,7 +173,10 @@ internal fun budArt(colorCode: Int?, model: EarbudModel = EarbudModel.active): B
     }
 }
 
-internal fun budArt(settings: DeviceSettings): BudArt = budArt(settings.colorCode, EarbudModel.fromName(settings.modelName) ?: EarbudModel.active)
+internal fun budArt(settings: DeviceSettings, activeModel: EarbudModel? = null): BudArt {
+    val resolved = activeModel ?: EarbudModel.fromName(settings.modelName) ?: EarbudModel.active
+    return budArt(settings.colorCode, resolved)
+}
 
 /** WF-C710N finishes; the 3D hero names them black, white, blue and pink. */
 private fun c710nArt(c: Int?): BudArt = when (c) {
@@ -207,8 +211,19 @@ private fun wh1000xm6Art(c: Int?): BudArt = when (c) {
     else -> BudArt(R.drawable.wh1000xm6_side_black, R.drawable.wh1000xm6_front_black, R.drawable.wh1000xm6_case_black, R.drawable.wh1000xm6_pair_black, "black", R.raw.wh1000xm6_anim_pair_black, R.raw.wh1000xm6_anim_open_black, model = EarbudModel.WH_1000XM6)
 }
 
+/** WH-1000XM4 finishes: Black, Platinum Silver, Midnight Blue and Silent White (Sony's codes are a guess until a pair reports them). */
+private fun wh1000xm4Art(c: Int?): BudArt = when (c) {
+    0x03 -> BudArt(R.drawable.wh1000xm4_side_silver, R.drawable.wh1000xm4_front_silver, R.drawable.wh1000xm4_case_silver, R.drawable.wh1000xm4_pair_silver, "silver", R.raw.wh1000xm4_anim_pair_black, R.raw.wh1000xm4_anim_open_black, model = EarbudModel.WH_1000XM4)
+    0x05 -> BudArt(R.drawable.wh1000xm4_side_blue, R.drawable.wh1000xm4_front_blue, R.drawable.wh1000xm4_case_blue, R.drawable.wh1000xm4_pair_blue, "blue", R.raw.wh1000xm4_anim_pair_black, R.raw.wh1000xm4_anim_open_black, model = EarbudModel.WH_1000XM4)
+    0x02 -> BudArt(R.drawable.wh1000xm4_side_white, R.drawable.wh1000xm4_front_white, R.drawable.wh1000xm4_case_white, R.drawable.wh1000xm4_pair_white, "white", R.raw.wh1000xm4_anim_pair_black, R.raw.wh1000xm4_anim_open_black, model = EarbudModel.WH_1000XM4)
+    else -> BudArt(R.drawable.wh1000xm4_side_black, R.drawable.wh1000xm4_front_black, R.drawable.wh1000xm4_case_black, R.drawable.wh1000xm4_pair_black, "black", R.raw.wh1000xm4_anim_pair_black, R.raw.wh1000xm4_anim_open_black, model = EarbudModel.WH_1000XM4)
+}
+
 /** The current earbuds' pictures; provided by the app shell from the colour the earbuds report. */
 internal val LocalBudArt = staticCompositionLocalOf { budArt(null) }
+
+/** The currently viewed saved device's ID, so per-device remember() caches refresh when switching. */
+internal val LocalActiveDeviceId = staticCompositionLocalOf<String?> { null }
 
 /** Pages one tap deeper than a tab, so each tab stays short. */
 internal enum class Page(val title: String) {

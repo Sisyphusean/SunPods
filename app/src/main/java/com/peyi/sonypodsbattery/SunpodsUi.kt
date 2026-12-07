@@ -14,6 +14,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Campaign
@@ -377,9 +380,13 @@ fun SunpodsApp(
     animateEntrance: Boolean = false,
     onEntrancePlayed: () -> Unit = {},
     onRunSetupAgain: () -> Unit = {},
+    onAddDevice: (EarbudModel?) -> Unit = {},
 ) {
     val liveBattery by vm.battery.collectAsState()
     val liveSettings by vm.settings.collectAsState()
+    val savedDevices by vm.savedDevices.collectAsState()
+    val activeDeviceId by vm.activeDeviceId.collectAsState()
+    var switchingDevice by remember { mutableStateOf(false) }
     val demoContext = LocalContext.current
     remember { EarbudModel.current(demoContext) }
     val demo = remember { DemoMode.on(demoContext) }
@@ -515,7 +522,8 @@ fun SunpodsApp(
         ) {
             androidx.compose.runtime.CompositionLocalProvider(
                 LocalOpenPage provides { go(tab, it) },
-                LocalBudArt provides budArt(settings)
+                LocalBudArt provides budArt(settings, savedDevices.firstOrNull { it.id == activeDeviceId }?.model),
+                LocalActiveDeviceId provides activeDeviceId
             ) {
                 navTransition.AnimatedContent(
                     modifier = Modifier.fillMaxSize(),
@@ -580,10 +588,31 @@ fun SunpodsApp(
                     ) {
                         LargeTopAppBar(
                             title = {
-                                Text(
-                                    shownPage?.displayTitle() ?: if (shownTab == Tab.HOME) "SunPods" else shownTab.label,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis
-                                )
+                                if (shownPage == null && shownTab == Tab.HOME && savedDevices.size >= 2) {
+                                    val active = savedDevices.firstOrNull { it.id == activeDeviceId } ?: savedDevices.first()
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Text("SunPods", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Surface(
+                                            onClick = { switchingDevice = true },
+                                            shape = CircleShape,
+                                            color = MaterialTheme.colorScheme.secondaryContainer,
+                                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                        ) {
+                                            Row(
+                                                Modifier.padding(start = 10.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(active.label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                Icon(Icons.Rounded.ExpandMore, contentDescription = "Switch device", modifier = Modifier.size(16.dp))
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    Text(
+                                        shownPage?.displayTitle() ?: if (shownTab == Tab.HOME) "SunPods" else shownTab.label,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             },
                             navigationIcon = {
                                 if (shownPage != null) IconButton(onClick = { go(shownTab, null) }) {
@@ -591,13 +620,22 @@ fun SunpodsApp(
                                 }
                             },
                             actions = {
-                                IconButton(onClick = { if (!busy) { buzz(Buzz.TICK); refresh() } }) {
-                                    Icon(
-                                        Icons.Rounded.Refresh,
-                                        contentDescription = if (busy) "Refreshing" else "Refresh battery and settings",
-                                        modifier = Modifier.graphicsLayer { rotationZ = spin.value }
+                                if (shownPage == null && shownTab == Tab.HOME && savedDevices.size <= 1) {
+                                    TopBarActionPill(
+                                        icon = Icons.Rounded.Add,
+                                        label = "Add device",
+                                        onClick = { buzz(Buzz.TICK); onAddDevice(null) }
                                     )
+                                    Spacer(Modifier.width(6.dp))
                                 }
+                                TopBarActionPill(
+                                    icon = Icons.Rounded.Refresh,
+                                    label = if (busy) "Refreshing" else "Refresh",
+                                    enabled = !busy,
+                                    iconModifier = Modifier.graphicsLayer { rotationZ = spin.value },
+                                    onClick = { if (!busy) { buzz(Buzz.TICK); refresh() } }
+                                )
+                                Spacer(Modifier.width(12.dp))
                             },
                             windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
                             colors = TopAppBarDefaults.largeTopAppBarColors(containerColor = pageColor, scrolledContainerColor = pageColor),
@@ -616,11 +654,11 @@ fun SunpodsApp(
                             if (shownPage != null) {
                                 PageContent(shownPage, settings, vm, onShareDiagnostics, onOpenBluetoothSettings, dynamicColor, onDynamicColorChange, onRunSetupAgain)
                             } else when (shownTab) {
-                                Tab.HOME -> HomeScreen(battery, settings, vm, busy, animateEntrance, onEntrancePlayed)
+                                Tab.HOME -> HomeScreen(battery, settings, vm, busy, animateEntrance, onEntrancePlayed, onAddDevice)
                                 Tab.SOUND -> SoundScreen(settings, vm)
                                 Tab.CONTROLS -> ControlsScreen(settings, vm)
                                 Tab.BATTERY -> BatteryInsightsScreen(battery)
-                                Tab.DEVICE -> DeviceScreen(settings)
+                                Tab.DEVICE -> DeviceScreen(settings, vm, onAddDevice)
                             }
                         }
                     }
@@ -655,7 +693,42 @@ fun SunpodsApp(
                 barOf(tab).heightOffset = 0f
             } else go(t, null)
         }
+        if (switchingDevice) {
+            DeviceSwitcherSheet(
+                devices = savedDevices,
+                activeId = activeDeviceId,
+                onSelect = { id -> switchingDevice = false; vm.selectDevice(id) },
+                onAdd = { switchingDevice = false; onAddDevice(null) },
+                onDismiss = { switchingDevice = false }
+            )
+        }
       }
+    }
+}
+
+@Composable
+private fun TopBarActionPill(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    iconModifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurface
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp).then(iconModifier))
+            Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
+        }
     }
 }
 
@@ -885,10 +958,21 @@ private fun HomeScreen(
     busy: Boolean,
     animateEntrance: Boolean = false,
     onEntrancePlayed: () -> Unit = {},
+    onAddDevice: (EarbudModel?) -> Unit = {},
 ) {
     val update by vm.update.collectAsState()
     androidx.compose.animation.AnimatedVisibility(update != null, enter = revealIn(), exit = revealOut()) {
         update?.let { UpdateCard(it, vm) }
+    }
+    val unregistered by vm.unregisteredConnected.collectAsState()
+    androidx.compose.animation.AnimatedVisibility(unregistered != null, enter = revealIn(), exit = revealOut()) {
+        unregistered?.let { model ->
+            UnregisteredDeviceCard(
+                model = model,
+                onAdd = { onAddDevice(model) },
+                onDismiss = { vm.dismissUnregisteredBanner(model) }
+            )
+        }
     }
     val homeContext = LocalContext.current
     var justUpdated by rememberSaveable { mutableStateOf(WhatsNew.shouldShow(homeContext)) }
@@ -898,6 +982,8 @@ private fun HomeScreen(
         }
     }
     val context = LocalContext.current
+    val activeId = LocalActiveDeviceId.current
+    val devices by vm.savedDevices.collectAsState()
     var resumes by remember { mutableIntStateOf(0) }
     @Suppress("DEPRECATION")
     val lifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
@@ -909,18 +995,25 @@ private fun HomeScreen(
         onDispose { lifecycle.removeObserver(observer) }
     }
     // Saved levels alone are not proof of a connection (a missed disconnect leaves them behind),
-    // so also require a live Bluetooth audio link.
+    // so also require a live Bluetooth audio link. With 2+ saved devices, verify the viewed model itself is live.
     val demo = remember { DemoMode.on(context) }
     val link by vm.link.collectAsState()
-    val linkUp = remember(battery, resumes, link) { demo || audioLinkUp(context) }
+    val singleLinkUp = remember(battery, resumes, link) { demo || audioLinkUp(context) }
+    val activeDevice = devices.firstOrNull { it.id == activeId }
+    val linkUp by produceState(singleLinkUp, activeDevice?.id, battery.updatedAt, resumes, link, devices.size) {
+        value = if (demo) true
+        else if (devices.size < 2 || activeDevice == null) singleLinkUp
+        else modelAudioLinkUp(context, activeDevice.model)
+    }
     val connected = (battery.left != null || battery.right != null) && linkUp
     Column(verticalArrangement = Arrangement.spacedBy(GroupGap)) {
         Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
+            val heroModelName = activeDevice?.model?.displayName ?: settings.modelName ?: EarbudModel.active.displayName
             SolarHero(
                 mode = battery.listeningMode,
                 ambientLevel = battery.ambientLevel,
                 connected = connected,
-                model = settings.modelName ?: EarbudModel.active.displayName,
+                model = heroModelName,
                 color = LocalBudArt.current.hero3d,
                 device = LocalBudArt.current.device,
                 animateEntrance = animateEntrance,
@@ -1127,10 +1220,11 @@ private fun NowPlayingCard(vm: SunpodsViewModel) {
 private fun BatteryCard(battery: BatteryState, busy: Boolean, liveAt: Long = 0L) {
     val heard = maxOf(battery.updatedAt, liveAt)
     val context = LocalContext.current
-    val caseAt = remember(battery.updatedAt) { BatteryStore.caseAt(context) }
+    val activeId = LocalActiveDeviceId.current
+    val caseAt = remember(battery.updatedAt, activeId) { BatteryStore.caseAt(context, activeId) }
     val caseStale = battery.case != null && !battery.caseCharging && caseAt > 0 && System.currentTimeMillis() - caseAt > 20 * 60_000L
-    val outlook = remember(battery.updatedAt) {
-        BatteryInsights.outlook(BatteryHistory.load(context, System.currentTimeMillis() - 7L * 86_400_000), battery)
+    val outlook = remember(battery.updatedAt, activeId) {
+        BatteryInsights.outlook(BatteryHistory.load(context, System.currentTimeMillis() - 7L * 86_400_000, deviceId = activeId), battery)
     }
     Column {
         SunCard {
@@ -1239,8 +1333,9 @@ private fun BatteryRing(part: BatteryPart, level: Int?, charging: Boolean, art: 
 @Composable
 private fun LastReading(battery: BatteryState) {
     val context = LocalContext.current
-    val last = remember(battery.updatedAt) {
-        val logged = BatteryHistory.load(context, System.currentTimeMillis() - 14L * 86_400_000).lastOrNull()
+    val activeId = LocalActiveDeviceId.current
+    val last = remember(battery.updatedAt, activeId) {
+        val logged = BatteryHistory.load(context, System.currentTimeMillis() - 14L * 86_400_000, deviceId = activeId).lastOrNull()
         val saved = if (battery.updatedAt > 0 && (battery.left != null || battery.right != null))
             BatterySample(battery.updatedAt, battery.left, battery.right, battery.case, false, false, false) else null
         listOfNotNull(logged, saved).maxByOrNull { it.time }
@@ -1285,6 +1380,7 @@ private fun LevelBar(label: String, level: Int?, modifier: Modifier = Modifier) 
 private fun LastSeenCard() {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
+    val activeId = LocalActiveDeviceId.current
     var tick by remember { mutableIntStateOf(0) }
     @Suppress("DEPRECATION")
     val lifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
@@ -1295,11 +1391,11 @@ private fun LastSeenCard() {
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
-    val enabled = remember(tick) { LastSeenStore.enabled(context) }
-    val hasPermission = remember(tick) { LastSeenStore.hasLocationPermission(context) }
-    val hasBackground = remember(tick) { LastSeenStore.hasBackgroundPermission(context) }
-    val dismissed = remember(tick) { LastSeenStore.promptDismissed(context) }
-    val spot = remember(tick) { LastSeenStore.load(context) }
+    val enabled = remember(tick, activeId) { LastSeenStore.enabled(context) }
+    val hasPermission = remember(tick, activeId) { LastSeenStore.hasLocationPermission(context) }
+    val hasBackground = remember(tick, activeId) { LastSeenStore.hasBackgroundPermission(context) }
+    val dismissed = remember(tick, activeId) { LastSeenStore.promptDismissed(context) }
+    val spot = remember(tick, activeId) { LastSeenStore.load(context) }
 
     val backgroundLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++ }
     val foregroundLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -1512,7 +1608,10 @@ private fun NoiseControl(battery: BatteryState, settings: DeviceSettings, vm: Su
             ) {
                 Column {
                     RowDivider(inset = 20.dp)
-                    ToggleRow(null, "Automatic Wind Noise Reduction", "Cuts wind noise outdoors. Uses a little more battery.", windAuto == true) {
+                    // The WF-1000XM4 adds it to noise cancelling by itself; the WH-1000XM4 uses it instead.
+                    if (settings.mdrV1) ToggleRow(null, "Wind Noise Reduction", "Use it instead of noise cancelling when it's windy outdoors.", windAuto == true) {
+                        vm.setWindReduction(it)
+                    } else ToggleRow(null, "Automatic Wind Noise Reduction", "Cuts wind noise outdoors. Uses a little more battery.", windAuto == true) {
                         vm.setWindReduction(it)
                     }
                 }
@@ -1565,7 +1664,11 @@ private fun NoiseControl(battery: BatteryState, settings: DeviceSettings, vm: Su
         }
         val context = LocalContext.current
         val automation = remember(battery.listeningMode, battery.updatedAt) { AutomationStore.active(context) }
-        Footer(automation?.let { "Set automatically: $it. Choose a mode to take over." } ?: if (hasNcAmbButton) "You can also press the NC/AMB button to switch modes." else "You can also tap the earbuds to switch modes.")
+        Footer(automation?.let { "Set automatically: $it. Choose a mode to take over." } ?: when {
+            EarbudModel.active == EarbudModel.WH_1000XM4 -> "You can also press the CUSTOM button to switch modes."
+            hasNcAmbButton -> "You can also press the NC/AMB button to switch modes."
+            else -> "You can also tap the earbuds to switch modes."
+        })
     }
 }
 
@@ -1917,7 +2020,21 @@ private fun ControlsScreen(settings: DeviceSettings, vm: SunpodsViewModel) {
     val left = settings.touchLeft
     val right = settings.touchRight
 
-    if (!settings.has(Feature.TOUCH) && settings.has(Feature.NC_AMB_BUTTON)) Column {
+    val customOptions = settings.customButtonOptions
+    if (customOptions != null) Column {
+        // The WH-1000XM4's CUSTOM button: noise control or a voice assistant.
+        SunCard {
+            var open by remember { mutableStateOf(false) }
+            NavRow(Icons.Rounded.NoiseAware, "CUSTOM Button", settings.customButton?.let { customOptions.getOrNull(it) }?.let(CustomButton::label) ?: "—") { open = true }
+            if (open) {
+                ChoiceSheet("CUSTOM Button", customOptions.indices.toList(), settings.customButton,
+                    label = { CustomButton.label(customOptions[it]) }, detail = { CustomButton.detail(customOptions[it]) },
+                    onDismiss = { open = false }, onPick = vm::setCustomButton)
+            }
+        }
+        Footer("The CUSTOM button is on the left ear cup. Your headphones restart when you change what it does.")
+    } else if (settings.mdrV1) Unit
+    else if (!settings.has(Feature.TOUCH) && settings.has(Feature.NC_AMB_BUTTON)) Column {
         SunCard { NoiseCycleRow("NC/AMB Button", "NC/AMB Button Cycles Through", settings, vm) }
         Footer("Press the NC/AMB button on the left ear cup to switch. Tap and swipe controls are on the right ear cup.")
     } else Column {
@@ -1984,10 +2101,10 @@ private fun SpeakToChatPage(settings: DeviceSettings, vm: SunpodsViewModel) {
                 }
                 add {
                     var open by remember { mutableStateOf(false) }
-                    NavRow(Icons.Rounded.Timer, "End Chat Mode", settings.speakToChatTimeout?.short ?: "—") { open = true }
+                    NavRow(Icons.Rounded.Timer, "End Chat Mode", settings.speakToChatTimeout?.shortFor(settings.mdrV1) ?: "—") { open = true }
                     if (open) {
                         ChoiceSheet("End Chat Mode After", SpeakToChatTimeout.entries.toList(), settings.speakToChatTimeout,
-                            label = { it.label }, onDismiss = { open = false }) { vm.setSpeakToChatConfig(sensitivity, it) }
+                            label = { it.labelFor(settings.mdrV1) }, onDismiss = { open = false }) { vm.setSpeakToChatConfig(sensitivity, it) }
                     }
                 }
             }
@@ -2162,7 +2279,7 @@ private fun touchHint(function: TouchFunction): String = when (function) {
 // ======================================================================
 
 @Composable
-private fun DeviceScreen(settings: DeviceSettings) {
+private fun DeviceScreen(settings: DeviceSettings, vm: SunpodsViewModel, onAddDevice: (EarbudModel?) -> Unit) {
     val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         Image(
@@ -2192,9 +2309,11 @@ private fun DeviceScreen(settings: DeviceSettings) {
     }
 
     EarbudsGroup(settings)
+    SavedDevicesGroup(vm, onAddDevice)
 
     val context = LocalContext.current
-    val lastSeen = remember { LastSeenStore.enabled(context) && LastSeenStore.hasLocationPermission(context) }
+    val activeId = LocalActiveDeviceId.current
+    val lastSeen = remember(activeId) { LastSeenStore.enabled(context) && LastSeenStore.hasLocationPermission(context) }
     Group(
         null,
         rows = listOf(
@@ -2205,6 +2324,203 @@ private fun DeviceScreen(settings: DeviceSettings) {
             { PageRow(Icons.Rounded.Info, Page.HELP, SunpodsInfo.VERSION) }
         )
     )
+}
+
+@Composable
+private fun UnregisteredDeviceCard(model: EarbudModel, onAdd: () -> Unit, onDismiss: () -> Unit) {
+    SunCard {
+        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Devices, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("${model.displayName} connected", style = MaterialTheme.typography.titleSmall)
+                Text("Add these ${model.noun} to track them alongside your other Sony gear.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp), horizontalArrangement = Arrangement.End) {
+            TextButton(onClick = onDismiss) { Text("Not Now") }
+            Spacer(Modifier.width(8.dp))
+            FilledTonalButton(onClick = onAdd) { Text("Add") }
+        }
+    }
+}
+
+@Composable
+private fun DeviceThumbnail(model: EarbudModel, colorCode: Int?, size: Dp = 40.dp) {
+    Box(
+        Modifier.size(size).clip(IconShape).background(MaterialTheme.colorScheme.secondaryContainer),
+        contentAlignment = Alignment.Center
+    ) {
+        Image(
+            painterResource(budArt(colorCode, model).pair),
+            contentDescription = null,
+            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+            modifier = Modifier.size(size * 0.86f)
+        )
+    }
+}
+
+@Composable
+private fun DeviceSwitcherSheet(
+    devices: List<SavedDevice>,
+    activeId: String?,
+    onSelect: (String) -> Unit,
+    onAdd: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
+            Text("Switch Device", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
+            devices.forEach { d ->
+                val selected = d.id == activeId
+                val cached = remember(d.id) { BatteryStore.load(context, d.id) }
+                val cachedSettings = remember(d.id) { SettingsStore.load(context, d.id) }
+                val summary = if (d.model.headphones) {
+                    cached.left?.takeIf { it in 1..100 }?.let { "$it%" } ?: d.model.titleNoun
+                } else {
+                    listOfNotNull(
+                        cached.left?.takeIf { it in 1..100 }?.let { "L $it%" },
+                        cached.right?.takeIf { it in 1..100 }?.let { "R $it%" }
+                    ).joinToString(" · ").ifEmpty { d.model.titleNoun }
+                }
+                ListItem(
+                    modifier = Modifier.clickable { onSelect(d.id) },
+                    headlineContent = { Text(d.label) },
+                    supportingContent = { Text(summary) },
+                    leadingContent = { DeviceThumbnail(d.model, cachedSettings.colorCode) },
+                    trailingContent = if (selected) { { Icon(Icons.Rounded.Check, contentDescription = "Active", tint = MaterialTheme.colorScheme.primary) } } else null,
+                    colors = TransparentItem
+                )
+            }
+            HorizontalDivider(Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
+            ListItem(
+                modifier = Modifier.clickable(onClick = onAdd),
+                headlineContent = { Text("Add Another Device") },
+                leadingContent = {
+                    Box(Modifier.size(40.dp).clip(IconShape).background(MaterialTheme.colorScheme.surfaceContainerHighest), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.Add, contentDescription = null)
+                    }
+                },
+                colors = TransparentItem
+            )
+        }
+    }
+}
+
+@Composable
+private fun SavedDevicesGroup(vm: SunpodsViewModel, onAddDevice: (EarbudModel?) -> Unit) {
+    val context = LocalContext.current
+    val devices by vm.savedDevices.collectAsState()
+    val activeId by vm.activeDeviceId.collectAsState()
+    if (devices.size <= 1) {
+        Group(
+            null,
+            rows = listOf {
+                NavRow(Icons.Rounded.Add, "Add Another Device", null) { onAddDevice(null) }
+            }
+        )
+        return
+    }
+    var manageTarget by remember { mutableStateOf<SavedDevice?>(null) }
+    var renameTarget by remember { mutableStateOf<SavedDevice?>(null) }
+    var removeTarget by remember { mutableStateOf<SavedDevice?>(null) }
+    var draftName by remember { mutableStateOf("") }
+    Group(
+        "Your Devices",
+        rows = devices.map { d ->
+            @Composable {
+                val cachedSettings = remember(d.id) { SettingsStore.load(context, d.id) }
+                val colors = MaterialTheme.colorScheme
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable { manageTarget = d }
+                        .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    DeviceThumbnail(d.model, cachedSettings.colorCode)
+                    Spacer(Modifier.width(14.dp))
+                    Text(d.label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Spacer(Modifier.width(12.dp))
+                    if (d.id == activeId) {
+                        Text("Active", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(end = 6.dp))
+                    }
+                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = colors.outline)
+                }
+            }
+        } + listOf {
+            NavRow(Icons.Rounded.Add, "Add Another Device", null) { onAddDevice(null) }
+        }
+    )
+    manageTarget?.let { target ->
+        val cachedSettings = remember(target.id) { SettingsStore.load(context, target.id) }
+        ModalBottomSheet(
+            onDismissRequest = { manageTarget = null },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ) {
+            Column(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
+                ListItem(
+                    headlineContent = { Text(target.label, style = MaterialTheme.typography.titleLarge) },
+                    supportingContent = { Text(target.model.displayName) },
+                    leadingContent = { DeviceThumbnail(target.model, cachedSettings.colorCode, size = 44.dp) },
+                    colors = TransparentItem
+                )
+                HorizontalDivider(Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
+                if (target.id != activeId) {
+                    ListItem(
+                        modifier = Modifier.clickable { manageTarget = null; vm.selectDevice(target.id) },
+                        headlineContent = { Text("Switch to Device") },
+                        leadingContent = { Icon(Icons.Rounded.SwapHoriz, contentDescription = null) },
+                        colors = TransparentItem
+                    )
+                }
+                ListItem(
+                    modifier = Modifier.clickable { manageTarget = null; draftName = target.nickname ?: ""; renameTarget = target },
+                    headlineContent = { Text("Rename") },
+                    leadingContent = { Icon(Icons.Rounded.Edit, contentDescription = null) },
+                    colors = TransparentItem
+                )
+                ListItem(
+                    modifier = Modifier.clickable { manageTarget = null; removeTarget = target },
+                    headlineContent = { Text("Remove", color = MaterialTheme.colorScheme.error) },
+                    leadingContent = { Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+                    colors = TransparentItem
+                )
+            }
+        }
+    }
+    renameTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { renameTarget = null },
+            title = { Text("Rename ${target.model.displayName}") },
+            text = {
+                androidx.compose.material3.OutlinedTextField(
+                    value = draftName,
+                    onValueChange = { draftName = it },
+                    singleLine = true,
+                    placeholder = { Text(target.model.displayName) }
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { vm.renameDevice(target.id, draftName); renameTarget = null }) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = { renameTarget = null }) { Text("Cancel") }
+            }
+        )
+    }
+    removeTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { removeTarget = null },
+            title = { Text("Remove ${target.label}?") },
+            text = { Text("Removes its saved settings, battery history, and Last Seen spot from SunPods. Your phone's Bluetooth pairing stays.") },
+            confirmButton = {
+                TextButton(onClick = { vm.removeDevice(target.id); removeTarget = null }) { Text("Remove") }
+            },
+            dismissButton = {
+                TextButton(onClick = { removeTarget = null }) { Text("Cancel") }
+            }
+        )
+    }
 }
 
 @Composable
@@ -2286,7 +2602,7 @@ private fun EarbudsGroup(settings: DeviceSettings) {
         AlertDialog(
             onDismissRequest = { confirmOff = false },
             title = { Text("Turn off your ${model.noun}?") },
-            text = { Text(if (model.headphones) "They stay off until you press the power button again." else "They stay off until you put them in the case and take them out again.") },
+            text = { Text(if (model.headphones) "Hold the power button to turn them back on." else "They stay off until you put them in the case and take them out again.") },
             confirmButton = { TextButton(onClick = { confirmOff = false; vm.powerOff { ok -> note = if (ok) null else "Couldn't turn off your ${model.noun}. Make sure they're connected." } }) { Text("Turn Off") } },
             dismissButton = { TextButton(onClick = { confirmOff = false }) { Text("Cancel") } }
         )
@@ -2424,8 +2740,9 @@ private fun UpdatesGroup(updateVm: SunpodsViewModel? = null) {
 @Composable
 private fun LastSeenSettings() {
     val context = LocalContext.current
-    var enabled by remember { mutableStateOf(LastSeenStore.enabled(context) && LastSeenStore.hasLocationPermission(context)) }
-    var hasSpot by remember { mutableStateOf(LastSeenStore.load(context) != null) }
+    val activeId = LocalActiveDeviceId.current
+    var enabled by remember(activeId) { mutableStateOf(LastSeenStore.enabled(context) && LastSeenStore.hasLocationPermission(context)) }
+    var hasSpot by remember(activeId) { mutableStateOf(LastSeenStore.load(context) != null) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         if (LastSeenStore.hasLocationPermission(context)) {
             LastSeenStore.setEnabled(context, true); enabled = true

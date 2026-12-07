@@ -12,6 +12,10 @@ import java.util.Calendar
  *   SET_PARAM 0x48 [0x01, on/off, language] (the language must be sent back, or it's ignored)
  *   GET_PARAM 0x46 [0x20]            -> RET 0x47 [0x20, volume, x]       volume -2..+2 (signed)
  *   SET_PARAM 0x48 [0x20, volume, x] (x is echoed back as the earbuds reported it)
+ *
+ * MDR v1 headphones (the WH-1000XM4) take three-byte forms with values not inverted, and have no
+ * volume: GET 0x46 [0x01, 0x01] -> RET 0x47 [0x01, 0x01, on/off] on = 1, off = 0;
+ * SET 0x48 [0x01, 0x01, on/off]. The v2 form [48 01 01 01] ("off, English") would turn them on.
  */
 internal object VoicePrompts {
     private const val T2 = SonyProtocol.DATA_MDR_NO2
@@ -19,6 +23,8 @@ internal object VoicePrompts {
     private const val SET = 0x48
     private const val SETTING = 0x01
     private const val VOLUME = 0x20
+    /** v1: the data type after the inquired type, 01 = on/off (02 is the language). */
+    private const val V1_ON_OFF: Byte = 0x01
 
     data class State(val on: Boolean?, val volume: Int?, val tail: Int?)
 
@@ -30,6 +36,11 @@ internal object VoicePrompts {
         // Right after a change the earbuds can take over a second to answer: then wait longer and
         // ask once more. A routine refresh keeps it short.
         val wait = if (patient) 2_000L else 800L
+        if (s.v1) {
+            val ask = byteArrayOf(GET.toByte(), SETTING.toByte(), V1_ON_OFF)
+            val raw = s.request(ask, wait, T2, sub = V1_ON_OFF) ?: if (patient) s.request(ask, wait, T2, sub = V1_ON_OFF) else null
+            return State(raw?.takeIf { it.size >= 4 }?.let { it[3].toInt() == 0x01 }, null, null)
+        }
         val raw = s.request(byteArrayOf(GET.toByte(), SETTING.toByte()), wait, T2)
             ?: if (patient) s.request(byteArrayOf(GET.toByte(), SETTING.toByte()), wait, T2) else null
         val onOff = raw?.takeIf { it.size >= 3 }?.let { it[2].toInt() == 0 }
@@ -43,6 +54,7 @@ internal object VoicePrompts {
      * so read the current language first and send it back unchanged.
      */
     fun setOn(s: SonyBatteryClient.SonySession, on: Boolean): Boolean {
+        if (s.v1) return s.command(byteArrayOf(SET.toByte(), SETTING.toByte(), V1_ON_OFF, if (on) 0x01 else 0x00), type = T2)
         val v: Byte = if (on) 0x00 else 0x01
         if (basic(s)) return s.command(byteArrayOf(SET.toByte(), SETTING.toByte(), v), type = T2)
         val language = s.request(byteArrayOf(GET.toByte(), SETTING.toByte()), 800, T2)?.getOrNull(3)
@@ -52,6 +64,7 @@ internal object VoicePrompts {
     }
 
     fun setVolume(s: SonyBatteryClient.SonySession, volume: Int, tail: Int?): Boolean {
+        if (s.v1) return false
         val x = tail ?: read(s).tail ?: 0x00
         return s.command(byteArrayOf(SET.toByte(), VOLUME.toByte(), volume.coerceIn(-2, 2).toByte(), x.toByte()), type = T2)
     }

@@ -41,14 +41,15 @@ object BatteryHistory {
     private const val KEEP_MS = 14L * 24 * 60 * 60 * 1000
     private const val SAME_STATE_GAP_MS = 10L * 60 * 1000
 
-    private fun file(context: Context) = File(context.filesDir, FILE)
+    private fun file(context: Context, deviceId: String? = null) =
+        File(context.filesDir, SavedDevices.fileName(context, FILE, deviceId))
 
     @Synchronized
-    fun record(context: Context, state: BatteryState) {
+    fun record(context: Context, state: BatteryState, deviceId: String? = null) {
         if (state.updatedAt == 0L || (state.left == null && state.right == null)) return
-        val f = file(context)
+        val f = file(context, deviceId)
         val last = if (f.exists()) f.useLines { lines -> lines.lastOrNull() }?.let(::parse) else null
-        val settings = SettingsStore.load(context)
+        val settings = SettingsStore.load(context, deviceId)
         val sample = BatterySample(
             state.updatedAt, state.left, state.right, state.case,
             state.leftCharging, state.rightCharging, state.caseCharging,
@@ -72,9 +73,9 @@ object BatteryHistory {
         f.appendText(format(sample) + "\n")
         if (f.length() > 300_000) prune(f)
         // Fold finished clean stretches into the long-term health log now and then.
-        val p = context.getSharedPreferences("battery_health", Context.MODE_PRIVATE)
+        val p = context.getSharedPreferences(SavedDevices.prefsName(context, "battery_health", deviceId), Context.MODE_PRIVATE)
         if (sample.time - p.getLong("updated", 0L) > 3 * 3_600_000L) {
-            runCatching { BatteryHealth.update(context) }
+            runCatching { BatteryHealth.update(context, deviceId) }
             p.edit().putLong("updated", sample.time).apply()
         }
     }
@@ -91,8 +92,8 @@ object BatteryHistory {
         audio.isMusicActive && !call
     }.getOrNull()
 
-    fun load(context: Context, sinceMillis: Long = 0L): List<BatterySample> {
-        val f = file(context)
+    fun load(context: Context, sinceMillis: Long = 0L, deviceId: String? = null): List<BatterySample> {
+        val f = file(context, deviceId)
         if (!f.exists()) return emptyList()
         return f.useLines { lines -> lines.mapNotNull(::parse).filter { it.time >= sinceMillis }.toList() }
     }
@@ -143,12 +144,11 @@ data class BatteryOutlook(
 
 object BatteryInsights {
     /** Sony's rating with noise cancelling (8 h on the WF-1000XM5: 12.5 %/h), until we have data. */
-    private val RATED_DRAIN_PER_HOUR get() = 100.0 / EarbudModel.active.ratedHoursNc
     private const val MAX_GAP_MS = 15L * 60 * 1000
 
-    fun outlook(samples: List<BatterySample>, now: BatteryState): BatteryOutlook {
+    fun outlook(samples: List<BatterySample>, now: BatteryState, model: EarbudModel = EarbudModel.active): BatteryOutlook {
         val measured = measuredDrain(samples)
-        val rate = measured ?: RATED_DRAIN_PER_HOUR
+        val rate = measured ?: (100.0 / model.ratedHoursNc)
         val buds = listOfNotNull(
             now.left?.takeIf { it in 1..100 && !now.leftCharging }?.let { "Left" to it },
             now.right?.takeIf { it in 1..100 && !now.rightCharging }?.let { "Right" to it }

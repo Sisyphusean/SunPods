@@ -75,9 +75,10 @@ private const val DAY = 86_400_000L
 @Composable
 internal fun BatteryInsightsScreen(battery: BatteryState) {
     val context = LocalContext.current
-    val now = remember(battery.updatedAt) { System.currentTimeMillis() }
-    val samples = remember(battery.updatedAt) { BatteryHistory.load(context, now - 7 * DAY) }
-    val outlook = remember(samples, battery) { BatteryInsights.outlook(samples, battery) }
+    val activeId = LocalActiveDeviceId.current
+    val now = remember(battery.updatedAt, activeId) { System.currentTimeMillis() }
+    val samples = remember(battery.updatedAt, activeId) { BatteryHistory.load(context, now - 7 * DAY) }
+    val outlook = remember(samples, battery, activeId) { BatteryInsights.outlook(samples, battery) }
 
     ListeningLeftCard(battery, outlook)
     HistoryCard(samples, now)
@@ -115,8 +116,9 @@ private fun BatteryPageRow(icon: androidx.compose.ui.graphics.vector.ImageVector
 @Composable
 internal fun BatteryWeekPage(battery: BatteryState) {
     val context = LocalContext.current
-    val now = remember(battery.updatedAt) { System.currentTimeMillis() }
-    val samples = remember(battery.updatedAt) { BatteryHistory.load(context, now - 7 * DAY) }
+    val activeId = LocalActiveDeviceId.current
+    val now = remember(battery.updatedAt, activeId) { System.currentTimeMillis() }
+    val samples = remember(battery.updatedAt, activeId) { BatteryHistory.load(context, now - 7 * DAY) }
     WeekCard(samples, now)
 }
 

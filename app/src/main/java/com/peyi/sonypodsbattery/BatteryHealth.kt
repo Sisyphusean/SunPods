@@ -65,7 +65,8 @@ internal object BatteryHealth {
     private const val CHUNK_HOURS = 1.0
 
     /** Sony's ratings for these earbuds; ambient isn't rated separately. */
-    fun ratedHours(mode: Char): Double? = when (mode) { 'N' -> EarbudModel.active.ratedHoursNc; 'O' -> EarbudModel.active.ratedHoursOff; else -> null }
+    fun ratedHours(mode: Char, model: EarbudModel = EarbudModel.active): Double? =
+        when (mode) { 'N' -> model.ratedHoursNc; 'O' -> model.ratedHoursOff; else -> null }
 
     data class Stretch(
         val start: Long, val end: Long, val side: Int, val mode: Char, val hours: Double, val drop: Double, val rate: Double,
@@ -218,7 +219,8 @@ internal object BatteryHealth {
 
     // ------------------------------------------------------------------ storage
 
-    private fun file(context: Context) = File(context.filesDir, FILE)
+    private fun file(context: Context, deviceId: String? = null) =
+        File(context.filesDir, SavedDevices.fileName(context, FILE, deviceId))
 
     private fun fmt(d: Double) = "%.4f".format(java.util.Locale.ROOT, d)
     private fun flag(b: Boolean?) = when (b) { true -> "1"; false -> "0"; null -> "" }
@@ -226,12 +228,12 @@ internal object BatteryHealth {
 
     /** Folds new finished stretches from the raw history into the long-term log. */
     @Synchronized
-    fun update(context: Context) {
-        val samples = BatteryHistory.load(context)
+    fun update(context: Context, deviceId: String? = null) {
+        val samples = BatteryHistory.load(context, deviceId = deviceId)
         if (samples.size < 3) return
         // A stretch still running at the newest reading isn't finished yet.
         val newest = samples.last().time
-        val (oldS, oldP) = loadAll(context)
+        val (oldS, oldP) = loadAll(context, deviceId)
         val sKeys = oldS.map { it.side to it.start }.toHashSet()
         val pKeys = oldP.map { it.start }.toHashSet()
         val addS = stretches(samples).filter { it.end < newest && (it.side to it.start) !in sKeys }
@@ -246,11 +248,11 @@ internal object BatteryHealth {
         } + (oldP + addP).filter { it.end >= cutoff }.sortedBy { it.start }.map {
             "P,${it.start},${it.end},${fmt(it.hours)},${it.dropL},${it.dropR}"
         }
-        file(context).writeText(lines.joinToString("\n", postfix = "\n"))
+        file(context, deviceId).writeText(lines.joinToString("\n", postfix = "\n"))
     }
 
-    private fun loadAll(context: Context): Pair<List<Stretch>, List<Paired>> {
-        val f = file(context)
+    private fun loadAll(context: Context, deviceId: String? = null): Pair<List<Stretch>, List<Paired>> {
+        val f = file(context, deviceId)
         if (!f.exists()) return emptyList<Stretch>() to emptyList()
         val s = mutableListOf<Stretch>(); val p = mutableListOf<Paired>()
         f.forEachLine { line ->
@@ -431,8 +433,8 @@ internal object BatteryHealth {
         return Bud(v, minOf(100 / hi, v * 0.95), maxOf(100 / lo, v * 1.05), list.sumOf { it.hours }, solo)
     }
 
-    fun report(context: Context, now: Long = System.currentTimeMillis()): Report? {
-        val (all, pairs) = loadAll(context)
+    fun report(context: Context, now: Long = System.currentTimeMillis(), deviceId: String? = null): Report? {
+        val (all, pairs) = loadAll(context, deviceId)
         return estimate(all, pairs, now)
     }
 

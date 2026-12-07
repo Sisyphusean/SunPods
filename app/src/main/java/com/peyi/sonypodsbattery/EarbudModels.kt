@@ -31,7 +31,10 @@ enum class EarbudModel(
     // Sony: 30 h with noise cancelling, 40 h without; no charging case.
     WH_1000XM5("wh1000xm5", "WH-1000XM5", Regex("WH[- ]?1000XM5", RegexOption.IGNORE_CASE), 30.0, 40.0, 0.0, headphones = true, series = "1000X"),
     // Sony: 30 h with noise cancelling, 40 h without (AAC, SBC, LC3); no charging case.
-    WH_1000XM6("wh1000xm6", "WH-1000XM6", Regex("WH[- ]?1000XM6", RegexOption.IGNORE_CASE), 30.0, 40.0, 0.0, headphones = true, supportsLeAudio = true, series = "1000X");
+    WH_1000XM6("wh1000xm6", "WH-1000XM6", Regex("WH[- ]?1000XM6", RegexOption.IGNORE_CASE), 30.0, 40.0, 0.0, headphones = true, supportsLeAudio = true, series = "1000X"),
+    // Sony: 30 h with noise cancelling, 38 h without (AAC or SBC); no charging case. Speaks MDR v1.
+    // Not "LE_WH-1000XM4" (a pairing helper with no control channel) or the newer WH-1000XM4C.
+    WH_1000XM4("wh1000xm4", "WH-1000XM4", Regex("(?<!LE_)WH[- ]?1000XM4(?!C)", RegexOption.IGNORE_CASE), 30.0, 38.0, 0.0, headphones = true, series = "1000X");
 
     /** What to call them in copy: "earbuds" or "headphones". */
     val noun: String get() = if (headphones) "headphones" else "earbuds"
@@ -44,6 +47,10 @@ enum class EarbudModel(
 
     /** The numbered steps for putting them in pairing mode. */
     val pairSteps: List<String> get() = when {
+        this == WH_1000XM4 -> listOf(
+            "Turn the headphones off.",
+            "Press and hold the power button for about 7 seconds, until the light flashes blue twice."
+        )
         headphones -> listOf(
             "Turn the headphones off.",
             "Press and hold the power button for about 5 seconds, until the light flashes blue."

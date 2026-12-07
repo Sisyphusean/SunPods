@@ -22,8 +22,8 @@ android {
         applicationId = "com.peyi.sonypodsbattery"
         minSdk = 29
         targetSdk = 35
-        versionCode = 102
-        versionName = "3.4.0"
+        versionCode = 103
+        versionName = "3.5.0"
         testInstrumentationRunner = "android.test.InstrumentationTestRunner"
     }
 
@@ -42,6 +42,7 @@ android {
         debug {
             // Installed beside the real app, so a phone keeps its own SunPods and data
             applicationIdSuffix = ".debug"
+            resValue("string", "app_name", "SunPods Demo")
             if (hasLocalSigning) {
                 signingConfig = signingConfigs.getByName("localStable")
             }
@@ -49,6 +50,7 @@ android {
             buildConfigField("boolean", "TOOLS", "true")
         }
         release {
+            resValue("string", "app_name", "SunPods")
             isMinifyEnabled = true
             isShrinkResources = true
             if (hasLocalSigning) {
@@ -62,6 +64,7 @@ android {
         create("benchmark") {
             initWith(getByName("release"))
             applicationIdSuffix = ".bench"
+            resValue("string", "app_name", "SunPods Demo")
             signingConfig = signingConfigs.getByName(if (hasLocalSigning) "localStable" else "debug")
             matchingFallbacks += listOf("release")
             buildConfigField("boolean", "TOOLS", "true")

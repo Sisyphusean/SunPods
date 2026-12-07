@@ -26,9 +26,9 @@ import java.net.URL
 import java.util.concurrent.TimeUnit
 
 /**
- * New versions on GitHub. Every 4 hours in the background and on foreground opens (throttled to
- * 10 minutes with ETag validation), SunPods checks GitHub for the latest release and notifies once
- * per newer version.
+ * New versions on GitHub. Every 4 hours in the background, on every app launch, and on foreground
+ * resume (throttled to 10 minutes with ETag validation), SunPods checks GitHub for the latest
+ * release and notifies once per newer version.
  *
  * This is SunPods' only use of the internet. The request carries nothing about the user or their
  * device, and it can be turned off in Settings.
@@ -186,12 +186,19 @@ internal object Updates {
         return clean.substringBefore(". ").trimEnd('.') .takeIf { it.isNotBlank() }?.let { "$it." }
     }
 
+    /** Checks GitHub immediately on app launch (ETag cached and serialized with [checkIfDue]). */
+    suspend fun checkOnLaunch(context: Context): Release? = runCheck(context, respectThrottle = false)
+
     /** Checks again if the last check was over 10 minutes ago (lightweight with ETag validation, serialized). */
-    suspend fun checkIfDue(context: Context): Release? {
+    suspend fun checkIfDue(context: Context): Release? = runCheck(context, respectThrottle = true)
+
+    private suspend fun runCheck(context: Context, respectThrottle: Boolean): Release? {
         if (!enabled(context)) return available(context)
         return checkMutex.withLock {
-            val last = prefs(context).getLong("checked_at", 0L)
-            if (System.currentTimeMillis() - last < 10 * 60_000L) return@withLock available(context)
+            if (respectThrottle) {
+                val last = prefs(context).getLong("checked_at", 0L)
+                if (System.currentTimeMillis() - last < 10 * 60_000L) return@withLock available(context)
+            }
             check(context, notify = false) ?: available(context)
         }
     }

@@ -82,6 +82,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -150,8 +151,21 @@ internal object OnboardingStore {
 
 internal enum class OnboardingStep { WELCOME, DEVICE, NEARBY, EARBUDS, LEAUDIO, UPDATES, EXTRAS, DONE }
 
-internal fun onboardingSteps(model: EarbudModel, phoneSupportsLeAudio: Boolean): List<OnboardingStep> =
-    OnboardingStep.entries.filter { it != OnboardingStep.LEAUDIO || (phoneSupportsLeAudio && model.supportsLeAudio) }
+internal fun onboardingSteps(
+    model: EarbudModel,
+    phoneSupportsLeAudio: Boolean,
+    addingDevice: Boolean = false,
+    needsBackground: Boolean = true,
+    needsExtras: Boolean = true
+): List<OnboardingStep> = OnboardingStep.entries.filter { s ->
+    when {
+        s == OnboardingStep.LEAUDIO -> phoneSupportsLeAudio && model.supportsLeAudio
+        addingDevice && s == OnboardingStep.WELCOME -> false
+        addingDevice && s == OnboardingStep.UPDATES -> needsBackground
+        addingDevice && s == OnboardingStep.EXTRAS -> needsExtras
+        else -> true
+    }
+}
 
 private fun Context.findActivity(): Activity? {
     var c: Context? = this
@@ -215,17 +229,54 @@ private fun openNotificationSettings(context: Context) = runCatching {
 // -------------------------------------------------------------------------------- flow
 
 @Composable
-internal fun Onboarding(vm: SunpodsViewModel, onDone: () -> Unit) {
-    var step by rememberSaveable { mutableStateOf(OnboardingStep.WELCOME) }
+internal fun Onboarding(
+    vm: SunpodsViewModel,
+    addingDevice: Boolean = false,
+    initialModel: EarbudModel? = null,
+    onCancel: (() -> Unit)? = null,
+    onDone: () -> Unit
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var selectedModel by rememberSaveable { mutableStateOf(EarbudModel.chosen(context) ?: EarbudModel.WF_1000XM5) }
+    val leAudio = remember { LeAudio.support(context) != LeAudio.Support.NOT_SUPPORTED }
+    val needsBackground = remember {
+        !addingDevice || !BackgroundAccess.unrestricted(context) ||
+            (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+    }
+    val needsExtras = remember { !addingDevice || (!LastSeenStore.enabled(context) && !LastSeenStore.promptDismissed(context)) }
+    val alreadyAddedModels = remember(addingDevice) {
+        if (addingDevice) SavedDevices.all(context).mapTo(mutableSetOf()) { it.model } else emptySet()
+    }
+    var selectedModel by rememberSaveable {
+        mutableStateOf(
+            initialModel
+                ?: if (addingDevice) EarbudModel.entries.firstOrNull { it !in alreadyAddedModels } ?: EarbudModel.WF_1000XM5
+                else EarbudModel.chosen(context) ?: EarbudModel.WF_1000XM5
+        )
+    }
     var browsedModel by rememberSaveable { mutableStateOf(selectedModel) }
     var demoOn by remember { mutableStateOf(BuildConfig.TOOLS && SimMode.active(context)) }
-    // The LE Audio page only shows on phones and models that can use it, so it drops out of
-    // order immediately when !selectedModel.supportsLeAudio without progress-bar flicker.
-    val leAudio = remember { LeAudio.support(context) != LeAudio.Support.NOT_SUPPORTED }
-    val order = remember(selectedModel, leAudio) { onboardingSteps(selectedModel, leAudio) }
+    val previousActiveId by rememberSaveable { mutableStateOf<String?>(if (addingDevice) SavedDevices.activeId(context) else null) }
+    var addedDeviceId by rememberSaveable { mutableStateOf<String?>(null) }
+    val order = remember(selectedModel, leAudio, addingDevice, needsBackground, needsExtras) {
+        onboardingSteps(selectedModel, leAudio, addingDevice, needsBackground, needsExtras)
+    }
+    var step by rememberSaveable {
+        mutableStateOf(
+            if (addingDevice) {
+                if (initialModel != null) {
+                    if (OnboardingStore.hasNearby(context)) OnboardingStep.EARBUDS else OnboardingStep.NEARBY
+                } else OnboardingStep.DEVICE
+            } else OnboardingStep.WELCOME
+        )
+    }
+    LaunchedEffect(addingDevice, initialModel) {
+        if (addingDevice && initialModel != null && addedDeviceId == null) {
+            val added = SavedDevices.add(context, initialModel, activate = true)
+            addedDeviceId = added.id
+            vm.syncDevices()
+        }
+    }
     fun advanceFrom(fromStep: OnboardingStep, steps: List<OnboardingStep>): OnboardingStep {
         val idx = steps.indexOf(fromStep)
         val candidate = steps[(idx + 1).coerceAtMost(steps.lastIndex)]
@@ -242,33 +293,76 @@ internal fun Onboarding(vm: SunpodsViewModel, onDone: () -> Unit) {
         demoOn = enable
     }
     fun selectModelAndNext(picked: EarbudModel) {
-        val cachedModel = EarbudModel.fromName(SettingsStore.modelName(context))
-        val previousChosen = EarbudModel.chosen(context)
-        val switched = (cachedModel != null && cachedModel != picked) || previousChosen != picked
-        if (BuildConfig.TOOLS && demoOn) {
-            SimMode.startDemo(context, picked)
-        } else if (switched) {
-            resetDeviceState(context, "setup: model switched", closeSession = false)
-            scope.launch(Dispatchers.IO) { SonyControlSessionManager.closeForReset(context, "setup: model switched") }
+        if (addingDevice) {
+            if (picked in alreadyAddedModels) return
+            addedDeviceId?.let { SavedDevices.remove(context, it) }
+            val added = SavedDevices.add(context, picked, activate = true)
+            addedDeviceId = added.id
+            if (BuildConfig.TOOLS && demoOn) {
+                SimMode.switchModel(context, picked)
+            }
+        } else {
+            val cachedModel = EarbudModel.fromName(SettingsStore.modelName(context))
+            val previousChosen = EarbudModel.chosen(context)
+            val switched = (cachedModel != null && cachedModel != picked) || previousChosen != picked
+            if (BuildConfig.TOOLS && demoOn) {
+                SimMode.startDemo(context, picked)
+            } else if (switched) {
+                resetDeviceState(context, "setup: model switched", closeSession = false)
+                scope.launch(Dispatchers.IO) { SonyControlSessionManager.closeForReset(context, "setup: model switched") }
+            }
+            if (SavedDevices.all(context).size <= 1) {
+                val existing = SavedDevices.all(context).firstOrNull()
+                when {
+                    existing == null -> SavedDevices.add(context, picked, activate = true)
+                    existing.model == picked -> SavedDevices.setActive(context, existing.id)
+                    else -> {
+                        SavedDevices.remove(context, existing.id)
+                        SavedDevices.add(context, picked, activate = true)
+                    }
+                }
+            }
+            EarbudModel.choose(context, picked)
         }
         selectedModel = picked
         browsedModel = picked
-        EarbudModel.choose(context, picked)
-        vm.reloadCached()
-        step = advanceFrom(OnboardingStep.DEVICE, onboardingSteps(picked, leAudio))
+        vm.syncDevices()
+        step = advanceFrom(
+            OnboardingStep.DEVICE,
+            onboardingSteps(picked, leAudio, addingDevice, needsBackground, needsExtras)
+        )
+    }
+    fun cancelAdd() {
+        addedDeviceId?.let { SavedDevices.remove(context, it) }
+        val restored = previousActiveId?.let { SavedDevices.setActive(context, it) }
+        if (BuildConfig.TOOLS && demoOn && restored != null) {
+            SimMode.switchModel(context, restored.model)
+        }
+        vm.syncDevices()
+        onCancel?.invoke()
     }
     // Material predictive back: the step shrinks toward the finger, and letting go returns to it.
     var backProgress by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     var backCommitted by remember { mutableStateOf(false) }
-    androidx.activity.compose.PredictiveBackHandler(enabled = step != OnboardingStep.WELCOME) { events ->
+    androidx.activity.compose.PredictiveBackHandler(
+        enabled = (addingDevice && step != OnboardingStep.DONE) || (!addingDevice && step != OnboardingStep.WELCOME)
+    ) { events ->
         try {
             events.collect { backProgress = it.progress }
             backCommitted = true
-            var prev = order[(order.indexOf(step) - 1).coerceAtLeast(0)]
-            if (prev == OnboardingStep.NEARBY && OnboardingStore.hasNearby(context)) {
-                prev = OnboardingStep.DEVICE
+            val firstStep = order.firstOrNull() ?: OnboardingStep.DEVICE
+            val entryStep = if (addingDevice && initialModel != null) {
+                if (OnboardingStore.hasNearby(context)) OnboardingStep.EARBUDS else OnboardingStep.NEARBY
+            } else firstStep
+            if (addingDevice && step == entryStep) {
+                cancelAdd()
+            } else {
+                var prev = order[(order.indexOf(step) - 1).coerceAtLeast(0)]
+                if (prev == OnboardingStep.NEARBY && OnboardingStore.hasNearby(context)) {
+                    prev = order[(order.indexOf(prev) - 1).coerceAtLeast(0)]
+                }
+                step = prev
             }
-            step = prev
         } catch (e: kotlin.coroutines.cancellation.CancellationException) {
             androidx.compose.animation.core.animate(backProgress, 0f, animationSpec = androidx.compose.animation.core.spring(stiffness = 500f)) { v, _ -> backProgress = v }
         }
@@ -288,10 +382,25 @@ internal fun Onboarding(vm: SunpodsViewModel, onDone: () -> Unit) {
             label = "progress"
         )
         androidx.compose.animation.AnimatedVisibility(step != OnboardingStep.WELCOME, enter = fadeIn(), exit = fadeOut()) {
-            LinearProgressIndicator(
-                progress = { fraction },
-                modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = if (BuildConfig.TOOLS) 34.dp else 16.dp).clip(CircleShape)
-            )
+            if (addingDevice && step != OnboardingStep.DONE && onCancel != null) {
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 12.dp, end = 24.dp, top = if (BuildConfig.TOOLS) 34.dp else 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = ::cancelAdd) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Cancel")
+                    }
+                    LinearProgressIndicator(
+                        progress = { fraction },
+                        modifier = Modifier.weight(1f).clip(CircleShape)
+                    )
+                }
+            } else {
+                LinearProgressIndicator(
+                    progress = { fraction },
+                    modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = if (BuildConfig.TOOLS) 34.dp else 16.dp).clip(CircleShape)
+                )
+            }
         }
         AnimatedContent(
             targetState = step,
@@ -320,6 +429,7 @@ internal fun Onboarding(vm: SunpodsViewModel, onDone: () -> Unit) {
                 OnboardingStep.WELCOME -> WelcomeStep(onStart = ::next)
                 OnboardingStep.DEVICE -> DeviceStep(
                     initialModel = selectedModel,
+                    alreadyAddedModels = alreadyAddedModels,
                     onModelChange = { browsedModel = it },
                     onContinue = ::selectModelAndNext
                 )
@@ -508,6 +618,7 @@ private fun Feature(icon: ImageVector, title: String, body: String) {
 @Composable
 private fun DeviceStep(
     initialModel: EarbudModel,
+    alreadyAddedModels: Set<EarbudModel> = emptySet(),
     onModelChange: (EarbudModel) -> Unit,
     onContinue: (EarbudModel) -> Unit,
 ) {
@@ -533,7 +644,8 @@ private fun DeviceStep(
                 val hp = i == 1
                 if (headphones != hp) {
                     headphones = hp
-                    selectedModel = EarbudModel.entries.first { it.headphones == hp }
+                    selectedModel = EarbudModel.entries.firstOrNull { it.headphones == hp && it !in alreadyAddedModels }
+                        ?: EarbudModel.entries.first { it.headphones == hp }
                 }
             }
         )
@@ -556,9 +668,10 @@ private fun DeviceStep(
                     state = pager, modifier = Modifier.fillMaxSize(), key = { models.getOrNull(it)?.id ?: it }
                 ) { page ->
                     val m = models.getOrNull(page) ?: return@HorizontalPager
+                    val alreadyAdded = m in alreadyAddedModels
                     Column(
                         Modifier.fillMaxSize().semantics(mergeDescendants = true) {
-                            contentDescription = "${m.displayName}, ${m.noun}. ${page + 1} of ${models.size}"
+                            contentDescription = "${m.displayName}, ${m.noun}${if (alreadyAdded) ", already added" else ""}. ${page + 1} of ${models.size}"
                             val actions = mutableListOf<CustomAccessibilityAction>()
                             if (page > 0) actions += CustomAccessibilityAction("Previous device") { goTo(page - 1); true }
                             if (page < models.size - 1) actions += CustomAccessibilityAction("Next device") { goTo(page + 1); true }
@@ -570,13 +683,25 @@ private fun DeviceStep(
                             painter = painterResource(budArt(null, m).pair),
                             contentDescription = null,
                             contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                            modifier = Modifier.fillMaxWidth(0.86f).height(heroH)
+                            modifier = Modifier.fillMaxWidth(0.86f).height(heroH).graphicsLayer { alpha = if (alreadyAdded) 0.35f else 1f }
                         )
                         Spacer(Modifier.height(12.dp))
                         Text(
                             m.displayName, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold,
+                            color = colors.onSurface.copy(alpha = if (alreadyAdded) 0.5f else 1f),
                             textAlign = TextAlign.Center, maxLines = 1
                         )
+                        if (alreadyAdded) {
+                            Spacer(Modifier.height(6.dp))
+                            Surface(shape = CircleShape, color = colors.surfaceContainerHighest) {
+                                Text(
+                                    "Already added",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = colors.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
                     }
                 }
                 // Page dots; each is a 48dp target that jumps to its device.
@@ -601,13 +726,16 @@ private fun DeviceStep(
             }
           }
         }
+        val selectedAdded = selectedModel in alreadyAddedModels
         Button(
             onClick = { onContinue(selectedModel) },
+            enabled = !selectedAdded,
             modifier = Modifier.fillMaxWidth().height(56.dp)
-        ) { Text("Continue") }
+        ) { Text(if (selectedAdded) "Already Added" else "Continue") }
         TextButton(onClick = { showAll = true }, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("See All") }
     }
     if (showAll) AllDevicesSheet(
+        alreadyAddedModels = alreadyAddedModels,
         onPick = { m -> showAll = false; selectedModel = m; onContinue(m) },
         onDismiss = { showAll = false }
     )
@@ -648,7 +776,11 @@ private fun FamilySwitch(labels: List<String>, selected: Int, reduceMotion: Bool
 /** Every supported model by series, with search. Everything comes from [EarbudModel.entries]. */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-private fun AllDevicesSheet(onPick: (EarbudModel) -> Unit, onDismiss: () -> Unit) {
+private fun AllDevicesSheet(
+    alreadyAddedModels: Set<EarbudModel> = emptySet(),
+    onPick: (EarbudModel) -> Unit,
+    onDismiss: () -> Unit
+) {
     val colors = MaterialTheme.colorScheme
     var query by rememberSaveable { mutableStateOf("") }
     val groups = remember(query) { groupBySeries(query) }
@@ -682,9 +814,12 @@ private fun AllDevicesSheet(onPick: (EarbudModel) -> Unit, onDismiss: () -> Unit
                     }
                     items(g.models.size, key = { g.models[it].id }) { i ->
                         val m = g.models[i]
+                        val added = m in alreadyAddedModels
                         Row(
-                            Modifier.fillMaxWidth().heightIn(min = 76.dp).clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button) { onPick(m) }
-                                .semantics(mergeDescendants = true) { contentDescription = "${m.displayName}, ${m.noun}" },
+                            Modifier.fillMaxWidth().heightIn(min = 76.dp).clip(RoundedCornerShape(16.dp))
+                                .clickable(enabled = !added, role = Role.Button) { onPick(m) }
+                                .graphicsLayer { alpha = if (added) 0.45f else 1f }
+                                .semantics(mergeDescendants = true) { contentDescription = "${m.displayName}, ${m.noun}${if (added) ", already added" else ""}" },
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             // The model's own black picture on the same tonal cookie as every other icon.
@@ -700,7 +835,7 @@ private fun AllDevicesSheet(onPick: (EarbudModel) -> Unit, onDismiss: () -> Unit
                             Spacer(Modifier.width(14.dp))
                             Column {
                                 Text(m.displayName, style = MaterialTheme.typography.titleSmall)
-                                Text(m.titleNoun, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                                Text(if (added) "Already added" else m.titleNoun, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                             }
                         }
                     }
@@ -1260,6 +1395,9 @@ private fun DoneStep(vm: SunpodsViewModel, model: EarbudModel, onDone: () -> Uni
         body = if (connected) "Your ${model.noun} are ready." else "SunPods connects as soon as your ${model.noun} do.",
         primary = "Start Using SunPods",
         onPrimary = {
+            if (SavedDevices.findMatching(context, model = model) == null) {
+                SavedDevices.add(context, model, address = EarbudAddresses.classic(context), activate = true)
+            }
             OnboardingStore.setHeroIntroPending(context, connected)
             OnboardingStore.setDone(context, true)
             onDone()

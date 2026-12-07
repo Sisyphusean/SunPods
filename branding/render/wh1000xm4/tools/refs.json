@@ -1,0 +1,16 @@
+{
+  "_doc": "WH-1000XM4 Sony official transparent Scene7 reference angles",
+  "phones": [
+    { "id": "black_side", "img": "ref_sony/WH-1000XM4_B_02.png", "mask": "white", "subject": "phones", "color": "black", "init": [-90, 0, 0] },
+    { "id": "black_right", "img": "ref_sony/WH-1000XM4_B_03.png", "mask": "white", "subject": "phones", "color": "black", "init": [90, 0, 0] },
+    { "id": "black_front", "img": "ref_sony/WH-1000XM4_B_04.png", "mask": "white", "subject": "phones", "color": "black", "init": [0, 3, 0] },
+    { "id": "black_primary", "img": "ref_sony/WH-1000XM4_B_01.png", "mask": "white", "subject": "phones", "color": "black", "init": [-38, 10, 0] },
+    { "id": "silver_primary", "img": "ref_sony/WH-1000XM4_S_01.png", "mask": "white", "subject": "phones", "color": "silver", "init": [-38, 10, 0] },
+    { "id": "silver_side", "img": "ref_sony/WH-1000XM4_S_02.png", "mask": "white", "subject": "phones", "color": "silver", "init": [-90, 0, 0] },
+    { "id": "silver_front", "img": "ref_sony/WH-1000XM4_S_04.png", "mask": "white", "subject": "phones", "color": "silver", "init": [0, 3, 0] }
+  ],
+  "case": [
+    { "id": "silver_case_open", "img": "ref_sony/WH-1000XM4_S_08.png", "mask": "white", "subject": "case", "lid": 0.9, "color": "silver", "init": [0, 72, 0] },
+    { "id": "black_case_open", "img": "ref_sony/WH-1000XM4_B_09.png", "mask": "white", "subject": "case", "lid": 0.9, "color": "black", "init": [0, 72, 0] }
+  ]
+}

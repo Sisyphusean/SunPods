@@ -654,6 +654,7 @@ function applyFinish(f) {
 const DEVICES = {
   c710n: { url: './c710n.js', create: 'createC710N', colors: ['black', 'white', 'pink', 'blue'] },
   wf1000xm4: { url: './wf1000xm4.js', create: 'createWF1000XM4', colors: ['black', 'silver'] },
+  wh1000xm4: { url: './wh1000xm4.js', create: 'createWH1000XM4', colors: ['black', 'silver', 'blue', 'white'] },
   wh1000xm5: { url: './wh1000xm5.js', create: 'createWH1000XM5', colors: ['black', 'silver', 'blue', 'pink'] },
   wh1000xm6: { url: './wh1000xm6.js', create: 'createWH1000XM6', colors: ['black', 'silver', 'blue', 'pink'] },
 };
@@ -782,7 +783,7 @@ whStudioLights.rim.position.set(-1.6, 3.2, -4.0);
 whStudioLights.rim2.position.set(3.2, 2.2, -3.5);
 let sceneProbe = null;
 function syncDeviceLighting(dev) {
-  const isWh = dev === 'wh1000xm5' || dev === 'wh1000xm6';
+  const isWh = dev === 'wh1000xm4' || dev === 'wh1000xm5' || dev === 'wh1000xm6';
   whStudioLights.key.intensity = isWh ? 1.95 : 0;
   whStudioLights.fill.intensity = isWh ? 1.05 : 0;
   whStudioLights.rim.intensity = isWh ? 1.55 : 0;
@@ -1135,7 +1136,7 @@ function buildMod(id, mod, overrides) {
   const slot = mods[id];
   if (slot.m) scene.remove(slot.m.buds.root, slot.m.kase.root);
   const m = slot.m = mod[DEVICES[id].create]({
-    THREE, patched, lin, smooth, merge, makeFinishCopy, DEBUG, overrides, caseRest: blenderMatrixToThree(CASE_REST),
+    THREE, loader, patched, lin, smooth, merge, makeFinishCopy, DEBUG, overrides, caseRest: blenderMatrixToThree(CASE_REST),
   });
   scene.add(m.buds.root, m.kase.root);
   slot.finish = m.finishCopy(colorFor[id]);
@@ -1459,7 +1460,7 @@ async function start() {
   state.ready = api.isReady = true;
   host('ready');
   window.dispatchEvent(new Event('sunpods-ready'));
-  // the other model loads once the first frame is up, then the decoder worker is released
+  // the other model loads once the first frame is up; keep the shared Draco decoder alive for device swaps
   // (another device's start loads the XM5 files only if setDevice('xm5') asks for them)
   if (M) {
     const id = state.device;
@@ -1476,7 +1477,6 @@ async function start() {
       // Compile the non-active root offscreen without ever toggling visibility on the live scene.
       return compileShown(state.model === 'case' ? buds.root : kase.root, true);
     }).then(() => {
-      draco.dispose();
       mark('other model ready');
     }).catch(() => {});
   }, 600);

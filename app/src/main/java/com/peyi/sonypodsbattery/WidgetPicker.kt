@@ -58,6 +58,8 @@ internal object WidgetPins {
 internal fun WidgetPickerSheet(onDismiss: () -> Unit, onRequested: (WidgetSize) -> Unit = {}) {
     val context = LocalContext.current
     val supported = remember { WidgetPins.supported(context) }
+    val devices = remember { SavedDevices.all(context) }
+    var selectedDeviceId by remember { mutableStateOf<String?>(null) }
     var asked by remember { mutableStateOf<WidgetSize?>(null) }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp).navigationBarsPadding()) {
@@ -68,6 +70,26 @@ internal fun WidgetPickerSheet(onDismiss: () -> Unit, onRequested: (WidgetSize) 
                 else "Your home screen doesn't let apps add widgets. Touch and hold an empty spot, tap Widgets, then find SunPods.",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            if (devices.size >= 2 && supported) {
+                Spacer(Modifier.height(12.dp))
+                androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item {
+                        androidx.compose.material3.FilterChip(
+                            selected = selectedDeviceId == null,
+                            onClick = { selectedDeviceId = null },
+                            label = { Text("Active device") }
+                        )
+                    }
+                    items(devices.size, key = { devices[it].id }) { i ->
+                        val d = devices[i]
+                        androidx.compose.material3.FilterChip(
+                            selected = selectedDeviceId == d.id,
+                            onClick = { selectedDeviceId = d.id },
+                            label = { Text(d.label) }
+                        )
+                    }
+                }
+            }
             Spacer(Modifier.height(16.dp))
             WidgetSize.entries.forEach { size ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -83,6 +105,7 @@ internal fun WidgetPickerSheet(onDismiss: () -> Unit, onRequested: (WidgetSize) 
                     if (supported) {
                         Spacer(Modifier.width(12.dp))
                         FilledTonalButton(onClick = {
+                            WidgetDevicePrefs.setPendingPin(context, selectedDeviceId)
                             if (WidgetPins.request(context, size)) { asked = size; onRequested(size) }
                         }) { Text("Add") }
                     }

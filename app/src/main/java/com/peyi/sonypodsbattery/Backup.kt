@@ -24,19 +24,30 @@ import java.util.Locale
  */
 internal object Backup {
     private const val FORMAT = "sunpods-backup"
-    private const val VERSION = 1
+    private const val VERSION = 2
 
-    /** Preference files backed up, and keys inside them that stay behind. */
-    private val PREFS: Map<String, Set<String>> = mapOf(
+    /** Shared preference files backed up, and keys inside them that stay behind. */
+    private val SHARED_PREFS: Map<String, Set<String>> = mapOf(
         "ui" to emptySet(),
         "sunpods_ui" to setOf("demo_connected", "asked_battery_unrestricted", "battery_card_snoozed_until", "onboarding_done"),
         "automations" to setOf("active_label"),
         "battery_nudges" to emptySet(),
         "quiet_hours" to setOf("silenced", "restore", "override"),
-        "last_seen" to emptySet(),
-        "device_settings" to emptySet()
+        "saved_devices" to emptySet()
     )
-    private val FILES = listOf("battery_history.csv", "battery_health.csv")
+    private val DEVICE_PREFS = listOf("last_seen", "device_settings")
+    private val DEVICE_FILES = listOf("battery_history.csv", "battery_health.csv")
+
+    private fun backupPrefEntries(context: Context): List<Pair<String, Set<String>>> {
+        val slots = (listOf("") + SavedDevices.all(context).map { it.slot }).distinct()
+        return SHARED_PREFS.entries.map { it.key to it.value } +
+            slots.flatMap { slot -> DEVICE_PREFS.map { base -> SavedDevices.scopedPrefsName(base, slot) to emptySet<String>() } }
+    }
+
+    private fun backupFiles(context: Context): List<String> {
+        val slots = (listOf("") + SavedDevices.all(context).map { it.slot }).distinct()
+        return slots.flatMap { slot -> DEVICE_FILES.map { base -> SavedDevices.scopedFileName(base, slot) } }
+    }
 
     data class Summary(val exportedAt: Long, val appVersion: String, val historyRows: Int, val healthRows: Int, val settings: Int)
 
@@ -44,7 +55,7 @@ internal object Backup {
 
     fun export(context: Context): String {
         val prefs = JSONObject()
-        for ((name, skip) in PREFS) {
+        for ((name, skip) in backupPrefEntries(context)) {
             val o = JSONObject()
             context.getSharedPreferences(name, Context.MODE_PRIVATE).all.forEach { (k, v) ->
                 if (k in skip || v == null) return@forEach
@@ -62,7 +73,7 @@ internal object Backup {
             if (o.length() > 0) prefs.put(name, o)
         }
         val files = JSONObject()
-        for (f in FILES) File(context.filesDir, f).takeIf { it.exists() }?.let { files.put(f, it.readText()) }
+        for (f in backupFiles(context)) File(context.filesDir, f).takeIf { it.exists() }?.let { files.put(f, it.readText()) }
         return JSONObject()
             .put("format", FORMAT)
             .put("version", VERSION)
@@ -92,10 +103,11 @@ internal object Backup {
         if (o.optString("format") != FORMAT) throw IllegalArgumentException("This file isn't a SunPods backup. Choose a file that starts with SunPods-backup.")
         if (o.optInt("version") > VERSION) throw IllegalArgumentException("This backup is from a newer version of SunPods. Update SunPods, then try again.")
         val files = o.optJSONObject("files") ?: JSONObject()
-        fun rows(name: String) = files.optString(name).lineSequence().count { it.isNotBlank() }
+        fun rows(prefix: String) = files.keys().asSequence().filter { it.startsWith(prefix) }
+            .sumOf { name -> files.optString(name).lineSequence().count { it.isNotBlank() } }
         val prefs = o.optJSONObject("prefs") ?: JSONObject()
         val settings = prefs.keys().asSequence().sumOf { prefs.getJSONObject(it).length() }
-        return Summary(o.optLong("exportedAt"), o.optString("app"), rows("battery_history.csv"), rows("battery_health.csv"), settings)
+        return Summary(o.optLong("exportedAt"), o.optString("app"), rows("battery_history"), rows("battery_health"), settings)
     }
 
     /**
@@ -106,8 +118,10 @@ internal object Backup {
         val summary = inspect(text)
         val o = JSONObject(text)
         val prefs = o.optJSONObject("prefs") ?: JSONObject()
-        for ((name, skip) in PREFS) {
-            val saved = prefs.optJSONObject(name) ?: continue
+        prefs.keys().forEach { name ->
+            val skip = SHARED_PREFS[name] ?: if (DEVICE_PREFS.any { name == it || name.startsWith("${it}__") }) emptySet() else null
+            if (skip == null) return@forEach
+            val saved = prefs.optJSONObject(name) ?: return@forEach
             val p = context.getSharedPreferences(name, Context.MODE_PRIVATE)
             val e = p.edit()
             p.all.keys.filter { it !in skip }.forEach { e.remove(it) }
@@ -126,8 +140,9 @@ internal object Backup {
             e.commit()
         }
         val files = o.optJSONObject("files") ?: JSONObject()
-        for (name in FILES) {
-            val incoming = files.optString(name).takeIf { it.isNotBlank() } ?: continue
+        files.keys().forEach { name ->
+            if (!DEVICE_FILES.any { base -> val stem = base.substringBefore('.'); name == base || (name.startsWith("${stem}__") && name.endsWith(".csv")) }) return@forEach
+            val incoming = files.optString(name).takeIf { it.isNotBlank() } ?: return@forEach
             val f = File(context.filesDir, name)
             val current = if (f.exists()) f.readLines() else emptyList()
             // Union of both, in time order (first field is the time; health lines lead with a tag).
@@ -135,8 +150,10 @@ internal object Backup {
                 .sortedBy { line -> line.split(",").let { if (it[0].length == 1) it.getOrNull(1) else it[0] }?.toLongOrNull() ?: 0L }
             f.writeText(merged.joinToString("\n", postfix = "\n"))
         }
-        // Make the health log re-read on next use.
-        context.getSharedPreferences("battery_health", Context.MODE_PRIVATE).edit().putLong("updated", 0L).commit()
+        // Make health logs re-read on next use.
+        (listOf("") + SavedDevices.all(context).map { it.slot }).distinct().forEach { slot ->
+            context.getSharedPreferences(SavedDevices.scopedPrefsName("battery_health", slot), Context.MODE_PRIVATE).edit().putLong("updated", 0L).commit()
+        }
         DiagnosticsStore.add(context, "Restored a backup from SunPods ${summary.appVersion}")
         return summary
     }
