@@ -71,7 +71,6 @@ export function createWH1000XM4(ctx) {
 
   const FINISHES = buildFinishes(THREE);
   const KEYS = Object.keys(FINISHES.black);
-  const ready = Promise.resolve();
 
   const decorateStudioMaterial = (mat) => patched(mat, mat.isMeshBasicMaterial ? 'wh4-basic' : 'wh4-pbr', {}, {}, {
     vertex: false,
@@ -80,24 +79,32 @@ export function createWH1000XM4(ctx) {
     basic: !!mat.isMeshBasicMaterial,
   });
 
-  const headphoneModel = createWh1000Xm4Model('black', { decorateMaterial: decorateStudioMaterial });
+  const headphoneModel = createWh1000Xm4Model('black', {
+    decorateMaterial: decorateStudioMaterial,
+    loader: ctx.loader,
+  });
   const carryCaseModel = createCarryCaseModel('black', { decorateMaterial: decorateStudioMaterial });
 
-  headphoneModel.setSliderExtension(HERO.ext);
-  headphoneModel.setEarcupSwivel(0);
-  headphoneModel.setFold(0);
-  headphoneModel.rootGroup.updateMatrixWorld(true);
-  const centerNeutral = new THREE.Box3().setFromObject(headphoneModel.rootGroup).getCenter(new THREE.Vector3());
+  const centerNeutral = new THREE.Vector3(0, 0.975, 0);
+  const centerFolded = new THREE.Vector3(0, 0.975, 0);
 
-  headphoneModel.setSliderExtension(0);
-  headphoneModel.setEarcupSwivel(0.92);
-  headphoneModel.setFold(0.88);
-  headphoneModel.rootGroup.updateMatrixWorld(true);
-  const centerFolded = new THREE.Box3().setFromObject(headphoneModel.rootGroup).getCenter(new THREE.Vector3());
+  const ready = headphoneModel.ready.then(() => {
+    headphoneModel.setSliderExtension(HERO.ext);
+    headphoneModel.setEarcupSwivel(0);
+    headphoneModel.setFold(0);
+    headphoneModel.rootGroup.updateMatrixWorld(true);
+    new THREE.Box3().setFromObject(headphoneModel.rootGroup).getCenter(centerNeutral);
 
-  headphoneModel.setSliderExtension(HERO.ext);
-  headphoneModel.setEarcupSwivel(0);
-  headphoneModel.setFold(0);
+    headphoneModel.setSliderExtension(0);
+    headphoneModel.setEarcupSwivel(0.92);
+    headphoneModel.setFold(0.88);
+    headphoneModel.rootGroup.updateMatrixWorld(true);
+    new THREE.Box3().setFromObject(headphoneModel.rootGroup).getCenter(centerFolded);
+
+    headphoneModel.setSliderExtension(HERO.ext);
+    headphoneModel.setEarcupSwivel(0);
+    headphoneModel.setFold(0);
+  });
 
   const budsRoot = new THREE.Group();
   budsRoot.name = 'wh1000xm4_phones';

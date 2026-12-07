@@ -10,82 +10,82 @@ import {
 
 export const COLORWAY_PRESETS = {
   black: {
-    shellHex: 0x1e2024,
-    touchFaceHex: 0x202227,
-    leatherHex: 0x16171b,
-    leatherSheenHex: 0x2f323a,
-    sliderHex: 0x24262b,
-    hingeCutHex: 0x8e7453,
+    shellHex: 0x343538,
+    touchFaceHex: 0x343538,
+    leatherHex: 0x2c2d30,
+    leatherSheenHex: 0x3a3b3e,
+    sliderHex: 0x343538,
+    hingeCutHex: 0xe2b768,
     hingeCutMetalness: 0.72,
     hingeCutRoughness: 0.34,
-    metalTrimHex: 0x8e7453,
-    brandingAccentHex: "#b39468",
-    brandingEmissiveHex: 0x000000,
-    brandingEmissiveIntensity: 0.0,
-    rimLabelHex: "#9ea4b0",
-    nfcHex: "#767b86",
-    micGrilleHex: 0x121316,
-    scrimTintHex: 0x17181c,
-    buttonHex: 0x212227,
-    seamHex: 0x0d0e11,
+    metalTrimHex: 0x56575b,
+    brandingAccentHex: "#f4d288",
+    brandingEmissiveHex: 0x99733a,
+    brandingEmissiveIntensity: 0.36,
+    rimLabelHex: "#a0a2a8",
+    nfcHex: "#9ea0a6",
+    micGrilleHex: 0x18191b,
+    scrimTintHex: 0x26272b,
+    buttonHex: 0x38393c,
+    seamHex: 0x202124,
   },
   silver: {
-    shellHex: 0xc2bbb0,
-    touchFaceHex: 0xc5beb3,
-    leatherHex: 0xb7afa3,
-    leatherSheenHex: 0xd8d1c7,
-    sliderHex: 0xbdb6aa,
-    hingeCutHex: 0xa8926e,
+    shellHex: 0xd4cbbd,
+    touchFaceHex: 0xd4cbbd,
+    leatherHex: 0xc6bda9,
+    leatherSheenHex: 0xcbc2b0,
+    sliderHex: 0xcfc6b7,
+    hingeCutHex: 0xd8aa4a,
     hingeCutMetalness: 0.75,
     hingeCutRoughness: 0.32,
-    metalTrimHex: 0xa8926e,
-    brandingAccentHex: "#a88f67",
-    brandingEmissiveHex: 0x000000,
-    brandingEmissiveIntensity: 0.0,
-    rimLabelHex: "#5d574e",
-    nfcHex: "#827c72",
+    metalTrimHex: 0xd8aa4a,
+    brandingAccentHex: "#c9922a",
+    brandingEmissiveHex: 0x5c3f0e,
+    brandingEmissiveIntensity: 0.22,
+    rimLabelHex: "#555048",
+    nfcHex: "#504b43",
     micGrilleHex: 0x6b645b,
-    scrimTintHex: 0x45413b,
-    buttonHex: 0xbdb6aa,
-    seamHex: 0x8b847a,
+    scrimTintHex: 0xaba396,
+    buttonHex: 0xc4bdb1,
+    seamHex: 0xa69f93,
   },
   blue: {
-    shellHex: 0x1d2b3f,
-    touchFaceHex: 0x203046,
+    shellHex: 0x1f2f45,
+    touchFaceHex: 0x1f2f45,
     leatherHex: 0x182435,
-    leatherSheenHex: 0x334766,
+    leatherSheenHex: 0x1f2e42,
     sliderHex: 0x233349,
-    hingeCutHex: 0x9c7a50,
+    hingeCutHex: 0xa88254,
     hingeCutMetalness: 0.74,
     hingeCutRoughness: 0.34,
-    metalTrimHex: 0x9c7a50,
-    brandingAccentHex: "#b8905c",
-    brandingEmissiveHex: 0x000000,
-    brandingEmissiveIntensity: 0.0,
+    metalTrimHex: 0xa88254,
+    brandingAccentHex: "#d1a366",
+    brandingEmissiveHex: 0x70512a,
+    brandingEmissiveIntensity: 0.22,
     rimLabelHex: "#94a4bd",
     nfcHex: "#7c8fa8",
     micGrilleHex: 0x121b28,
-    scrimTintHex: 0x151e2b,
+    scrimTintHex: 0x162233,
     buttonHex: 0x223247,
     seamHex: 0x101824,
   },
   white: {
     shellHex: 0xefeeea,
-    touchFaceHex: 0xf2f1ed,
+    touchFaceHex: 0xefeeea,
     leatherHex: 0xe4e2dc,
-    leatherSheenHex: 0xfbfaf7,
+    leatherSheenHex: 0xeae8e2,
     sliderHex: 0xe8e6e0,
-    hingeCutHex: 0xb39c6d,
+    hingeCutHex: 0xb59c6c,
     hingeCutMetalness: 0.76,
     hingeCutRoughness: 0.32,
-    metalTrimHex: 0xb39c6d,
-    brandingAccentHex: "#b09662",
-    brandingEmissiveHex: 0x000000,
-    brandingEmissiveIntensity: 0.0,
+    metalTrimHex: 0xb59c6c,
+    brandingAccentHex: "#b88428",
+    brandingEmissiveHex: 0x4d350c,
+    brandingEmissiveIntensity: 0.18,
     rimLabelHex: "#77746d",
     nfcHex: "#9b9890",
     micGrilleHex: 0x8f8a81,
-    scrimTintHex: 0x5c5952,
+    scrimTintHex: 0xc8c4bb,
     buttonHex: 0xe9e7e1,
     seamHex: 0xc2bfb7,
   },
@@ -108,9 +108,11 @@ export function createHeadphoneMaterials(initialColorway = "black", options = {}
   const acousticTextures = createAcousticMeshTextures();
 
   const wordmarkTexture = createHorizontalSonyWordmarkTexture("#ffffff");
+  wordmarkTexture.anisotropy = 8;
   const powerLabelTexture = createRimLabelTexture("power", "#ffffff");
   const customLabelTexture = createRimLabelTexture("custom", "#ffffff");
   const nfcBadgeTexture = createNfcBadgeTexture("#ffffff");
+  nfcBadgeTexture.anisotropy = 8;
   const leftBadgeTexture = createHeadbandBadgeTexture("L", "#9ca3af");
   const rightBadgeTexture = createHeadbandBadgeTexture("R", "#c9282d");
 
@@ -121,8 +123,8 @@ export function createHeadphoneMaterials(initialColorway = "black", options = {}
     map: wordmarkTexture,
     transparent: true,
     alphaTest: 0.08,
-    roughness: 0.24,
-    metalness: 0.62,
+    roughness: 0.26,
+    metalness: 0.55,
     emissive: new THREE.Color(initialPreset.brandingEmissiveHex),
     emissiveIntensity: initialPreset.brandingEmissiveIntensity,
     depthWrite: false,
@@ -168,29 +170,26 @@ export function createHeadphoneMaterials(initialColorway = "black", options = {}
 
   const matteShellMaterial = decorate(new THREE.MeshPhysicalMaterial({
     color: initialPreset.shellHex,
-    roughness: 0.68,
+    roughness: 0.74,
     metalness: 0.02,
-    clearcoat: 0.04,
-    clearcoatRoughness: 0.72,
-    sheen: 0.05,
-    sheenRoughness: 0.88,
+    clearcoat: 0,
+    sheen: 0,
   }));
 
   const touchFaceMaterial = decorate(new THREE.MeshPhysicalMaterial({
     color: initialPreset.touchFaceHex,
-    roughness: 0.62,
+    roughness: 0.74,
     metalness: 0.02,
-    clearcoat: 0.04,
-    clearcoatRoughness: 0.70,
-    sheen: 0.06,
-    sheenRoughness: 0.84,
+    clearcoat: 0,
+    sheen: 0,
   }));
 
   const sliderStemMaterial = decorate(new THREE.MeshPhysicalMaterial({
     color: initialPreset.sliderHex,
-    roughness: 0.54,
-    metalness: 0.08,
+    roughness: 0.74,
+    metalness: 0.03,
     clearcoat: 0,
+    sheen: 0,
   }));
 
   const metallicAccentMaterial = decorate(new THREE.MeshStandardMaterial({
@@ -201,13 +200,10 @@ export function createHeadphoneMaterials(initialColorway = "black", options = {}
 
   const leatheretteMaterial = decorate(new THREE.MeshPhysicalMaterial({
     color: initialPreset.leatherHex,
-    roughness: 0.76,
+    roughness: 0.78,
     metalness: 0.01,
-    bumpMap: leatherTextures.bumpTexture,
-    bumpScale: 0.0028,
-    roughnessMap: leatherTextures.roughnessTexture,
-    sheen: 0.22,
-    sheenRoughness: 0.82,
+    sheen: 0.03,
+    sheenRoughness: 0.92,
     sheenColor: new THREE.Color(initialPreset.leatherSheenHex),
   }));
 
@@ -219,8 +215,8 @@ export function createHeadphoneMaterials(initialColorway = "black", options = {}
 
   const buttonMaterial = decorate(new THREE.MeshStandardMaterial({
     color: initialPreset.buttonHex,
-    metalness: 0.06,
-    roughness: 0.50,
+    metalness: 0.03,
+    roughness: 0.64,
   }));
 
   const recessedCavityMaterial = decorate(new THREE.MeshStandardMaterial({
@@ -249,11 +245,8 @@ export function createHeadphoneMaterials(initialColorway = "black", options = {}
 
   const acousticScrimMaterial = decorate(new THREE.MeshStandardMaterial({
     color: initialPreset.scrimTintHex,
-    map: acousticTextures.colorTexture,
-    bumpMap: acousticTextures.bumpTexture,
-    bumpScale: 0.003,
     metalness: 0.0,
-    roughness: 0.94,
+    roughness: 0.95,
   }));
 
   const sensorWindowMaterial = decorate(new THREE.MeshPhysicalMaterial({

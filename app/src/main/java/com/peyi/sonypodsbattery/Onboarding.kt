@@ -82,6 +82,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -365,10 +366,25 @@ internal fun Onboarding(
             label = "progress"
         )
         androidx.compose.animation.AnimatedVisibility(step != OnboardingStep.WELCOME, enter = fadeIn(), exit = fadeOut()) {
-            LinearProgressIndicator(
-                progress = { fraction },
-                modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = if (BuildConfig.TOOLS) 34.dp else 16.dp).clip(CircleShape)
-            )
+            if (addingDevice && step != OnboardingStep.DONE && onCancel != null) {
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 12.dp, end = 24.dp, top = if (BuildConfig.TOOLS) 34.dp else 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = ::cancelAdd) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Cancel")
+                    }
+                    LinearProgressIndicator(
+                        progress = { fraction },
+                        modifier = Modifier.weight(1f).clip(CircleShape)
+                    )
+                }
+            } else {
+                LinearProgressIndicator(
+                    progress = { fraction },
+                    modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = if (BuildConfig.TOOLS) 34.dp else 16.dp).clip(CircleShape)
+                )
+            }
         }
         AnimatedContent(
             targetState = step,

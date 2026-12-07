@@ -7,31 +7,86 @@ import {
   weldPolarSeamNormals,
 } from "./geometryUtils.js";
 
-// Two-tier WH-1000XM4 conical oval frustum: steep sculpted lower housing rising cleanly to a shoulder step,
-// then a gently crowned broad oval outer touch plate (never a spherical ball).
+// Taut sculpted WH-1000XM4 oval housing matching WH-1000XM4_B_01 / B_02:
+// cambered oval touch plate -> crisp stepped bevel groove (0.68..0.708) -> taut convex outer shell -> closed inward lip.
+const TOUCH_FACE_BOUNDARY_U = 0.68;
+const GROOVE_END_U = 0.708;
+const TOUCH_FACE_TAPER_RATIO = 0.68;
+const TOUCH_FACE_CROWN_DROP = 0.060;
+
 const OUTER_SHELL_DOME_SPLINE = new THREE.SplineCurve([
-  new THREE.Vector2(0.0, 1.0),
-  new THREE.Vector2(0.28, 0.992),
-  new THREE.Vector2(0.52, 0.968),
-  new THREE.Vector2(0.68, 0.922),
-  new THREE.Vector2(0.75, 0.855),
-  new THREE.Vector2(0.83, 0.680),
-  new THREE.Vector2(0.92, 0.450),
-  new THREE.Vector2(0.985, 0.210),
-  new THREE.Vector2(1.0, 0.0),
+  new THREE.Vector2(0.708, 0.918),
+  new THREE.Vector2(0.768, 0.790),
+  new THREE.Vector2(0.836, 0.610),
+  new THREE.Vector2(0.905, 0.405),
+  new THREE.Vector2(0.962, 0.200),
+  new THREE.Vector2(0.992, 0.075),
+  new THREE.Vector2(1.000, 0.000),
+  new THREE.Vector2(0.992, -0.005),
+  new THREE.Vector2(0.965, -0.014),
+  new THREE.Vector2(0.920, -0.025),
 ]);
 
-const TOUCH_FACE_BOUNDARY_U = 0.56;
+const OUTER_SHELL_RIM_U = 0.975;
+const OUTER_SHELL_RIM_SPLINE_FRACTION = 0.915;
+
+function sampleDomeProfile(radialProgress) {
+  const clampedU = THREE.MathUtils.clamp(radialProgress, 0, 1);
+  if (clampedU <= TOUCH_FACE_BOUNDARY_U) {
+    const touchFraction = clampedU / TOUCH_FACE_BOUNDARY_U;
+    return new THREE.Vector2(
+      TOUCH_FACE_TAPER_RATIO * touchFraction,
+      1.0 - TOUCH_FACE_CROWN_DROP * touchFraction * touchFraction,
+    );
+  }
+  if (clampedU <= GROOVE_END_U) {
+    const grooveFraction = (clampedU - TOUCH_FACE_BOUNDARY_U) / (GROOVE_END_U - TOUCH_FACE_BOUNDARY_U);
+    const grooveR = THREE.MathUtils.lerp(TOUCH_FACE_TAPER_RATIO, 0.708, grooveFraction);
+    const grooveDip = Math.sin(Math.min(1, grooveFraction * 1.15) * Math.PI) * 0.013;
+    const grooveBaseY = THREE.MathUtils.lerp(
+      1.0 - TOUCH_FACE_CROWN_DROP,
+      0.918,
+      THREE.MathUtils.smoothstep(grooveFraction, 0.05, 0.70),
+    );
+    return new THREE.Vector2(grooveR, grooveBaseY - grooveDip);
+  }
+  const skirtFraction =
+    clampedU <= OUTER_SHELL_RIM_U
+      ? ((clampedU - GROOVE_END_U) / (OUTER_SHELL_RIM_U - GROOVE_END_U)) *
+        OUTER_SHELL_RIM_SPLINE_FRACTION
+      : OUTER_SHELL_RIM_SPLINE_FRACTION +
+        ((clampedU - OUTER_SHELL_RIM_U) / (1 - OUTER_SHELL_RIM_U)) *
+          (1 - OUTER_SHELL_RIM_SPLINE_FRACTION);
+  return OUTER_SHELL_DOME_SPLINE.getPointAt(skirtFraction);
+}
+
+function evaluateCupPerimeterYZ(sinTheta, cosTheta, scale = 1) {
+  const scaledHeightY = HEADPHONE_DIMENSIONS.earcupHalfHeightY * scale;
+  const scaledDepthZ = HEADPHONE_DIMENSIONS.earcupHalfDepthZ * scale;
+  const cupY = scaledHeightY * sinTheta;
+  // Tall Sony egg-oval: sleeker upper temple and gentler chin taper without bottom pear flare.
+  const widthTaper =
+    1 - 0.045 * Math.max(0, sinTheta) - 0.055 * Math.pow(Math.max(0, -sinTheta), 1.6);
+  const cupZ = scaledDepthZ * (cosTheta * widthTaper - 0.014 * sinTheta);
+  return { y: cupY, z: cupZ };
+}
 
 function evaluateEarcupShellPoint(radialProgress, thetaRadians, sideSign) {
-  const splineSample = OUTER_SHELL_DOME_SPLINE.getPointAt(radialProgress);
+  const splineSample = sampleDomeProfile(radialProgress);
   const sinTheta = Math.sin(thetaRadians);
   const cosTheta = Math.cos(thetaRadians);
   const taperRatio = Math.max(0.002, splineSample.x);
+  const perimeter = evaluateCupPerimeterYZ(sinTheta, cosTheta, taperRatio);
 
-  const cupPointY = HEADPHONE_DIMENSIONS.earcupHalfHeightY * taperRatio * sinTheta;
-  const cupPointZ =
-    HEADPHONE_DIMENSIONS.earcupHalfDepthZ * taperRatio * cosTheta * (1 - 0.04 * sinTheta);
+  // Sit the touch plate slightly lower so the upper champagne mic sits cleanly between rim and seam.
+  const skirtFactor =
+    radialProgress <= TOUCH_FACE_BOUNDARY_U
+      ? 1
+      : 1 - THREE.MathUtils.smoothstep(radialProgress, TOUCH_FACE_BOUNDARY_U, 1);
+  const touchLowerOffset = -0.022 * HEADPHONE_DIMENSIONS.earcupHalfHeightY * skirtFactor;
+
+  const cupPointY = perimeter.y + touchLowerOffset;
+  const cupPointZ = perimeter.z;
   const cupPointX = sideSign * (0.004 + HEADPHONE_DIMENSIONS.earcupShellThicknessX * splineSample.y);
 
   return new THREE.Vector3(cupPointX, cupPointY, cupPointZ);
@@ -85,15 +140,19 @@ function buildRadialSliceGeometry(sideSign, uStart, uEnd, ringSteps, radialSegme
 }
 
 function buildTailoredEarpadGeometry(sideSign) {
+  // Smooth continuous outer tangent from shell lip to broad flattened head-contact plateau (0.205 depth), zero outer wall ridge.
   const padProfileSpline = new THREE.SplineCurve([
-    new THREE.Vector2(1.0, 0.0),
-    new THREE.Vector2(1.015, 0.048),
-    new THREE.Vector2(0.96, 0.152),
-    new THREE.Vector2(0.76, 0.190),
-    new THREE.Vector2(0.42, HEADPHONE_DIMENSIONS.earpadDepthX),
-    new THREE.Vector2(0.16, 0.175),
-    new THREE.Vector2(0.015, 0.092),
-    new THREE.Vector2(0.03, 0.005),
+    new THREE.Vector2(0.985, -0.007),
+    new THREE.Vector2(0.992, 0.044),
+    new THREE.Vector2(0.972, 0.112),
+    new THREE.Vector2(0.895, 0.168),
+    new THREE.Vector2(0.76, 0.198),
+    new THREE.Vector2(0.58, 0.205),
+    new THREE.Vector2(0.40, 0.202),
+    new THREE.Vector2(0.22, 0.172),
+    new THREE.Vector2(0.08, 0.116),
+    new THREE.Vector2(0.0, 0.056),
+    new THREE.Vector2(-0.03, 0.044),
   ]);
 
   const padSteps = 32;
@@ -110,18 +169,37 @@ function buildTailoredEarpadGeometry(sideSign) {
       const sinTheta = Math.sin(thetaRadians);
       const cosTheta = Math.cos(thetaRadians);
 
-      const outerY = (HEADPHONE_DIMENSIONS.earcupHalfHeightY + 0.004) * sinTheta;
-      const outerZ =
-        (HEADPHONE_DIMENSIONS.earcupHalfDepthZ + 0.004) * cosTheta * (1 - 0.04 * sinTheta);
+      const outerPt = evaluateCupPerimeterYZ(sinTheta, cosTheta, 0.985);
+      // Smooth ergonomic wedge taper: upper temple tucked behind SONY shoulder with wide smooth ramp (no outer pinch ridge);
+      // gentle rear-bottom edge peek behind rear-bottom shell in Side Profile.
+      const padDepthScale = 1 - 0.16 * sinTheta;
+      const topTuck = Math.pow(Math.max(0, sinTheta), 0.7);
+      const tuckRamp = THREE.MathUtils.smoothstep(curveProgress, 0.02, 0.30);
+      const rearBottomWeight =
+        THREE.MathUtils.smoothstep(-cosTheta, 0.20, 0.70) *
+        THREE.MathUtils.smoothstep(0.10, -0.30, sinTheta);
+      const rearBottomPeek =
+        1 +
+        0.028 *
+          rearBottomWeight *
+          THREE.MathUtils.smoothstep(curveProgress, 0.03, 0.24) *
+          (1 - THREE.MathUtils.smoothstep(curveProgress, 0.28, 0.70));
+      const outerY = outerPt.y * rearBottomPeek - 0.078 * topTuck * tuckRamp;
+      const outerZ = outerPt.z * rearBottomPeek * (1 - 0.15 * topTuck * tuckRamp);
       const innerPt = evalSuperellipse(
         sinTheta,
         cosTheta,
         HEADPHONE_DIMENSIONS.earpadInnerHalfHeightY,
         HEADPHONE_DIMENSIONS.earpadInnerHalfDepthZ,
+        2 / 2.35,
       );
+      const innerCreaseWeight =
+        THREE.MathUtils.smoothstep(curveProgress, 0.42, 0.88) *
+        (1 - THREE.MathUtils.smoothstep(curveProgress, 0.88, 1.0));
+      const creaseOffset = 0.0025 * Math.sin(thetaRadians * 14) * innerCreaseWeight;
 
       positions.push(
-        -sideSign * padDepth,
+        -sideSign * (padDepth * padDepthScale + creaseOffset),
         THREE.MathUtils.lerp(innerPt.x, outerY, outerBlend),
         THREE.MathUtils.lerp(innerPt.y, outerZ, outerBlend),
       );
@@ -149,33 +227,40 @@ function orientObjectOnShellFrame(targetObject, surfaceFrame, surfaceInset = 0) 
 }
 
 function createSignaturePillMicBezel(sideSign, materials) {
-  // Subtle recessed WH-1000XM4 champagne/bronze pill mic grille sitting flush on the chamfer shoulder.
-  const surfaceFrame = evaluateShellSurfaceFrame(0.56, Math.PI * 0.34, sideSign);
+  // Iconic horizontal bronze pill mic grille seated cleanly on the rounded upper outer shell shoulder.
+  const surfaceFrame = evaluateShellSurfaceFrame(0.780, Math.PI * 0.48, sideSign);
   const micGroup = new THREE.Group();
   micGroup.name = `${sideSign > 0 ? "left" : "right"}SignatureMicGrille`;
   orientObjectOnShellFrame(micGroup, surfaceFrame, 0.0002);
 
   const slotLength = 0.072;
-  const slotWidth = 0.024;
+  const slotWidth = 0.023;
 
-  const outerBezelShape = createStadiumShape(slotLength + 0.006, slotWidth + 0.006);
+  const outerBezelShape = createStadiumShape(slotLength + 0.0064, slotWidth + 0.0064);
   outerBezelShape.holes.push(createStadiumShape(slotLength, slotWidth));
   const bezelGeo = new THREE.ExtrudeGeometry(outerBezelShape, {
-    depth: 0.0022,
-    bevelEnabled: false,
+    depth: 0.0036,
+    bevelEnabled: true,
+    bevelThickness: 0.0007,
+    bevelSize: 0.0007,
+    bevelSegments: 2,
     curveSegments: 14,
   });
-  bezelGeo.translate(0, 0, -0.0012);
+  bezelGeo.translate(0, 0, -0.0016);
   const bezelMesh = new THREE.Mesh(bezelGeo, materials.metallicAccentMaterial);
   bezelMesh.name = "micMetallicBezel";
 
-  const cavityGeo = new THREE.ShapeGeometry(createStadiumShape(slotLength, slotWidth), 12);
-  cavityGeo.translate(0, 0, -0.0004);
+  const cavityGeo = new THREE.ExtrudeGeometry(createStadiumShape(slotLength, slotWidth), {
+    depth: 0.0014,
+    bevelEnabled: false,
+    curveSegments: 12,
+  });
+  cavityGeo.translate(0, 0, -0.0010);
   const cavityMesh = new THREE.Mesh(cavityGeo, materials.recessedCavityMaterial);
   cavityMesh.name = "micRecessedCavity";
 
-  const grilleGeo = new THREE.ShapeGeometry(createStadiumShape(slotLength * 0.90, slotWidth * 0.82), 12);
-  grilleGeo.translate(0, 0, 0.0004);
+  const grilleGeo = new THREE.ShapeGeometry(createStadiumShape(slotLength * 0.88, slotWidth * 0.80), 12);
+  grilleGeo.translate(0, 0, 0.0006);
   const grilleMesh = new THREE.Mesh(grilleGeo, materials.micGrilleMaterial);
   grilleMesh.name = "micFineMesh";
 
@@ -184,16 +269,16 @@ function createSignaturePillMicBezel(sideSign, materials) {
 }
 
 function createBottomMicSlot(sideSign, materials) {
-  const frame = evaluateShellSurfaceFrame(0.84, -Math.PI * 0.28, sideSign);
+  const frame = evaluateShellSurfaceFrame(0.88, -Math.PI * 0.28, sideSign);
   const slotGroup = new THREE.Group();
   slotGroup.name = "micSlotLowerFront";
-  orientObjectOnShellFrame(slotGroup, frame, 0.0003);
+  orientObjectOnShellFrame(slotGroup, frame, 0.0001);
 
   const slotMesh = new THREE.Mesh(
     new THREE.ShapeGeometry(createStadiumShape(0.044, 0.009), 10),
     materials.recessedCavityMaterial,
   );
-  slotMesh.position.z = 0.0006;
+  slotMesh.position.z = 0.0001;
   slotGroup.add(slotMesh);
   return slotGroup;
 }
@@ -230,7 +315,7 @@ function createCurvedCapsuleButton(
   orientObjectOnShellFrame(buttonGroup, centerFrame, 0);
 
   const collarGeo = new THREE.ExtrudeGeometry(createStadiumShape(lengthTotal + 0.008, widthTotal + 0.008), {
-    depth: 0.0024,
+    depth: 0.0018,
     bevelEnabled: false,
     curveSegments: 12,
   });
@@ -239,14 +324,14 @@ function createCurvedCapsuleButton(
 
   const capName = buttonName === "powerButton" ? "powerButtonCap" : `${buttonName}Cap`;
   const capGeo = new THREE.ExtrudeGeometry(createStadiumShape(lengthTotal, widthTotal), {
-    depth: 0.0058,
+    depth: 0.0026,
     bevelEnabled: true,
-    bevelThickness: 0.0016,
-    bevelSize: 0.0014,
+    bevelThickness: 0.0008,
+    bevelSize: 0.0008,
     bevelSegments: 2,
     curveSegments: 12,
   });
-  capGeo.translate(0, 0, -0.001);
+  capGeo.translate(0, 0, -0.0008);
   const capMesh = new THREE.Mesh(capGeo, materials.buttonMaterial);
   capMesh.name = capName;
 
@@ -327,7 +412,7 @@ function createCurvedSilkscreenLabel(labelName, radialProgress, centerTheta, sid
   const inverseFrameMatrix = frameAnchor.matrix.clone().invert();
 
   const labelMesh = new THREE.Mesh(
-    buildCurvedSilkscreenStripGeometry(radialProgress, centerTheta, sideSign, stripLength, stripWidth, inverseFrameMatrix, 0.0020),
+    buildCurvedSilkscreenStripGeometry(radialProgress, centerTheta, sideSign, stripLength, stripWidth, inverseFrameMatrix, 0.0010),
     labelMaterial,
   );
   labelMesh.name = labelName;
@@ -342,11 +427,11 @@ function createAudioJack35mm(jackFrame, materials) {
   orientObjectOnShellFrame(audioJackGroup, jackFrame, 0);
 
   const rimBossProfile = [
-    new THREE.Vector2(0.0215, 0.0018),
-    new THREE.Vector2(0.023, 0.0046),
-    new THREE.Vector2(0.0242, 0.0048),
-    new THREE.Vector2(0.0258, 0.0024),
-    new THREE.Vector2(0.027, -0.006),
+    new THREE.Vector2(0.0205, 0.0008),
+    new THREE.Vector2(0.0222, 0.0020),
+    new THREE.Vector2(0.0238, 0.0022),
+    new THREE.Vector2(0.0254, 0.0010),
+    new THREE.Vector2(0.0266, -0.0050),
   ];
   const rimBossGeometry = new THREE.LatheGeometry(rimBossProfile, 32);
   rimBossGeometry.rotateX(Math.PI / 2);
@@ -354,12 +439,12 @@ function createAudioJack35mm(jackFrame, materials) {
   rimBossMesh.name = "audioJackRimBoss";
 
   const bushingProfile = [
-    new THREE.Vector2(0.0165, -0.002),
-    new THREE.Vector2(0.0165, 0.003),
-    new THREE.Vector2(0.018, 0.0048),
-    new THREE.Vector2(0.0214, 0.0048),
-    new THREE.Vector2(0.023, 0.003),
-    new THREE.Vector2(0.023, 0.002),
+    new THREE.Vector2(0.0165, -0.0020),
+    new THREE.Vector2(0.0165, 0.0010),
+    new THREE.Vector2(0.0180, 0.0022),
+    new THREE.Vector2(0.0212, 0.0022),
+    new THREE.Vector2(0.0226, 0.0010),
+    new THREE.Vector2(0.0226, 0.0006),
   ];
   const bushingGeometry = new THREE.LatheGeometry(bushingProfile, 32);
   bushingGeometry.rotateX(Math.PI / 2);
@@ -367,9 +452,9 @@ function createAudioJack35mm(jackFrame, materials) {
   bushingMesh.name = "audioJackBushingRing";
 
   const socketBoreProfile = [
-    new THREE.Vector2(0.0165, 0.0018),
-    new THREE.Vector2(0.0165, -0.004),
-    new THREE.Vector2(0.0, -0.004),
+    new THREE.Vector2(0.0165, 0.0010),
+    new THREE.Vector2(0.0165, -0.0040),
+    new THREE.Vector2(0.0, -0.0040),
   ];
   const socketBoreGeometry = new THREE.LatheGeometry(socketBoreProfile, 28);
   socketBoreGeometry.rotateX(Math.PI / 2);
@@ -387,10 +472,10 @@ function createStatusLed(ledFrame, materials) {
 
   const pinholeProfile = [
     new THREE.Vector2(0.0028, -0.0015),
-    new THREE.Vector2(0.0028, 0.0008),
-    new THREE.Vector2(0.004, 0.0014),
-    new THREE.Vector2(0.0052, 0.0014),
-    new THREE.Vector2(0.0064, 0.0002),
+    new THREE.Vector2(0.0028, 0.0005),
+    new THREE.Vector2(0.0040, 0.0010),
+    new THREE.Vector2(0.0052, 0.0010),
+    new THREE.Vector2(0.0064, 0.0001),
     new THREE.Vector2(0.0072, -0.0016),
   ];
   const pinholeRingGeometry = new THREE.LatheGeometry(pinholeProfile, 24);
@@ -398,10 +483,10 @@ function createStatusLed(ledFrame, materials) {
   const pinholeRingMesh = new THREE.Mesh(pinholeRingGeometry, materials.recessedCavityMaterial);
   pinholeRingMesh.name = "statusLedPinhole";
 
-  const ledCoreGeometry = new THREE.CylinderGeometry(0.0028, 0.0028, 0.0018, 16);
+  const ledCoreGeometry = new THREE.CylinderGeometry(0.0028, 0.0028, 0.0016, 16);
   ledCoreGeometry.rotateX(Math.PI / 2);
   const ledCoreMesh = new THREE.Mesh(ledCoreGeometry, materials.statusLedMaterial);
-  ledCoreMesh.position.z = 0.0003;
+  ledCoreMesh.position.z = 0.0001;
   ledCoreMesh.name = "statusLedCore";
 
   statusLedGroup.add(pinholeRingMesh, ledCoreMesh);
@@ -410,8 +495,8 @@ function createStatusLed(ledFrame, materials) {
 
 function createSideControlsAndPorts(sideSign, materials) {
   const hardwareElements = [];
-  const flankHardwareU = 0.84;
-  const silkscreenLabelU = 0.915;
+  const flankHardwareU = 0.89;
+  const silkscreenLabelU = 0.93;
 
   if (sideSign > 0) {
     // WH-1000XM4 Left Cup Rim (bottom-rear): 3.5mm jack -> capsule POWER -> LED pinhole -> capsule CUSTOM.
@@ -437,11 +522,14 @@ function createSideControlsAndPorts(sideSign, materials) {
       createCurvedSilkscreenLabel("customSilkscreenLabel", silkscreenLabelU, customTheta, sideSign, 0.064, 0.018, materials.customLabelMaterial),
     );
 
-    // Subtle tonal NFC N icon on lower outer left shell.
-    const nfcFrame = evaluateShellSurfaceFrame(0.42, -Math.PI * 0.62, sideSign);
-    const nfcPlane = new THREE.Mesh(new THREE.PlaneGeometry(0.052, 0.052), materials.nfcBadgeMaterial);
+    // Crisp tonal NFC N icon centered upright on lower-center left touchpad.
+    const nfcFrame = evaluateShellSurfaceFrame(0.44, -Math.PI * 0.50, sideSign);
+    const nfcGeometry = new THREE.PlaneGeometry(0.052, 0.052);
+    // orientObjectOnShellFrame aligns +X to +Z (left on left cup) and +Y to -Y; rotate 180 deg so N-mark is upright.
+    nfcGeometry.rotateZ(Math.PI);
+    const nfcPlane = new THREE.Mesh(nfcGeometry, materials.nfcBadgeMaterial);
     nfcPlane.name = "nfcLogoLeft";
-    orientObjectOnShellFrame(nfcPlane, nfcFrame, 0.002);
+    orientObjectOnShellFrame(nfcPlane, nfcFrame, 0.0018);
     hardwareElements.push(nfcPlane);
   } else {
     // WH-1000XM4 Right Cup: USB-C port + charging LED along bottom flank.
@@ -450,33 +538,33 @@ function createSideControlsAndPorts(sideSign, materials) {
     usbCPortGroup.name = "usbCPort";
 
     const usbCollarGeometry = new THREE.ExtrudeGeometry(createStadiumShape(0.050, 0.019), {
-      depth: 0.005,
+      depth: 0.0028,
       bevelEnabled: true,
-      bevelThickness: 0.0014,
-      bevelSize: 0.0014,
+      bevelThickness: 0.0008,
+      bevelSize: 0.0008,
       bevelSegments: 2,
       curveSegments: 10,
     });
     const usbCollarMesh = new THREE.Mesh(usbCollarGeometry, materials.usbMetalLinerMaterial);
 
     const usbCavityGeometry = new THREE.ShapeGeometry(createStadiumShape(0.040, 0.011), 10);
-    usbCavityGeometry.translate(0, 0, 0.0065);
+    usbCavityGeometry.translate(0, 0, 0.0036);
     const usbCavityMesh = new THREE.Mesh(usbCavityGeometry, materials.recessedCavityMaterial);
 
-    const usbTongueGeometry = new THREE.BoxGeometry(0.026, 0.0032, 0.005);
+    const usbTongueGeometry = new THREE.BoxGeometry(0.026, 0.0032, 0.0032);
     const usbTongueMesh = new THREE.Mesh(usbTongueGeometry, materials.usbMetalLinerMaterial);
-    usbTongueMesh.position.z = 0.0050;
+    usbTongueMesh.position.z = 0.0022;
 
     usbCPortGroup.add(usbCollarMesh, usbCavityMesh, usbTongueMesh);
-    orientObjectOnShellFrame(usbCPortGroup, usbFrame, -0.001);
+    orientObjectOnShellFrame(usbCPortGroup, usbFrame, -0.0012);
     hardwareElements.push(usbCPortGroup);
 
     const chargeLedFrame = evaluateShellSurfaceFrame(flankHardwareU, -Math.PI * 0.62, sideSign);
-    const chargingLedGeometry = new THREE.CylinderGeometry(0.0042, 0.0042, 0.005, 16);
+    const chargingLedGeometry = new THREE.CylinderGeometry(0.0042, 0.0042, 0.0024, 16);
     chargingLedGeometry.rotateX(Math.PI / 2);
     const chargingLedMesh = new THREE.Mesh(chargingLedGeometry, materials.chargingLedMaterial);
     chargingLedMesh.name = "chargingLed";
-    orientObjectOnShellFrame(chargingLedMesh, chargeLedFrame, 0.0);
+    orientObjectOnShellFrame(chargingLedMesh, chargeLedFrame, -0.0004);
     hardwareElements.push(chargingLedMesh);
   }
 
@@ -492,7 +580,7 @@ export function createEarcupAssembly(sideSign, materials) {
   const touchFaceMesh = new THREE.Mesh(touchFaceGeometry, materials.touchFaceMaterial);
   touchFaceMesh.name = "earcupTouchFace";
 
-  const outerShellGeometry = buildRadialSliceGeometry(sideSign, TOUCH_FACE_BOUNDARY_U, 1, 36, 144);
+  const outerShellGeometry = buildRadialSliceGeometry(sideSign, TOUCH_FACE_BOUNDARY_U, 1, 64, 144);
   const earcupShell = new THREE.Mesh(outerShellGeometry, materials.matteShellMaterial);
   earcupShell.name = "earcupShell";
 
@@ -500,8 +588,8 @@ export function createEarcupAssembly(sideSign, materials) {
   const touchBoundarySeamPoints = [];
   for (let segmentIndex = 0; segmentIndex < seamSegments; segmentIndex += 1) {
     const thetaRadians = (segmentIndex / seamSegments) * Math.PI * 2;
-    const pt = evaluateEarcupShellPoint(TOUCH_FACE_BOUNDARY_U, thetaRadians, sideSign);
-    pt.x -= sideSign * 0.0003;
+    const pt = evaluateEarcupShellPoint(0.694, thetaRadians, sideSign);
+    pt.x -= sideSign * 0.00015;
     touchBoundarySeamPoints.push(pt);
   }
   const touchSeamCurve = new THREE.CatmullRomCurve3(touchBoundarySeamPoints, true);
@@ -518,36 +606,113 @@ export function createEarcupAssembly(sideSign, materials) {
   const seamPoints = [];
   for (let segmentIndex = 0; segmentIndex < 96; segmentIndex += 1) {
     const thetaRadians = (segmentIndex / 96) * Math.PI * 2;
-    const sinTheta = Math.sin(thetaRadians);
-    const cosTheta = Math.cos(thetaRadians);
-    seamPoints.push(
-      new THREE.Vector3(
-        -sideSign * 0.001,
-        HEADPHONE_DIMENSIONS.earcupHalfHeightY * sinTheta,
-        HEADPHONE_DIMENSIONS.earcupHalfDepthZ * cosTheta * (1 - 0.04 * sinTheta),
-      ),
-    );
+    const outerPt = evaluateCupPerimeterYZ(Math.sin(thetaRadians), Math.cos(thetaRadians), 0.985);
+    seamPoints.push(new THREE.Vector3(sideSign * 0.0024, outerPt.y, outerPt.z));
   }
   const seamCurve = new THREE.CatmullRomCurve3(seamPoints, true);
   const seamMesh = new THREE.Mesh(
-    new THREE.TubeGeometry(seamCurve, 96, 0.0012, 8, true),
+    new THREE.TubeGeometry(seamCurve, 96, 0.00045, 8, true),
     materials.seamMaterial,
   );
   seamMesh.name = `${sideLabel}PadSeamHairline`;
 
-  const innerBaffleGeometry = new THREE.CircleGeometry(0.415, 48);
-  innerBaffleGeometry.rotateY(-sideSign * (Math.PI / 2));
-  innerBaffleGeometry.scale(1, 0.96, 0.72);
+  // Angled woven earwell at -sideSign * 0.032 with subtle recessed circular driver ring step & crisp wear sensor window.
+  const earwellGroup = new THREE.Group();
+  earwellGroup.name = `${sideLabel}EarwellGroup`;
+  earwellGroup.rotation.y = sideSign * 0.10;
+
+  const baffleProfile = [
+    [0.350, 0.240, 0.026],
+    [0.270, 0.185, 0.031],
+    [0.165, 0.140, 0.034],
+    [0.140, 0.140, 0.030],
+    [0.110, 0.110, 0.030],
+  ];
+  const baffleRings = baffleProfile.length - 1;
+  const baffleSegs = 48;
+  const innerBaffleGeometry = buildLoftedGeometry({
+    ringCount: baffleRings,
+    segmentCount: baffleSegs,
+    flipWinding: sideSign <= 0,
+    fillVertex(ringIndex, _sIdx, uCoord, _vCoord, positions, uvs) {
+      const [radY, radZ, depthX] = baffleProfile[ringIndex];
+      const theta = uCoord * Math.PI * 2;
+      const sinT = Math.sin(theta);
+      const cosT = Math.cos(theta);
+      positions.push(-sideSign * depthX, radY * sinT, radZ * cosT);
+      uvs.push(uCoord, ringIndex / baffleRings);
+    },
+  });
+  weldPolarSeamNormals(innerBaffleGeometry, baffleRings, baffleSegs);
   const innerBaffleMesh = new THREE.Mesh(innerBaffleGeometry, materials.recessedCavityMaterial);
-  innerBaffleMesh.position.x = -sideSign * 0.008;
   innerBaffleMesh.name = `${sideLabel}InnerBaffle`;
 
-  const scrimGeometry = new THREE.CircleGeometry(0.355, 48);
-  scrimGeometry.rotateY(-sideSign * (Math.PI / 2));
-  scrimGeometry.scale(1, 0.94, 0.68);
+  const driverRecessRingProfile = [
+    new THREE.Vector2(0.142, 0.034),
+    new THREE.Vector2(0.142, 0.036),
+    new THREE.Vector2(0.130, 0.036),
+    new THREE.Vector2(0.126, 0.032),
+  ];
+  const driverRecessGeo = new THREE.LatheGeometry(driverRecessRingProfile, 48);
+  driverRecessGeo.rotateZ(sideSign * (Math.PI / 2));
+  const driverRecessStep = new THREE.Mesh(driverRecessGeo, materials.buttonMaterial);
+  driverRecessStep.position.set(0, -0.008, 0.004);
+  driverRecessStep.name = `${sideLabel}DriverRecessStep`;
+
+  const scrimRings = 12;
+  const scrimSegs = 48;
+  const scrimGeometry = buildLoftedGeometry({
+    ringCount: scrimRings,
+    segmentCount: scrimSegs,
+    flipWinding: sideSign <= 0,
+    fillVertex(_rIdx, _sIdx, uCoord, vCoord, positions, uvs) {
+      const radial = Math.max(0.002, 1 - vCoord);
+      const theta = uCoord * Math.PI * 2;
+      const sinT = Math.sin(theta);
+      const cosT = Math.cos(theta);
+      const domeOffset = 0.014 * (1 - radial * radial);
+      positions.push(
+        -sideSign * domeOffset,
+        0.130 * radial * sinT,
+        0.130 * radial * cosT,
+      );
+      uvs.push(0.5 + 0.5 * radial * cosT, 0.5 + 0.5 * radial * sinT);
+    },
+  });
+  weldPolarSeamNormals(scrimGeometry, scrimRings, scrimSegs);
   const acousticScrim = new THREE.Mesh(scrimGeometry, materials.acousticScrimMaterial);
-  acousticScrim.position.x = -sideSign * 0.018;
+  acousticScrim.position.set(-sideSign * 0.032, -0.008, 0.004);
   acousticScrim.name = "acousticScrim";
+
+  earwellGroup.add(innerBaffleMesh, driverRecessStep, acousticScrim);
+
+  // Crisp recessed glossy 0.052 x 0.026 optical proximity wear-detection sensor window with framed bezel on left cup.
+  if (sideSign > 0) {
+    const sensorGroup = new THREE.Group();
+    sensorGroup.position.set(-0.030, 0.152, -0.048);
+
+    const sensorBezelShape = createStadiumShape(0.062, 0.034);
+    sensorBezelShape.holes.push(createStadiumShape(0.052, 0.026));
+    const sensorBezelGeo = new THREE.ExtrudeGeometry(sensorBezelShape, {
+      depth: 0.006,
+      bevelEnabled: false,
+      curveSegments: 10,
+    });
+    sensorBezelGeo.rotateY(-Math.PI / 2);
+    const sensorBezelMesh = new THREE.Mesh(sensorBezelGeo, materials.recessedCavityMaterial);
+
+    const sensorGeo = new THREE.ExtrudeGeometry(createStadiumShape(0.052, 0.026), {
+      depth: 0.0045,
+      bevelEnabled: false,
+      curveSegments: 10,
+    });
+    sensorGeo.rotateY(-Math.PI / 2);
+    const sensorMesh = new THREE.Mesh(sensorGeo, materials.sensorWindowMaterial);
+    sensorMesh.name = "wearSensorWindow";
+
+    sensorGroup.add(sensorBezelMesh, sensorMesh);
+    earwellGroup.add(sensorGroup);
+  }
 
   const signatureMicGrille = createSignaturePillMicBezel(sideSign, materials);
   const lowerMicSlot = createBottomMicSlot(sideSign, materials);
@@ -559,26 +724,11 @@ export function createEarcupAssembly(sideSign, materials) {
     touchSeamMesh,
     earpadCushion,
     seamMesh,
-    innerBaffleMesh,
-    acousticScrim,
+    earwellGroup,
     signatureMicGrille,
     lowerMicSlot,
     ...sideControlMeshes,
   );
-
-  // Characteristic WH-1000XM4 optical proximity wear-detection sensor window inside the left earcup.
-  if (sideSign > 0) {
-    const sensorGeo = new THREE.ExtrudeGeometry(createStadiumShape(0.095, 0.042), {
-      depth: 0.008,
-      bevelEnabled: false,
-      curveSegments: 10,
-    });
-    sensorGeo.rotateY(-Math.PI / 2);
-    const sensorMesh = new THREE.Mesh(sensorGeo, materials.sensorWindowMaterial);
-    sensorMesh.position.set(-0.020, 0.145, -0.075);
-    sensorMesh.name = "wearSensorWindow";
-    earcupGroup.add(sensorMesh);
-  }
 
   return {
     earcupGroup,

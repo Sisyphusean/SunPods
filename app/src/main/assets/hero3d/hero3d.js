@@ -1136,7 +1136,7 @@ function buildMod(id, mod, overrides) {
   const slot = mods[id];
   if (slot.m) scene.remove(slot.m.buds.root, slot.m.kase.root);
   const m = slot.m = mod[DEVICES[id].create]({
-    THREE, patched, lin, smooth, merge, makeFinishCopy, DEBUG, overrides, caseRest: blenderMatrixToThree(CASE_REST),
+    THREE, loader, patched, lin, smooth, merge, makeFinishCopy, DEBUG, overrides, caseRest: blenderMatrixToThree(CASE_REST),
   });
   scene.add(m.buds.root, m.kase.root);
   slot.finish = m.finishCopy(colorFor[id]);
@@ -1460,7 +1460,7 @@ async function start() {
   state.ready = api.isReady = true;
   host('ready');
   window.dispatchEvent(new Event('sunpods-ready'));
-  // the other model loads once the first frame is up, then the decoder worker is released
+  // the other model loads once the first frame is up; keep the shared Draco decoder alive for device swaps
   // (another device's start loads the XM5 files only if setDevice('xm5') asks for them)
   if (M) {
     const id = state.device;
@@ -1477,7 +1477,6 @@ async function start() {
       // Compile the non-active root offscreen without ever toggling visibility on the live scene.
       return compileShown(state.model === 'case' ? buds.root : kase.root, true);
     }).then(() => {
-      draco.dispose();
       mark('other model ready');
     }).catch(() => {});
   }, 600);

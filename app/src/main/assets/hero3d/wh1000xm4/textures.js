@@ -156,9 +156,18 @@ export function createAcousticMeshTextures(maxAnisotropy = 4) {
   for (let pixelY = 0; pixelY < textureSize; pixelY += 1) {
     for (let pixelX = 0; pixelX < textureSize; pixelX += 1) {
       const weaveHeight =
-        0.5 + 0.25 * Math.sin((pixelX / 5) * Math.PI * 2) + 0.25 * Math.sin((pixelY / 5) * Math.PI * 2);
-      const threadShade = Math.round(180 + weaveHeight * 75);
-      const bumpShade = Math.round(weaveHeight * 255);
+        0.5 + 0.25 * Math.sin((pixelX / 2.5) * Math.PI * 2) + 0.25 * Math.sin((pixelY / 2.5) * Math.PI * 2);
+      const uNorm = (pixelX / (textureSize - 1)) * 2 - 1;
+      const vNorm = (pixelY / (textureSize - 1)) * 2 - 1;
+      const rNorm = Math.hypot(uNorm, vNorm);
+      // Subtle darker circular central driver shadow ring so the angled driver baffle reads naturally like S_01.
+      const driverRing = Math.exp(-Math.pow((rNorm - 0.44) / 0.10, 2));
+      const domeShade = (1.0 - 0.12 * Math.min(1, rNorm * rNorm)) * (1.0 - 0.20 * driverRing);
+      const threadShade = Math.max(
+        0,
+        Math.min(255, Math.round((155 + weaveHeight * 50) * domeShade)),
+      );
+      const bumpShade = Math.round(108 + weaveHeight * 96);
       const byteIndex = (pixelY * textureSize + pixelX) * 4;
 
       colorImageData.data[byteIndex] = threadShade;
@@ -275,23 +284,47 @@ export function createFeltColorTexture(baseColorHex, fiberColorHex) {
 }
 
 export function createHorizontalSonyWordmarkTexture(accentHexColor = "#ffffff") {
-  // WH-1000XM4 carries a wide horizontal SONY logo stamped onto the flared slider shoulder.
+  // WH-1000XM4 carries a tight-tracked bold serif SONY wordmark stamped onto the flared shoulder.
   return createConfiguredCanvasTexture(
-    256,
+    512,
+    192,
+    (ctx, w, h) => {
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = accentHexColor;
+      ctx.font = '700 112px "Times New Roman", Georgia, serif';
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      const letters = ["S", "O", "N", "Y"];
+      const gap = 8;
+      const widths = letters.map((ch) => ctx.measureText(ch).width);
+      const totalWidth = widths.reduce((sum, val) => sum + val, 0) + gap * (letters.length - 1);
+      let cursorX = (w - totalWidth) / 2;
+      for (let i = 0; i < letters.length; i += 1) {
+        ctx.fillText(letters[i], cursorX, h / 2 + 2);
+        cursorX += widths[i] + gap;
+      }
+    },
+    { colorSpace: THREE.SRGBColorSpace, maxAnisotropy: 8 },
+  );
+}
+
+export function createModelBandTextTexture(text = "WH-1000XM4", accentHexColor = "#ffffff") {
+  return createConfiguredCanvasTexture(
+    512,
     96,
     (ctx, w, h) => {
       ctx.clearRect(0, 0, w, h);
       ctx.fillStyle = accentHexColor;
-      ctx.font = '700 54px "Times New Roman", Georgia, serif';
+      ctx.font = '700 44px -apple-system, BlinkMacSystemFont, "Inter", "Helvetica Neue", sans-serif';
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText("S O N Y", w / 2, h / 2);
+      ctx.fillText(text, w / 2, h / 2 + 1);
     },
     { colorSpace: THREE.SRGBColorSpace },
   );
 }
 
-export function createHeadbandBadgeTexture(channelLetter = "R", badgeColor = "#9e2b31") {
+export function createHeadbandBadgeTexture(channelLetter = "R", badgeColor = "#7a2226") {
   return createConfiguredCanvasTexture(
     128,
     128,
@@ -319,30 +352,46 @@ export function createHeadbandBadgeTexture(channelLetter = "R", badgeColor = "#9
 }
 
 export function createNfcBadgeTexture(strokeColor = "#ffffff") {
+  // Official clean rounded-rectangle NFC Forum N-mark (no )) radio waves, symmetric/un-mirrored).
   return createConfiguredCanvasTexture(
-    128,
-    128,
+    512,
+    512,
     (ctx, size) => {
       ctx.clearRect(0, 0, size, size);
       ctx.strokeStyle = strokeColor;
-      ctx.lineWidth = 10;
+      ctx.lineWidth = 34;
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
+
+      // Rounded outer capsule border
+      const left = 112;
+      const top = 64;
+      const width = size - left * 2;
+      const height = size - top * 2;
+      const radius = 58;
       ctx.beginPath();
-      ctx.moveTo(32, 92);
-      ctx.lineTo(32, 36);
-      ctx.lineTo(74, 92);
-      ctx.lineTo(74, 36);
+      ctx.moveTo(left + radius, top);
+      ctx.lineTo(left + width - radius, top);
+      ctx.quadraticCurveTo(left + width, top, left + width, top + radius);
+      ctx.lineTo(left + width, top + height - radius);
+      ctx.quadraticCurveTo(left + width, top + height, left + width - radius, top + height);
+      ctx.lineTo(left + radius, top + height);
+      ctx.quadraticCurveTo(left, top + height, left, top + height - radius);
+      ctx.lineTo(left, top + radius);
+      ctx.quadraticCurveTo(left, top, left + radius, top);
+      ctx.closePath();
       ctx.stroke();
-      ctx.lineWidth = 7;
+
+      // Continuous clean central N-mark ribbon inside rounded frame
+      ctx.lineWidth = 34;
       ctx.beginPath();
-      ctx.arc(82, 64, 18, -Math.PI * 0.35, Math.PI * 0.35, false);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(82, 64, 30, -Math.PI * 0.35, Math.PI * 0.35, false);
+      ctx.moveTo(192, 368);
+      ctx.lineTo(192, 144);
+      ctx.lineTo(320, 368);
+      ctx.lineTo(320, 144);
       ctx.stroke();
     },
-    { colorSpace: THREE.SRGBColorSpace },
+    { colorSpace: THREE.SRGBColorSpace, maxAnisotropy: 8 },
   );
 }
 

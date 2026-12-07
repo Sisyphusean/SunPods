@@ -1,6 +1,17 @@
 import * as THREE from "three";
 import { HEADPHONE_DIMENSIONS, clampUnitRange } from "./dimensions.js";
 import { buildLoftedGeometry, createStadiumShape, evalSuperellipse } from "./geometryUtils.js";
+import { createModelBandTextTexture } from "./textures.js";
+
+function evalBandRingPoint(cosPhi, sinPhi, halfThicknessR, halfWidthZ) {
+  const pt = evalSuperellipse(cosPhi, sinPhi, halfThicknessR, halfWidthZ, 2 / 3.0);
+  let radialOffset = pt.x;
+  if (cosPhi < 0) {
+    const innerFlatten = 0.78 - 0.14 * Math.abs(sinPhi);
+    radialOffset = -halfThicknessR * Math.pow(-cosPhi, 0.90) * innerFlatten;
+  }
+  return { radialOffset, widthOffsetZ: pt.y };
+}
 
 function createHeadbandCrossSectionProfile(segmentSteps, radialSteps) {
   const profilePoints = [];
@@ -9,7 +20,6 @@ function createHeadbandCrossSectionProfile(segmentSteps, radialSteps) {
     const uProgress = pathStep / segmentSteps;
     const distanceFromCenter = Math.abs(uProgress - 0.5) * 2;
     const centerCrownWeight = Math.pow(Math.cos((Math.PI * 0.5) * distanceFromCenter), 0.72);
-    const crownPaddingBulge = Math.pow(Math.max(0, Math.cos((Math.PI * 0.5) * distanceFromCenter)), 1.45);
     const halfWidthZ = THREE.MathUtils.lerp(
       HEADPHONE_DIMENSIONS.headbandTipHalfWidthZ,
       HEADPHONE_DIMENSIONS.headbandCrownHalfWidthZ,
@@ -24,26 +34,7 @@ function createHeadbandCrossSectionProfile(segmentSteps, radialSteps) {
     const ringOffsets = [];
     for (let ringStep = 0; ringStep <= radialSteps; ringStep += 1) {
       const phiAngle = (ringStep / radialSteps) * Math.PI * 2;
-      const cosPhi = Math.cos(phiAngle);
-      const sinPhi = Math.sin(phiAngle);
-
-      const radialEnvelope = evalSuperellipse(
-        cosPhi,
-        sinPhi,
-        halfThicknessR,
-        halfWidthZ,
-        2 / 2.6,
-      );
-      let radialOffset = radialEnvelope.x;
-      if (cosPhi < 0) {
-        const innerFlatten = 0.76 - 0.24 * Math.abs(sinPhi) + 0.34 * crownPaddingBulge;
-        radialOffset = -halfThicknessR * Math.pow(-cosPhi, 0.90) * innerFlatten;
-      }
-
-      ringOffsets.push({
-        radialOffset,
-        widthOffsetZ: radialEnvelope.y,
-      });
+      ringOffsets.push(evalBandRingPoint(Math.cos(phiAngle), Math.sin(phiAngle), halfThicknessR, halfWidthZ));
     }
     profilePoints.push(ringOffsets);
   }
@@ -59,22 +50,17 @@ function updateHeadbandBandPositions(
   crossSectionProfile,
   scratchVectors,
 ) {
-  const {
-    centerPointScratch,
-    tangentScratch,
-    outwardRadialScratch,
-    vertexPositionScratch,
-    depthAxisVector,
-  } = scratchVectors;
-
+  const { centerPointScratch, tangentScratch, outwardRadialScratch, vertexPositionScratch } = scratchVectors;
   const positionAttr = bandGeometry.attributes.position;
   let vertexIndex = 0;
 
   for (let pathStep = 0; pathStep <= segmentSteps; pathStep += 1) {
     const curveProgress = pathStep / segmentSteps;
     archCurve.getPointAt(curveProgress, centerPointScratch);
-    archCurve.getTangentAt(curveProgress, tangentScratch);
-    outwardRadialScratch.crossVectors(tangentScratch, depthAxisVector).normalize();
+    archCurve.getTangentAt(curveProgress, tangentScratch).normalize();
+    // (+tangent.y -> -outX, +tangent.x -> +outY): points strictly OUTWARD from arch center,
+    // matching buildLoftedGeometry's d/du x d/dv outward winding.
+    outwardRadialScratch.set(-tangentScratch.y, tangentScratch.x, 0).normalize();
 
     const ringProfile = crossSectionProfile[pathStep];
     for (let ringStep = 0; ringStep <= radialSteps; ringStep += 1) {
@@ -134,6 +120,149 @@ function buildHeadbandBandGeometry(
   return bandGeometry;
 }
 
+function updateInnerCushionPositions(archCurve, cushionSteps, cushionRadial, cushionGeo, scratchVectors) {
+  const { centerPointScratch, tangentScratch, outwardRadialScratch, vertexPositionScratch } = scratchVectors;
+  const positionAttr = cushionGeo.attributes.position;
+  let vertexIndex = 0;
+
+  for (let pathStep = 0; pathStep <= cushionSteps; pathStep += 1) {
+    const vCoord = pathStep / cushionSteps;
+    const u = THREE.MathUtils.lerp(0.08, 0.92, vCoord);
+    const taper = Math.pow(Math.sin(vCoord * Math.PI), 0.65);
+    const distanceFromCenter = Math.abs(u - 0.5) * 2;
+    const centerCrownWeight = Math.pow(Math.cos((Math.PI * 0.5) * distanceFromCenter), 0.72);
+    const bandHalfWidthZ = THREE.MathUtils.lerp(
+      HEADPHONE_DIMENSIONS.headbandTipHalfWidthZ,
+      HEADPHONE_DIMENSIONS.headbandCrownHalfWidthZ,
+      centerCrownWeight,
+    );
+
+    archCurve.getPointAt(u, centerPointScratch);
+    archCurve.getTangentAt(u, tangentScratch).normalize();
+    outwardRadialScratch.set(-tangentScratch.y, tangentScratch.x, 0).normalize();
+
+    // Smooth continuous plush underside cushion (halfThickR = 0.088, radialShift = -0.056, exp = 0.65)
+    // tapering seamlessly into slider ends u = 0.08..0.92 with 0 blocky shelf and 0 daylight gap.
+    const halfWidthZ = bandHalfWidthZ * THREE.MathUtils.lerp(0.84, 0.94, taper);
+    const halfThickR = 0.088;
+    const radialShift = THREE.MathUtils.lerp(-0.014, -0.056, taper);
+    const topInsideR = THREE.MathUtils.lerp(-0.008, radialShift + halfThickR * 0.54, taper);
+    const botPillowR = THREE.MathUtils.lerp(-0.018, radialShift - halfThickR, taper);
+
+    for (let ringStep = 0; ringStep <= cushionRadial; ringStep += 1) {
+      const phi = (ringStep / cushionRadial) * Math.PI * 2;
+      const cosPhi = Math.cos(phi);
+      const sinPhi = Math.sin(phi);
+      const widthOffsetZ = halfWidthZ * Math.sign(sinPhi) * Math.pow(Math.abs(sinPhi), 0.85);
+      const radialOffset =
+        cosPhi >= 0
+          ? THREE.MathUtils.lerp(-0.018, topInsideR, Math.pow(cosPhi, 0.75))
+          : THREE.MathUtils.lerp(-0.018, botPillowR, Math.pow(-cosPhi, 0.72));
+
+      vertexPositionScratch
+        .copy(centerPointScratch)
+        .addScaledVector(outwardRadialScratch, radialOffset);
+      vertexPositionScratch.z += widthOffsetZ;
+      positionAttr.setXYZ(vertexIndex, vertexPositionScratch.x, vertexPositionScratch.y, vertexPositionScratch.z);
+      vertexIndex += 1;
+    }
+  }
+
+  positionAttr.needsUpdate = true;
+  cushionGeo.computeVertexNormals();
+}
+
+function updateHeadbandSeamBandPositions(archCurve, uCenter, bandHalfWidth, radialSteps, bandGeo, scratchVectors) {
+  const { centerPointScratch, tangentScratch, outwardRadialScratch, vertexPositionScratch } = scratchVectors;
+  const positionAttr = bandGeo.attributes.position;
+  const distanceFromCenter = Math.abs(uCenter - 0.5) * 2;
+  const centerCrownWeight = Math.pow(Math.cos((Math.PI * 0.5) * distanceFromCenter), 0.72);
+  const halfWidthZ = THREE.MathUtils.lerp(
+    HEADPHONE_DIMENSIONS.headbandTipHalfWidthZ,
+    HEADPHONE_DIMENSIONS.headbandCrownHalfWidthZ,
+    centerCrownWeight,
+  ) + 0.0014;
+  const halfThicknessR = THREE.MathUtils.lerp(
+    HEADPHONE_DIMENSIONS.headbandTipHalfThicknessR,
+    HEADPHONE_DIMENSIONS.headbandCrownHalfThicknessR,
+    centerCrownWeight,
+  ) + 0.0014;
+
+  let vertexIndex = 0;
+  for (let s = 0; s <= 2; s += 1) {
+    const offsetAlong = (s - 1) * bandHalfWidth;
+    const uSample = THREE.MathUtils.clamp(uCenter + offsetAlong, 0.01, 0.99);
+    archCurve.getPointAt(uSample, centerPointScratch);
+    archCurve.getTangentAt(uSample, tangentScratch).normalize();
+    outwardRadialScratch.set(-tangentScratch.y, tangentScratch.x, 0).normalize();
+
+    for (let ringStep = 0; ringStep <= radialSteps; ringStep += 1) {
+      const phiAngle = (ringStep / radialSteps) * Math.PI * 2;
+      const cosPhi = Math.cos(phiAngle);
+      const sinPhi = Math.sin(phiAngle);
+      const pt = evalSuperellipse(cosPhi, sinPhi, halfThicknessR, halfWidthZ, 2 / 3.0);
+      let radialOffset = pt.x;
+      if (cosPhi < 0) {
+        const innerFlatten = 0.78 - 0.14 * Math.abs(sinPhi);
+        radialOffset = -halfThicknessR * Math.pow(-cosPhi, 0.90) * innerFlatten;
+      }
+      vertexPositionScratch
+        .copy(centerPointScratch)
+        .addScaledVector(outwardRadialScratch, radialOffset);
+      vertexPositionScratch.z += pt.y;
+      positionAttr.setXYZ(vertexIndex, vertexPositionScratch.x, vertexPositionScratch.y, vertexPositionScratch.z);
+      vertexIndex += 1;
+    }
+  }
+
+  positionAttr.needsUpdate = true;
+  bandGeo.computeVertexNormals();
+}
+
+function buildHeadbandSeamBandGeometry(archCurve, uCenter, bandHalfWidth, radialSteps, scratchVectors) {
+  const vertexCount = 3 * (radialSteps + 1);
+  const positions = new Float32Array(vertexCount * 3);
+  const uvs = new Float32Array(vertexCount * 2);
+  let vertexIndex = 0;
+
+  const geo = buildLoftedGeometry({
+    ringCount: 2,
+    segmentCount: radialSteps,
+    flipWinding: false,
+    fillVertex(_r, _s, uCoord, vCoord) {
+      uvs[vertexIndex * 2] = uCoord;
+      uvs[vertexIndex * 2 + 1] = vCoord;
+      vertexIndex += 1;
+    },
+  });
+  geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
+  updateHeadbandSeamBandPositions(archCurve, uCenter, bandHalfWidth, radialSteps, geo, scratchVectors);
+  return geo;
+}
+
+function buildInnerCushionGeometry(archCurve, cushionSteps, cushionRadial, scratchVectors) {
+  const vertexCount = (cushionSteps + 1) * (cushionRadial + 1);
+  const positions = new Float32Array(vertexCount * 3);
+  const uvs = new Float32Array(vertexCount * 2);
+  let vertexIndex = 0;
+
+  const geo = buildLoftedGeometry({
+    ringCount: cushionSteps,
+    segmentCount: cushionRadial,
+    flipWinding: false,
+    fillVertex(_r, _s, uCoord, vCoord) {
+      uvs[vertexIndex * 2] = uCoord * 2;
+      uvs[vertexIndex * 2 + 1] = vCoord * 4;
+      vertexIndex += 1;
+    },
+  });
+  geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
+  updateInnerCushionPositions(archCurve, cushionSteps, cushionRadial, geo, scratchVectors);
+  return geo;
+}
+
 function updateFlexedControlPoints(flexedControlPoints, flexRatio) {
   const baseControlPoints = HEADPHONE_DIMENSIONS.headbandArchControlPoints;
   const crownPointIndex = Math.floor(baseControlPoints.length / 2);
@@ -155,91 +284,85 @@ function updateFlexedControlPoints(flexedControlPoints, flexRatio) {
   }
 }
 
-function createHeadbandEndCap(tipPosition, downwardTangent, sideSign, materials) {
+function createHeadbandEndCap(tipPosition, downwardTangent, sideSign, materials, bandTextMaterial) {
   const sideLabel = sideSign > 0 ? "left" : "right";
   const endCapGroup = new THREE.Group();
   endCapGroup.name = `${sideLabel}HeadbandEndCap`;
   endCapGroup.position.copy(tipPosition);
   endCapGroup.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), downwardTangent);
 
-  const domeGeometry = new THREE.SphereGeometry(1, 32, 24);
-  domeGeometry.scale(
-    HEADPHONE_DIMENSIONS.headbandTipHalfThicknessR * 1.0,
-    0.044,
-    HEADPHONE_DIMENSIONS.headbandTipHalfWidthZ * 1.0,
-  );
-  const domeMesh = new THREE.Mesh(domeGeometry, materials.leatheretteMaterial);
-  domeMesh.name = `${sideLabel}TipDome`;
-
-  // Subtle flush metallic hairline insert at headband exit (matches Sony's understated collar accent).
-  const collarRingGeometry = buildLoftedGeometry({
-    ringCount: 3,
+  // Smooth rounded headband tip sleeve overlapping cleanly into shoulderMesh at both ext=0 and hero ext=0.04.
+  const endSleeveGeo = buildLoftedGeometry({
+    ringCount: 8,
     segmentCount: 36,
     fillVertex(_r, _s, uCoord, vCoord, positions, uvs) {
       const theta = uCoord * Math.PI * 2;
-      const rx = HEADPHONE_DIMENSIONS.headbandTipHalfThicknessR * 0.995;
-      const rz = HEADPHONE_DIMENSIONS.headbandTipHalfWidthZ * 0.995;
-      const pt = evalSuperellipse(Math.cos(theta), Math.sin(theta), rx, rz, 2 / 2.6);
-      positions.push(pt.x, -0.008 - vCoord * 0.008, pt.y);
+      const cosPhi = Math.cos(theta);
+      const sinPhi = Math.sin(theta);
+      const yVal = THREE.MathUtils.lerp(0.016, -0.015, vCoord);
+      const insetScale =
+        yVal < -0.002 ? THREE.MathUtils.lerp(1.0, 0.986, (-0.002 - yVal) / 0.013) : 1.0;
+      const rx = HEADPHONE_DIMENSIONS.headbandTipHalfThicknessR * insetScale;
+      const rz = HEADPHONE_DIMENSIONS.headbandTipHalfWidthZ * insetScale;
+      const ring = evalBandRingPoint(cosPhi, sinPhi, rx, rz);
+      const xSign = sideSign > 0 ? 1 : -1;
+      positions.push(xSign * ring.radialOffset, yVal, ring.widthOffsetZ);
       uvs.push(uCoord, vCoord);
     },
   });
-  const metallicCollarMesh = new THREE.Mesh(collarRingGeometry, materials.seamMaterial);
-  metallicCollarMesh.name = `${sideLabel}TipMetallicCollar`;
+  const endSleeveMesh = new THREE.Mesh(endSleeveGeo, materials.matteShellMaterial);
+  endSleeveMesh.name = `${sideLabel}TipSleeve`;
 
-  const exitSocketGeometry = new THREE.CylinderGeometry(
-    HEADPHONE_DIMENSIONS.sliderRadius * 1.15,
-    HEADPHONE_DIMENSIONS.sliderRadius * 1.08,
-    0.016,
-    24,
-  );
-  exitSocketGeometry.scale(HEADPHONE_DIMENSIONS.sliderScaleX, 1, HEADPHONE_DIMENSIONS.sliderScaleZ);
-  const exitSocketMesh = new THREE.Mesh(exitSocketGeometry, materials.seamMaterial);
-  exitSocketMesh.position.y = -0.025;
-  exitSocketMesh.name = `${sideLabel}SliderSocket`;
-
-  const cuffPlateGeometry = new THREE.ExtrudeGeometry(createStadiumShape(0.118, 0.072, true), {
-    depth: 0.007,
-    bevelEnabled: true,
-    bevelThickness: 0.002,
-    bevelSize: 0.002,
-    bevelSegments: 2,
-    curveSegments: 14,
+  // Subtle headband cuff parting hairline at y = 0 above the shoulder swivel band.
+  const seamLineGeo = buildLoftedGeometry({
+    ringCount: 2,
+    segmentCount: 36,
+    fillVertex(_r, _s, uCoord, vCoord, positions, uvs) {
+      const theta = uCoord * Math.PI * 2;
+      const rx = HEADPHONE_DIMENSIONS.headbandTipHalfThicknessR * 1.001;
+      const rz = HEADPHONE_DIMENSIONS.headbandTipHalfWidthZ * 1.001;
+      const ring = evalBandRingPoint(Math.cos(theta), Math.sin(theta), rx, rz);
+      const xSign = sideSign > 0 ? 1 : -1;
+      positions.push(xSign * ring.radialOffset, 0.0010 - vCoord * 0.0020, ring.widthOffsetZ);
+      uvs.push(uCoord, vCoord);
+    },
   });
-  cuffPlateGeometry.rotateY(-sideSign * (Math.PI / 2));
-  const innerCuffInsertMesh = new THREE.Mesh(cuffPlateGeometry, materials.matteShellMaterial);
-  innerCuffInsertMesh.position.set(
-    -sideSign * (HEADPHONE_DIMENSIONS.headbandTipHalfThicknessR - 0.004),
-    0.048,
-    0,
-  );
-  innerCuffInsertMesh.name = `${sideLabel}InnerCuffInsert`;
+  const seamLineMesh = new THREE.Mesh(seamLineGeo, materials.seamMaterial);
+  seamLineMesh.name = `${sideLabel}SliderSeamLine`;
 
-  const badgeGeometry = new THREE.CircleGeometry(0.020, 32);
+  // Flush recessed silkscreen L / R badge on inside of headband cuff (no protruding 3D disc or tactile bump).
+  const badgeGeometry = new THREE.CircleGeometry(0.013, 32);
   badgeGeometry.rotateY(-sideSign * (Math.PI / 2));
   const badgeMaterial =
     sideSign > 0 ? materials.leftBadgeMaterial : materials.rightBadgeMaterial;
   const channelBadgeMesh = new THREE.Mesh(badgeGeometry, badgeMaterial);
   channelBadgeMesh.position.set(
-    -sideSign * (HEADPHONE_DIMENSIONS.headbandTipHalfThicknessR + 0.0072),
-    0.048,
+    -sideSign * (HEADPHONE_DIMENSIONS.headbandTipHalfThicknessR * 0.78 + 0.0006),
+    0.052,
     0,
   );
   channelBadgeMesh.name = `${sideLabel}ChannelBadge`;
 
-  endCapGroup.add(domeMesh, metallicCollarMesh, exitSocketMesh, innerCuffInsertMesh, channelBadgeMesh);
+  endCapGroup.add(
+    endSleeveMesh,
+    seamLineMesh,
+    channelBadgeMesh,
+  );
 
-  if (sideSign > 0) {
-    const tactileDotGeometry = new THREE.SphereGeometry(0.0048, 16, 12);
-    const tactileDotMesh = new THREE.Mesh(tactileDotGeometry, materials.matteShellMaterial);
-    tactileDotMesh.position.set(
-      -HEADPHONE_DIMENSIONS.headbandTipHalfThicknessR - 0.0055,
-      0.012,
-      0,
-    );
-    tactileDotMesh.name = "tactileDot";
-    endCapGroup.add(tactileDotMesh);
-  }
+  const bandTextPlane = new THREE.Mesh(new THREE.PlaneGeometry(0.146, 0.025), bandTextMaterial);
+  bandTextPlane.rotation.y = sideSign > 0 ? Math.PI / 2 : -Math.PI / 2;
+  bandTextPlane.position.set(
+    sideSign * (HEADPHONE_DIMENSIONS.headbandTipHalfThicknessR + 0.0012),
+    0.056,
+    0,
+  );
+  bandTextPlane.name = `${sideLabel}ModelBandDecal`;
+  bandTextPlane.onBeforeRender = () => {
+    if (materials.nfcBadgeMaterial?.color) {
+      bandTextMaterial.color.copy(materials.nfcBadgeMaterial.color).multiplyScalar(0.95);
+    }
+  };
+  endCapGroup.add(bandTextPlane);
 
   return endCapGroup;
 }
@@ -266,7 +389,6 @@ export function createHeadbandAssembly(materials) {
     tangentScratch: new THREE.Vector3(),
     outwardRadialScratch: new THREE.Vector3(),
     vertexPositionScratch: new THREE.Vector3(),
-    depthAxisVector: new THREE.Vector3(0, 0, 1),
   };
   const defaultDownwardAxis = new THREE.Vector3(0, -1, 0);
 
@@ -280,31 +402,37 @@ export function createHeadbandAssembly(materials) {
   const headbandBandMesh = new THREE.Mesh(headbandBandGeometry, materials.matteShellMaterial);
   headbandBandMesh.name = "headbandShellOuter";
 
-  // Plush stitched leatherette cushion hugging the inner underside of the crown arch.
   const cushionSteps = 56;
-  const cushionRadial = 20;
-  const cushionGeo = buildLoftedGeometry({
-    ringCount: cushionSteps,
-    segmentCount: cushionRadial,
-    flipWinding: false,
-    fillVertex(_r, _s, uCoord, vCoord, positions, uvs) {
-      const u = THREE.MathUtils.lerp(0.14, 0.86, vCoord);
-      const endFade = Math.sin(vCoord * Math.PI);
-      const taper = Math.pow(endFade, 0.35);
-      const centerPt = archCurve.getPointAt(u);
-      const tan = archCurve.getTangentAt(u);
-      const out = new THREE.Vector3().crossVectors(tan, scratchVectors.depthAxisVector).normalize();
-      const phi = uCoord * Math.PI * 2;
-      const localR = -0.022 * taper + Math.cos(phi) * 0.024 * taper;
-      const localZ = Math.sin(phi) * HEADPHONE_DIMENSIONS.headbandCrownHalfWidthZ * 0.84 * taper;
-      const p = centerPt.clone().addScaledVector(out, localR);
-      p.z += localZ;
-      positions.push(p.x, p.y, p.z);
-      uvs.push(uCoord * 2, vCoord * 4);
-    },
-  });
-  const innerCushionMesh = new THREE.Mesh(cushionGeo, materials.leatheretteMaterial);
+  const cushionRadial = 24;
+  const innerCushionGeo = buildInnerCushionGeometry(archCurve, cushionSteps, cushionRadial, scratchVectors);
+  const innerCushionMesh = new THREE.Mesh(innerCushionGeo, materials.leatheretteMaterial);
   innerCushionMesh.name = "headbandInnerCushion";
+
+  // Symmetric upper headband cushion junction seam bands (B_04 / S_01) at u = 0.08 and u = 0.92.
+  const cushionSeamHalfU = 0.0038;
+  const rightCushionSeamGeo = buildHeadbandSeamBandGeometry(archCurve, 0.08, cushionSeamHalfU, radialSteps, scratchVectors);
+  const rightCushionSeamMesh = new THREE.Mesh(rightCushionSeamGeo, materials.seamMaterial);
+  rightCushionSeamMesh.name = "rightCushionJunctionSeam";
+
+  const leftCushionSeamGeo = buildHeadbandSeamBandGeometry(archCurve, 0.92, cushionSeamHalfU, radialSteps, scratchVectors);
+  const leftCushionSeamMesh = new THREE.Mesh(leftCushionSeamGeo, materials.seamMaterial);
+  leftCushionSeamMesh.name = "leftCushionJunctionSeam";
+
+  const bandTextTexture = createModelBandTextTexture("WH-1000XM4", "#ffffff");
+  const bandTextMaterial = new THREE.MeshStandardMaterial({
+    map: bandTextTexture,
+    color: materials.nfcBadgeMaterial?.color
+      ? materials.nfcBadgeMaterial.color.clone().multiplyScalar(0.95)
+      : 0x3f3b35,
+    transparent: true,
+    alphaTest: 0.08,
+    roughness: 0.65,
+    metalness: 0.12,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
 
   const rightTipPosition = archCurve.getPointAt(0);
   const rightDownwardTangent = archCurve.getTangentAt(0).negate().normalize();
@@ -317,15 +445,24 @@ export function createHeadbandAssembly(materials) {
     rightDownwardTangent,
     -1,
     materials,
+    bandTextMaterial,
   );
   const leftEndCap = createHeadbandEndCap(
     leftTipPosition,
     leftDownwardTangent,
     1,
     materials,
+    bandTextMaterial,
   );
 
-  headbandAssembly.add(headbandBandMesh, innerCushionMesh, rightEndCap, leftEndCap);
+  headbandAssembly.add(
+    headbandBandMesh,
+    innerCushionMesh,
+    rightCushionSeamMesh,
+    leftCushionSeamMesh,
+    rightEndCap,
+    leftEndCap,
+  );
 
   const leftTipAnchor = {
     position: leftTipPosition,
@@ -358,6 +495,15 @@ export function createHeadbandAssembly(materials) {
       crossSectionProfile,
       scratchVectors,
     );
+    updateInnerCushionPositions(
+      archCurve,
+      cushionSteps,
+      cushionRadial,
+      innerCushionGeo,
+      scratchVectors,
+    );
+    updateHeadbandSeamBandPositions(archCurve, 0.08, cushionSeamHalfU, radialSteps, rightCushionSeamGeo, scratchVectors);
+    updateHeadbandSeamBandPositions(archCurve, 0.92, cushionSeamHalfU, radialSteps, leftCushionSeamGeo, scratchVectors);
 
     archCurve.getPointAt(0, rightTipPosition);
     archCurve.getTangentAt(0, rightDownwardTangent).negate().normalize();
@@ -372,10 +518,18 @@ export function createHeadbandAssembly(materials) {
     return tipAnchors;
   }
 
+  function dispose() {
+    bandTextMaterial.dispose();
+    bandTextTexture.dispose();
+  }
+
+  headbandAssembly.userData.dispose = dispose;
+
   return {
     headbandAssembly,
     leftTipAnchor,
     rightTipAnchor,
     setFlex,
+    dispose,
   };
 }

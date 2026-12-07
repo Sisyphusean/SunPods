@@ -621,17 +621,21 @@ fun SunpodsApp(
                             },
                             actions = {
                                 if (shownPage == null && shownTab == Tab.HOME && savedDevices.size <= 1) {
-                                    IconButton(onClick = { buzz(Buzz.TICK); onAddDevice(null) }) {
-                                        Icon(Icons.Rounded.Add, contentDescription = "Add another device")
-                                    }
-                                }
-                                IconButton(onClick = { if (!busy) { buzz(Buzz.TICK); refresh() } }) {
-                                    Icon(
-                                        Icons.Rounded.Refresh,
-                                        contentDescription = if (busy) "Refreshing" else "Refresh battery and settings",
-                                        modifier = Modifier.graphicsLayer { rotationZ = spin.value }
+                                    TopBarActionPill(
+                                        icon = Icons.Rounded.Add,
+                                        label = "Add device",
+                                        onClick = { buzz(Buzz.TICK); onAddDevice(null) }
                                     )
+                                    Spacer(Modifier.width(6.dp))
                                 }
+                                TopBarActionPill(
+                                    icon = Icons.Rounded.Refresh,
+                                    label = if (busy) "Refreshing" else "Refresh",
+                                    enabled = !busy,
+                                    iconModifier = Modifier.graphicsLayer { rotationZ = spin.value },
+                                    onClick = { if (!busy) { buzz(Buzz.TICK); refresh() } }
+                                )
+                                Spacer(Modifier.width(12.dp))
                             },
                             windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
                             colors = TopAppBarDefaults.largeTopAppBarColors(containerColor = pageColor, scrolledContainerColor = pageColor),
@@ -699,6 +703,32 @@ fun SunpodsApp(
             )
         }
       }
+    }
+}
+
+@Composable
+private fun TopBarActionPill(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    iconModifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurface
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp).then(iconModifier))
+            Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
+        }
     }
 }
 

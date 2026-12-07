@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">SunPods</string>
     <string name="widget_label">SunPods Large</string>
     <string name="widget_description">Check battery levels and change noise control.</string>
     <string name="mini_widget_label">SunPods Small</string>
