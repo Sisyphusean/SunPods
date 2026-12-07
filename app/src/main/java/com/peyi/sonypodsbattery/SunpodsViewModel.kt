@@ -140,7 +140,6 @@ class SunpodsViewModel(application: Application) : AndroidViewModel(application)
      */
     fun refreshIfStale() {
         if (!OnboardingStore.done(app)) return
-        checkUnregisteredConnected()
         val b = _battery.value
         val age = System.currentTimeMillis() - maxOf(b.updatedAt, b.lastCheckedAt)
         if ((age > 60_000 || _settings.value.modelName == null) && audioLinkUp(app)) refreshAll()
@@ -242,6 +241,8 @@ class SunpodsViewModel(application: Application) : AndroidViewModel(application)
 
     fun refreshAll() {
         if (_busy.value) return
+        val targetId = _activeDeviceId.value ?: SavedDevices.activeId(app)
+        val startSettings = _settings.value
         _busy.value = true
         viewModelScope.launch {
             try {
@@ -254,17 +255,20 @@ class SunpodsViewModel(application: Application) : AndroidViewModel(application)
                     attempt++
                     state = RefreshCoordinator.awaitRefresh(app, startPolling = true)
                 }
-                _battery.value = state
-                if (!state.status.startsWith("Updated") && audioLinkUp(app)) {
-                    _message.value = "Couldn't reach your ${EarbudModel.active.noun}. If Sony Sound Connect is open, close it, then pull down to try again."
-                }
-                if (_battery.value.left != null || _battery.value.right != null) {
-                    launch { LastSeenStore.captureWhileConnected(app) }
+                if (_activeDeviceId.value == targetId) {
+                    _battery.value = state
+                    if (!state.status.startsWith("Updated") && audioLinkUp(app)) {
+                        _message.value = "Couldn't reach your ${EarbudModel.active.noun}. If Sony Sound Connect is open, close it, then pull down to try again."
+                    }
+                    if (state.left != null || state.right != null) {
+                        launch { LastSeenStore.captureWhileConnected(app) }
+                    }
                 }
                 settingsLock.withLock {
+                    if (_activeDeviceId.value != targetId) return@withLock
                     RefreshCoordinator.awaitSession(app, "Read settings") { session ->
-                        SonyFeatures.readAll(session, _settings.value)
-                    }.onSuccess(::storeSettings)
+                        SonyFeatures.readAll(session, startSettings)
+                    }.onSuccess { storeSettings(it, targetId) }
                 }
             } finally {
                 _busy.value = false
@@ -586,20 +590,24 @@ class SunpodsViewModel(application: Application) : AndroidViewModel(application)
         optimistic: (DeviceSettings) -> DeviceSettings,
         action: (SonyBatteryClient.SonySession, DeviceSettings) -> DeviceSettings
     ) {
+        val targetId = _activeDeviceId.value ?: SavedDevices.activeId(app)
         val before = _settings.value
         _settings.value = optimistic(before)
         _applying.value++
         viewModelScope.launch {
             try {
                 settingsLock.withLock {
+                    if (_activeDeviceId.value != targetId) return@withLock
                     RefreshCoordinator.awaitSession(app, label, bothEarbuds = true) { session -> action(session, before) }
-                        .onSuccess(::storeSettings)
+                        .onSuccess { storeSettings(it, targetId) }
                         .onFailure { error ->
-                            _settings.value = before
-                            _rejected.value++
-                            _message.value = when (error) {
-                                is EarbudsUnavailableException -> error.message
-                                else -> "Couldn't change $label. Make sure your ${EarbudModel.active.noun} are connected and Sony Sound Connect is closed."
+                            if (_activeDeviceId.value == targetId) {
+                                _settings.value = before
+                                _rejected.value++
+                                _message.value = when (error) {
+                                    is EarbudsUnavailableException -> error.message
+                                    else -> "Couldn't change $label. Make sure your ${EarbudModel.active.noun} are connected and Sony Sound Connect is closed."
+                                }
                             }
                         }
                 }
@@ -609,8 +617,8 @@ class SunpodsViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    private fun storeSettings(next: DeviceSettings) {
-        _settings.value = next
-        SettingsStore.save(app, next)
+    private fun storeSettings(next: DeviceSettings, deviceId: String? = _activeDeviceId.value) {
+        if (deviceId == _activeDeviceId.value) _settings.value = next
+        SettingsStore.save(app, next, deviceId)
     }
 }

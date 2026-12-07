@@ -1000,12 +1000,11 @@ private fun HomeScreen(
     val link by vm.link.collectAsState()
     val singleLinkUp = remember(battery, resumes, link) { demo || audioLinkUp(context) }
     val activeDevice = devices.firstOrNull { it.id == activeId }
-    val activeModelLinkUp by produceState(singleLinkUp, activeDevice?.id, battery.updatedAt, resumes, link, devices.size) {
+    val linkUp by produceState(singleLinkUp, activeDevice?.id, battery.updatedAt, resumes, link, devices.size) {
         value = if (demo) true
         else if (devices.size < 2 || activeDevice == null) singleLinkUp
         else modelAudioLinkUp(context, activeDevice.model)
     }
-    val linkUp = if (devices.size >= 2) activeModelLinkUp else singleLinkUp
     val connected = (battery.left != null || battery.right != null) && linkUp
     Column(verticalArrangement = Arrangement.spacedBy(GroupGap)) {
         Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
@@ -1222,10 +1221,10 @@ private fun BatteryCard(battery: BatteryState, busy: Boolean, liveAt: Long = 0L)
     val heard = maxOf(battery.updatedAt, liveAt)
     val context = LocalContext.current
     val activeId = LocalActiveDeviceId.current
-    val caseAt = remember(battery.updatedAt, activeId) { BatteryStore.caseAt(context) }
+    val caseAt = remember(battery.updatedAt, activeId) { BatteryStore.caseAt(context, activeId) }
     val caseStale = battery.case != null && !battery.caseCharging && caseAt > 0 && System.currentTimeMillis() - caseAt > 20 * 60_000L
     val outlook = remember(battery.updatedAt, activeId) {
-        BatteryInsights.outlook(BatteryHistory.load(context, System.currentTimeMillis() - 7L * 86_400_000), battery)
+        BatteryInsights.outlook(BatteryHistory.load(context, System.currentTimeMillis() - 7L * 86_400_000, deviceId = activeId), battery)
     }
     Column {
         SunCard {
@@ -1336,7 +1335,7 @@ private fun LastReading(battery: BatteryState) {
     val context = LocalContext.current
     val activeId = LocalActiveDeviceId.current
     val last = remember(battery.updatedAt, activeId) {
-        val logged = BatteryHistory.load(context, System.currentTimeMillis() - 14L * 86_400_000).lastOrNull()
+        val logged = BatteryHistory.load(context, System.currentTimeMillis() - 14L * 86_400_000, deviceId = activeId).lastOrNull()
         val saved = if (battery.updatedAt > 0 && (battery.left != null || battery.right != null))
             BatterySample(battery.updatedAt, battery.left, battery.right, battery.case, false, false, false) else null
         listOfNotNull(logged, saved).maxByOrNull { it.time }
@@ -2349,7 +2348,7 @@ private fun UnregisteredDeviceCard(model: EarbudModel, onAdd: () -> Unit, onDism
 @Composable
 private fun DeviceThumbnail(model: EarbudModel, colorCode: Int?, size: Dp = 40.dp) {
     Box(
-        Modifier.size(size).clip(CookieShape()).background(MaterialTheme.colorScheme.secondaryContainer),
+        Modifier.size(size).clip(IconShape).background(MaterialTheme.colorScheme.secondaryContainer),
         contentAlignment = Alignment.Center
     ) {
         Image(
@@ -2399,7 +2398,7 @@ private fun DeviceSwitcherSheet(
                 modifier = Modifier.clickable(onClick = onAdd),
                 headlineContent = { Text("Add Another Device") },
                 leadingContent = {
-                    Box(Modifier.size(40.dp).clip(CookieShape()).background(MaterialTheme.colorScheme.surfaceContainerHighest), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(40.dp).clip(IconShape).background(MaterialTheme.colorScheme.surfaceContainerHighest), contentAlignment = Alignment.Center) {
                         Icon(Icons.Rounded.Add, contentDescription = null)
                     }
                 },

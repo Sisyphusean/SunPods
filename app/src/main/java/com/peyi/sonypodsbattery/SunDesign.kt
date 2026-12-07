@@ -51,7 +51,7 @@ internal class CookieShape(private val scallops: Int = 9, private val depth: Flo
     }
 }
 
-private val IconShape = CookieShape()
+internal val IconShape = CookieShape()
 
 /**
  * A settings icon, Material You: the glyph in the theme's on-container colour on its tonal
@@ -174,12 +174,7 @@ internal fun budArt(colorCode: Int?, model: EarbudModel = EarbudModel.active): B
 }
 
 internal fun budArt(settings: DeviceSettings, activeModel: EarbudModel? = null): BudArt {
-    val reported = EarbudModel.fromName(settings.modelName)
-    val resolved = when {
-        activeModel != null && reported == activeModel -> reported
-        activeModel != null -> activeModel
-        else -> reported ?: EarbudModel.active
-    }
+    val resolved = activeModel ?: EarbudModel.fromName(settings.modelName) ?: EarbudModel.active
     return budArt(settings.colorCode, resolved)
 }
 

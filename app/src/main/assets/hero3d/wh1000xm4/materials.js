@@ -1,11 +1,7 @@
 import * as THREE from "three";
 import {
-  createAcousticMeshTextures,
-  createHeadbandBadgeTexture,
   createHorizontalSonyWordmarkTexture,
-  createLeatheretteGrainTextures,
   createNfcBadgeTexture,
-  createRimLabelTexture,
 } from "./textures.js";
 
 export const COLORWAY_PRESETS = {
@@ -104,17 +100,11 @@ export function createHeadphoneMaterials(initialColorway = "black", options = {}
   }
 
   const initialPreset = COLORWAY_PRESETS[resolvedInitial];
-  const leatherTextures = createLeatheretteGrainTextures();
-  const acousticTextures = createAcousticMeshTextures();
 
   const wordmarkTexture = createHorizontalSonyWordmarkTexture("#ffffff");
   wordmarkTexture.anisotropy = 8;
-  const powerLabelTexture = createRimLabelTexture("power", "#ffffff");
-  const customLabelTexture = createRimLabelTexture("custom", "#ffffff");
   const nfcBadgeTexture = createNfcBadgeTexture("#ffffff");
   nfcBadgeTexture.anisotropy = 8;
-  const leftBadgeTexture = createHeadbandBadgeTexture("L", "#9ca3af");
-  const rightBadgeTexture = createHeadbandBadgeTexture("R", "#c9282d");
 
   const decorate = typeof options.decorateMaterial === "function" ? options.decorateMaterial : (m) => m;
 
@@ -127,28 +117,6 @@ export function createHeadphoneMaterials(initialColorway = "black", options = {}
     metalness: 0.55,
     emissive: new THREE.Color(initialPreset.brandingEmissiveHex),
     emissiveIntensity: initialPreset.brandingEmissiveIntensity,
-    depthWrite: false,
-    polygonOffset: true,
-    polygonOffsetFactor: -1,
-    polygonOffsetUnits: -1,
-  }));
-
-  const makeBadgeMaterial = (map) => decorate(new THREE.MeshStandardMaterial({
-    map,
-    transparent: true,
-    alphaTest: 0.2,
-    roughness: 0.55,
-    metalness: 0.05,
-    polygonOffset: true,
-    polygonOffsetFactor: -1,
-    polygonOffsetUnits: -1,
-  }));
-
-  const makeRimLabelMaterial = (map) => decorate(new THREE.MeshBasicMaterial({
-    color: new THREE.Color(initialPreset.rimLabelHex),
-    map,
-    transparent: true,
-    opacity: 0.86,
     depthWrite: false,
     polygonOffset: true,
     polygonOffsetFactor: -1,
@@ -180,14 +148,6 @@ export function createHeadphoneMaterials(initialColorway = "black", options = {}
     color: initialPreset.touchFaceHex,
     roughness: 0.74,
     metalness: 0.02,
-    clearcoat: 0,
-    sheen: 0,
-  }));
-
-  const sliderStemMaterial = decorate(new THREE.MeshPhysicalMaterial({
-    color: initialPreset.sliderHex,
-    roughness: 0.74,
-    metalness: 0.03,
     clearcoat: 0,
     sheen: 0,
   }));
@@ -225,12 +185,6 @@ export function createHeadphoneMaterials(initialColorway = "black", options = {}
     roughness: 0.90,
   }));
 
-  const seamMaterial = decorate(new THREE.MeshStandardMaterial({
-    color: initialPreset.seamHex,
-    metalness: 0.04,
-    roughness: 0.80,
-  }));
-
   const micGrilleMaterial = decorate(new THREE.MeshStandardMaterial({
     color: initialPreset.micGrilleHex,
     metalness: 0.44,
@@ -249,19 +203,6 @@ export function createHeadphoneMaterials(initialColorway = "black", options = {}
     roughness: 0.95,
   }));
 
-  const sensorWindowMaterial = decorate(new THREE.MeshPhysicalMaterial({
-    color: 0x0a0b10,
-    roughness: 0.14,
-    metalness: 0.1,
-    clearcoat: 0.85,
-    clearcoatRoughness: 0.12,
-  }));
-
-  const leftBadgeMaterial = makeBadgeMaterial(leftBadgeTexture);
-  const rightBadgeMaterial = makeBadgeMaterial(rightBadgeTexture);
-  const powerLabelMaterial = makeRimLabelMaterial(powerLabelTexture);
-  const customLabelMaterial = makeRimLabelMaterial(customLabelTexture);
-
   const statusLedMaterial = decorate(new THREE.MeshStandardMaterial({
     color: 0x3b82f6,
     emissive: 0x2563eb,
@@ -270,55 +211,30 @@ export function createHeadphoneMaterials(initialColorway = "black", options = {}
     metalness: 0.1,
   }));
 
-  const chargingLedMaterial = decorate(new THREE.MeshStandardMaterial({
-    color: 0x7c3f14,
-    emissive: 0xea580c,
-    emissiveIntensity: 0.75,
-    roughness: 0.3,
-    metalness: 0.1,
-  }));
-
   const ownedMaterials = [
     matteShellMaterial,
     touchFaceMaterial,
-    sliderStemMaterial,
     metallicAccentMaterial,
     leatheretteMaterial,
     satinMetalMaterial,
     buttonMaterial,
     recessedCavityMaterial,
-    seamMaterial,
     micGrilleMaterial,
     usbMetalLinerMaterial,
     acousticScrimMaterial,
-    sensorWindowMaterial,
     wordmarkMaterial,
     nfcBadgeMaterial,
-    leftBadgeMaterial,
-    rightBadgeMaterial,
     statusLedMaterial,
-    chargingLedMaterial,
-    powerLabelMaterial,
-    customLabelMaterial,
   ];
 
   const ownedTextures = [
-    leatherTextures.bumpTexture,
-    leatherTextures.roughnessTexture,
-    acousticTextures.colorTexture,
-    acousticTextures.bumpTexture,
-    leftBadgeTexture,
-    rightBadgeTexture,
     wordmarkTexture,
     nfcBadgeTexture,
-    powerLabelTexture,
-    customLabelTexture,
   ];
 
   const colorTargets = [
     [matteShellMaterial.color, "shell"],
     [touchFaceMaterial.color, "touchFace"],
-    [sliderStemMaterial.color, "slider"],
     [metallicAccentMaterial.color, "hingeCut"],
     [leatheretteMaterial.color, "leather"],
     [leatheretteMaterial.sheenColor, "leatherSheen"],
@@ -326,12 +242,9 @@ export function createHeadphoneMaterials(initialColorway = "black", options = {}
     [micGrilleMaterial.color, "micGrille"],
     [acousticScrimMaterial.color, "scrimTint"],
     [buttonMaterial.color, "button"],
-    [seamMaterial.color, "seam"],
     [wordmarkMaterial.color, "brandingAccent"],
     [wordmarkMaterial.emissive, "brandingEmissive"],
     [nfcBadgeMaterial.color, "nfc"],
-    [powerLabelMaterial.color, "rimLabel"],
-    [customLabelMaterial.color, "rimLabel"],
   ];
 
   function applyLinearColors(f) {
@@ -356,25 +269,17 @@ export function createHeadphoneMaterials(initialColorway = "black", options = {}
   return {
     matteShellMaterial,
     touchFaceMaterial,
-    sliderStemMaterial,
     metallicAccentMaterial,
     leatheretteMaterial,
     satinMetalMaterial,
     buttonMaterial,
     recessedCavityMaterial,
-    seamMaterial,
     micGrilleMaterial,
     usbMetalLinerMaterial,
     acousticScrimMaterial,
-    sensorWindowMaterial,
     wordmarkMaterial,
     nfcBadgeMaterial,
-    leftBadgeMaterial,
-    rightBadgeMaterial,
     statusLedMaterial,
-    chargingLedMaterial,
-    powerLabelMaterial,
-    customLabelMaterial,
     applyLinearColors,
     dispose,
   };

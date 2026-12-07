@@ -1116,7 +1116,9 @@ object SettingsStore {
             fun str(k: String) = if (o.has(k)) o.getString(k) else null
             fun int(k: String) = if (o.has(k)) o.getInt(k) else null
             fun bool(k: String) = if (o.has(k)) o.getBoolean(k) else null
-            EarbudModel.noteModelName(str("model"))
+            if (deviceId == null || deviceId == SavedDevices.activeId(context)) {
+                EarbudModel.noteModelName(str("model"))
+            }
             DeviceSettings(
                 modelName = str("model"), firmware = str("fw"), codec = str("codec"),
                 eqPresetCode = int("eq"), clearBass = int("cb"),
@@ -1158,7 +1160,9 @@ object SettingsStore {
         if (!SonyControlSessionManager.classicOnlyKnown(context, deviceId)) {
             s.leOn?.let { SonyControlSessionManager.setClassicOnly(context, !it, deviceId) }
         }
-        EarbudModel.noteModelName(s.modelName)
+        if (deviceId == null || deviceId == SavedDevices.activeId(context)) {
+            EarbudModel.noteModelName(s.modelName)
+        }
         val o = JSONObject()
         s.modelName?.let { o.put("model", it) }
         s.firmware?.let { o.put("fw", it) }

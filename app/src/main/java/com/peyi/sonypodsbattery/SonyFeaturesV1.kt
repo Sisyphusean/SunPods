@@ -150,8 +150,8 @@ internal object SonyFeaturesV1 {
         )
     }
 
-    private fun readPrompts(s: SonyBatteryClient.SonySession, r: DeviceSettings, patient: Boolean = false): DeviceSettings =
-        r.copy(promptsOn = VoicePrompts.read(s, patient).on ?: r.promptsOn)
+    private fun readPrompts(s: SonyBatteryClient.SonySession, r: DeviceSettings): DeviceSettings =
+        r.copy(promptsOn = VoicePrompts.read(s, false).on ?: r.promptsOn)
 
     /** A v1 general setting's description. */
     private data class GeneralInfo(val key: String, val type: Int, val options: List<String>)

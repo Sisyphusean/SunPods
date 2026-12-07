@@ -38,24 +38,15 @@ internal object Backup {
     private val DEVICE_PREFS = listOf("last_seen", "device_settings")
     private val DEVICE_FILES = listOf("battery_history.csv", "battery_health.csv")
 
-    private fun scopedName(base: String, slot: String): String =
-        if (slot.isEmpty()) base else "${base}__$slot"
-
-    private fun scopedFileName(baseFile: String, slot: String): String {
-        if (slot.isEmpty()) return baseFile
-        val dot = baseFile.lastIndexOf('.')
-        return if (dot > 0) "${baseFile.substring(0, dot)}__$slot${baseFile.substring(dot)}" else "${baseFile}__$slot"
-    }
-
     private fun backupPrefEntries(context: Context): List<Pair<String, Set<String>>> {
         val slots = (listOf("") + SavedDevices.all(context).map { it.slot }).distinct()
         return SHARED_PREFS.entries.map { it.key to it.value } +
-            slots.flatMap { slot -> DEVICE_PREFS.map { base -> scopedName(base, slot) to emptySet<String>() } }
+            slots.flatMap { slot -> DEVICE_PREFS.map { base -> SavedDevices.scopedPrefsName(base, slot) to emptySet<String>() } }
     }
 
     private fun backupFiles(context: Context): List<String> {
         val slots = (listOf("") + SavedDevices.all(context).map { it.slot }).distinct()
-        return slots.flatMap { slot -> DEVICE_FILES.map { base -> scopedFileName(base, slot) } }
+        return slots.flatMap { slot -> DEVICE_FILES.map { base -> SavedDevices.scopedFileName(base, slot) } }
     }
 
     data class Summary(val exportedAt: Long, val appVersion: String, val historyRows: Int, val healthRows: Int, val settings: Int)
@@ -161,7 +152,7 @@ internal object Backup {
         }
         // Make health logs re-read on next use.
         (listOf("") + SavedDevices.all(context).map { it.slot }).distinct().forEach { slot ->
-            context.getSharedPreferences(scopedName("battery_health", slot), Context.MODE_PRIVATE).edit().putLong("updated", 0L).commit()
+            context.getSharedPreferences(SavedDevices.scopedPrefsName("battery_health", slot), Context.MODE_PRIVATE).edit().putLong("updated", 0L).commit()
         }
         DiagnosticsStore.add(context, "Restored a backup from SunPods ${summary.appVersion}")
         return summary

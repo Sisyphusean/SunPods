@@ -283,14 +283,16 @@ object SonyControlSessionManager {
             DiagnosticsStore.add(context, "Simulated earbuds session opened")
             return session
         }
+        val targetModel = runCatching { EarbudModel.fromName(device.name) }.getOrNull()
+            ?: SavedDevices.findMatching(context, address, null)?.model
         // In LE Audio mode there's no Classic link to open; go straight to the LE control channel.
-        if (LeAudio.anyConnected(context)) {
+        if (targetModel?.supportsLeAudio != false && LeAudio.anyConnected(context)) {
             if (classicOnly(context)) {
                 // Set to Classic but the phone is still on LE: stay off the LE link so it can drop.
                 synchronized(this) { if (connectionGeneration == generation) updateStateLocked(context, SonySessionState.DISCONNECTED) }
                 throw SonyControlChannelUnavailableException(IOException("Earbuds are leaving LE Audio"))
             }
-            openGatt(context, device, generation)?.let { return it }
+            openGatt(context, device, generation, targetModel)?.let { return it }
         }
         val attempts = listOf(UUID_V2, UUID_V1).flatMap { u -> listOf(true, false).map { u to it } }
         var timeouts = 0
@@ -354,10 +356,19 @@ object SonyControlSessionManager {
         throw SonyControlChannelUnavailableException(lastError)
     }
 
-    /** Tries the LE control channel on each of the earbuds' LE devices, then the paired device. */
+    /** Tries the LE control channel on matching connected LE devices for this pair, then the paired device. */
     @SuppressLint("MissingPermission")
-    private fun openGatt(context: Context, device: BluetoothDevice, generation: Long): SonyBatteryClient.SonySession? {
-        val candidates = (LeAudio.connectedEarbuds(context) + device).distinctBy { it.address }
+    private fun openGatt(
+        context: Context,
+        device: BluetoothDevice,
+        generation: Long,
+        targetModel: EarbudModel?
+    ): SonyBatteryClient.SonySession? {
+        val leMatched = LeAudio.connectedEarbuds(context).filter { le ->
+            le.address == device.address ||
+                (targetModel != null && runCatching { targetModel.matches(le.name) }.getOrDefault(false))
+        }
+        val candidates = (leMatched + device).distinctBy { it.address }
         for (candidate in candidates) {
             var link: SonyLink? = null
             try {

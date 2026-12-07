@@ -123,7 +123,10 @@ internal fun Hero3D(
     // Suppress the standalone-buds placeholder while starting closed for the unpack entrance.
     val suppressPlaceholder = wantEntrance || state.pendingUnpack || targetProgress > 0.5f
     val snapKey = if (centered) "centered" else "buds"
-    val placeholder = remember(shownDevice, color, snapKey) { HeroSnapshots.load(context, shownDevice, color, snapKey) }
+    val skipPlaceholderLoad = state.drawn || suppressPlaceholder
+    val placeholder = remember(shownDevice, color, snapKey, skipPlaceholderLoad) {
+        if (skipPlaceholderLoad) null else HeroSnapshots.load(context, shownDevice, color, snapKey)
+    }
     val showPlaceholder = placeholder != null && !suppressPlaceholder && (!state.drawn || !state.snapped)
     if (cycling && isOwner) LaunchedEffect(state.drawn, state.snapped) {
         if (!state.drawn || !state.snapped) return@LaunchedEffect

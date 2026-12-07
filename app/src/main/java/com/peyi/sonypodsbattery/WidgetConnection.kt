@@ -17,9 +17,6 @@ internal object WidgetDevicePrefs {
         e.apply()
     }
 
-    fun pinned(context: Context, glanceId: GlanceId): String? =
-        p(context).getString("pin_${glanceId}", null)
-
     fun claimOrGet(context: Context, glanceId: GlanceId): String? {
         val prefs = p(context)
         val key = "pin_${glanceId}"
@@ -50,14 +47,22 @@ internal fun widgetSnapshot(context: Context, pinnedDeviceId: String? = null): W
     val hasLevels = state.left != null || state.right != null
     // Saved levels are not proof of a connection: a missed disconnect broadcast leaves them behind.
     // Ask Bluetooth directly each time the widget draws.
+    val isActiveWidget = pinned == null || pinned.id == activeId
     val linkUp = when {
-        pinned == null || pinned.id == activeId -> audioLinkUp(context)
+        isActiveWidget -> audioLinkUp(context)
         SimMode.active(context) -> SimMode.model(context) == pinned.model
         else -> runCatching {
-            A2dpConnectionHelper.connectedNow().any { runCatching { pinned.model.matches(it.name) }.getOrDefault(false) }
+            val a2dpMatch = A2dpConnectionHelper.connectedNow().any {
+                runCatching { pinned.model.matches(it.name) }.getOrDefault(false)
+            }
+            val leMatch = pinned.model.supportsLeAudio && LeAudio.anyConnected(context) &&
+                LeAudio.connectedEarbuds(context).any {
+                    runCatching { pinned.model.matches(it.name) }.getOrDefault(false)
+                }
+            a2dpMatch || leMatch
         }.getOrDefault(false)
     }
-    if (hasLevels && !linkUp) {
+    if (hasLevels && !linkUp && isActiveWidget) {
         DiagnosticsStore.add(context, "Widget: levels saved but no audio link; showing not connected")
         BatteryStore.clearBatteryValues(context, deviceId = deviceId)
     }

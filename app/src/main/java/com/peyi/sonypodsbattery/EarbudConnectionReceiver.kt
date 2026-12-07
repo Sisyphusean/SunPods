@@ -149,11 +149,7 @@ class EarbudConnectionReceiver : BroadcastReceiver() {
             val pendingResult = goAsync()
             CoroutineScope(Dispatchers.IO).launch {
                 try {
-                    if (matchedSaved != null && matchedSaved.id != SavedDevices.activeId(app)) {
-                        LastSeenStore.captureAtDisconnect(app, matchedSaved.id)
-                        BatteryStore.clearBatteryValues(app, deviceId = matchedSaved.id)
-                        return@launch
-                    }
+                    if (handleInactiveDisconnect(app, matchedSaved)) return@launch
                     if (stillConnected(context.applicationContext)) {
                         DiagnosticsStore.add(context.applicationContext, "Ignored disconnect, still connected by another link: $deviceLabel")
                         return@launch
@@ -197,11 +193,7 @@ class EarbudConnectionReceiver : BroadcastReceiver() {
             val pendingResult = goAsync()
             CoroutineScope(Dispatchers.IO).launch {
                 try {
-                    if (matchedSaved != null && matchedSaved.id != SavedDevices.activeId(app)) {
-                        LastSeenStore.captureAtDisconnect(app, matchedSaved.id)
-                        BatteryStore.clearBatteryValues(app, deviceId = matchedSaved.id)
-                        return@launch
-                    }
+                    if (handleInactiveDisconnect(app, matchedSaved)) return@launch
                     if (stillConnected(app)) {
                         DiagnosticsStore.add(app, "Ignored disconnect, still connected by another link: $deviceLabel")
                         return@launch
@@ -215,6 +207,13 @@ class EarbudConnectionReceiver : BroadcastReceiver() {
                 }
             }
         }
+    }
+
+    private suspend fun handleInactiveDisconnect(app: Context, matchedSaved: SavedDevice?): Boolean {
+        if (matchedSaved == null || matchedSaved.id == SavedDevices.activeId(app)) return false
+        LastSeenStore.captureAtDisconnect(app, matchedSaved.id)
+        BatteryStore.clearBatteryValues(app, deviceId = matchedSaved.id)
+        return true
     }
 }
 

@@ -124,10 +124,8 @@ internal object SavedDevices {
         return if (slot.isEmpty()) "classic_only" else "classic_only__$slot"
     }
 
-    fun nextSlotFor(id: String, existing: List<SavedDevice>): String {
-        val hasEmptySlot = existing.any { it.slot.isEmpty() }
-        return if (existing.isEmpty() || !hasEmptySlot) "" else "d_${id.replace(Regex("[^a-zA-Z0-9_]"), "_")}"
-    }
+    fun nextSlotFor(id: String, existing: List<SavedDevice>): String =
+        if (existing.none { it.slot.isEmpty() }) "" else "d_${id.replace(Regex("[^a-zA-Z0-9_]"), "_")}"
 
     fun findMatch(
         list: List<SavedDevice>,
@@ -275,18 +273,13 @@ internal object SavedDevices {
     private fun clearSlotData(context: Context, slot: String) {
         val prefBases = listOf("battery_state", "device_settings", "last_seen", "earbud_addresses", "battery_health")
         prefBases.forEach { base ->
-            val name = if (slot.isEmpty()) base else "${base}__$slot"
-            context.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit()
+            context.getSharedPreferences(scopedPrefsName(base, slot), Context.MODE_PRIVATE).edit().clear().commit()
         }
         val conn = context.getSharedPreferences("sunpods_connection", Context.MODE_PRIVATE)
         val ck = if (slot.isEmpty()) "classic_only" else "classic_only__$slot"
         conn.edit().remove(ck).apply()
         listOf("battery_history.csv", "battery_health.csv").forEach { baseFile ->
-            val fname = if (slot.isEmpty()) baseFile else {
-                val dot = baseFile.lastIndexOf('.')
-                "${baseFile.substring(0, dot)}__$slot${baseFile.substring(dot)}"
-            }
-            File(context.filesDir, fname).delete()
+            File(context.filesDir, scopedFileName(baseFile, slot)).delete()
         }
     }
 

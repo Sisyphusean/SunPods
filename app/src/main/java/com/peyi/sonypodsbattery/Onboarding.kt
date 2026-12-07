@@ -256,6 +256,7 @@ internal fun Onboarding(
     }
     var browsedModel by rememberSaveable { mutableStateOf(selectedModel) }
     var demoOn by remember { mutableStateOf(BuildConfig.TOOLS && SimMode.active(context)) }
+    val previousActiveId by rememberSaveable { mutableStateOf<String?>(if (addingDevice) SavedDevices.activeId(context) else null) }
     var addedDeviceId by rememberSaveable { mutableStateOf<String?>(null) }
     val order = remember(selectedModel, leAudio, addingDevice, needsBackground, needsExtras) {
         onboardingSteps(selectedModel, leAudio, addingDevice, needsBackground, needsExtras)
@@ -300,7 +301,6 @@ internal fun Onboarding(
             if (BuildConfig.TOOLS && demoOn) {
                 SimMode.switchModel(context, picked)
             }
-            EarbudModel.choose(context, picked)
         } else {
             val cachedModel = EarbudModel.fromName(SettingsStore.modelName(context))
             val previousChosen = EarbudModel.chosen(context)
@@ -312,8 +312,15 @@ internal fun Onboarding(
                 scope.launch(Dispatchers.IO) { SonyControlSessionManager.closeForReset(context, "setup: model switched") }
             }
             if (SavedDevices.all(context).size <= 1) {
-                SavedDevices.all(context).firstOrNull()?.takeIf { it.model != picked }?.let { SavedDevices.remove(context, it.id) }
-                SavedDevices.add(context, picked, activate = true)
+                val existing = SavedDevices.all(context).firstOrNull()
+                when {
+                    existing == null -> SavedDevices.add(context, picked, activate = true)
+                    existing.model == picked -> SavedDevices.setActive(context, existing.id)
+                    else -> {
+                        SavedDevices.remove(context, existing.id)
+                        SavedDevices.add(context, picked, activate = true)
+                    }
+                }
             }
             EarbudModel.choose(context, picked)
         }
@@ -327,18 +334,27 @@ internal fun Onboarding(
     }
     fun cancelAdd() {
         addedDeviceId?.let { SavedDevices.remove(context, it) }
+        val restored = previousActiveId?.let { SavedDevices.setActive(context, it) }
+        if (BuildConfig.TOOLS && demoOn && restored != null) {
+            SimMode.switchModel(context, restored.model)
+        }
         vm.syncDevices()
         onCancel?.invoke()
     }
     // Material predictive back: the step shrinks toward the finger, and letting go returns to it.
     var backProgress by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     var backCommitted by remember { mutableStateOf(false) }
-    androidx.activity.compose.PredictiveBackHandler(enabled = addingDevice || step != OnboardingStep.WELCOME) { events ->
+    androidx.activity.compose.PredictiveBackHandler(
+        enabled = (addingDevice && step != OnboardingStep.DONE) || (!addingDevice && step != OnboardingStep.WELCOME)
+    ) { events ->
         try {
             events.collect { backProgress = it.progress }
             backCommitted = true
             val firstStep = order.firstOrNull() ?: OnboardingStep.DEVICE
-            if (addingDevice && (step == firstStep || (initialModel != null && step == OnboardingStep.EARBUDS))) {
+            val entryStep = if (addingDevice && initialModel != null) {
+                if (OnboardingStore.hasNearby(context)) OnboardingStep.EARBUDS else OnboardingStep.NEARBY
+            } else firstStep
+            if (addingDevice && step == entryStep) {
                 cancelAdd()
             } else {
                 var prev = order[(order.indexOf(step) - 1).coerceAtLeast(0)]
