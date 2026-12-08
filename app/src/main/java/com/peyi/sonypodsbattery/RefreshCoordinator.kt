@@ -788,6 +788,7 @@ private object SonyCommandCoordinator {
         }
 
         BatteryStore.save(app, state, targetId)
+        SingleBudAnc.onRefreshed(app, state)
         SonyPodsBatteryWidgetUpdater.syncReportedMode(app, AudioMode.fromListeningMode(state.listeningMode))
         val batteryDataChanged = state.left != previous.left ||
             state.right != previous.right ||

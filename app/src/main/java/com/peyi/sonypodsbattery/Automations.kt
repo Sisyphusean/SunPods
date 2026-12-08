@@ -125,9 +125,37 @@ class AutomationEngine private constructor(private val context: Context) {
     private val recentSteps = ArrayDeque<Long>()
 
     private val audio = context.getSystemService(AudioManager::class.java)
+    private val confirmVoipCall = Runnable {
+        if (CallDetection.isRealCall(audio)) {
+            inCall = true
+            evaluate()
+        }
+    }
+
+    private fun updateCallState(mode: Int) {
+        main.removeCallbacks(confirmVoipCall)
+        when (mode) {
+            AudioManager.MODE_IN_CALL -> {
+                inCall = true
+                evaluate()
+            }
+            AudioManager.MODE_IN_COMMUNICATION -> {
+                if (CallDetection.isRealCall(audio)) {
+                    main.postDelayed(confirmVoipCall, 2_500L)
+                } else {
+                    inCall = false
+                    evaluate()
+                }
+            }
+            else -> {
+                inCall = false
+                evaluate()
+            }
+        }
+    }
+
     private val modeListener = AudioManager.OnModeChangedListener { mode ->
-        inCall = mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_IN_COMMUNICATION
-        evaluate()
+        updateCallState(mode)
     }
 
     private val sensors = context.getSystemService(SensorManager::class.java)
@@ -205,7 +233,7 @@ class AutomationEngine private constructor(private val context: Context) {
             else runCatching { audio?.removeOnModeChangedListener(modeListener) }
             listeningCall = wantCall
         }
-        inCall = wantCall && (audio?.mode == AudioManager.MODE_IN_CALL || audio?.mode == AudioManager.MODE_IN_COMMUNICATION)
+        inCall = wantCall && CallDetection.isRealCall(audio)
 
         if (wantSteps != listeningSteps) {
             if (wantSteps) {

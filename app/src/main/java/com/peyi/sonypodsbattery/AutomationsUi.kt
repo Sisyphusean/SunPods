@@ -31,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.material.icons.rounded.DirectionsRun
+import androidx.compose.material.icons.rounded.NoiseAware
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.ui.platform.LocalContext
@@ -91,6 +92,18 @@ internal fun AutomationsCard() {
                 }
             }
             Footer(if (EarbudModel.active.headphones) "Your music starts when you put your headphones on." else "Your music starts when you take your earbuds out.")
+        }
+        if (!EarbudModel.active.headphones) {
+            Column {
+                SunCard {
+                    var singleBudAnc by remember { mutableStateOf(SingleBudAnc.enabled(context)) }
+                    ToggleRow(Icons.Rounded.NoiseAware, "Single Earbud ANC", "", singleBudAnc) {
+                        singleBudAnc = it
+                        SingleBudAnc.setEnabled(context, it)
+                    }
+                }
+                Footer("Keeps noise cancelling on the earbud still in your ear when you take one out.")
+            }
         }
     }
 }
