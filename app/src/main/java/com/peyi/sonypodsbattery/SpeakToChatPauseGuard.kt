@@ -9,6 +9,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.view.KeyEvent
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 
 /**
  * Guards against Speak-to-Chat resuming media after the user has manually paused,
@@ -131,16 +132,18 @@ object SpeakToChatGuard {
             val app = appContext ?: return
             if (!enabled(app)) return
             if (configs?.any { it.audioAttributes.usage == AudioAttributes.USAGE_MEDIA } == true) {
-                if (guard.onPlaybackStarted(System.currentTimeMillis()) == SpeakToChatPauseGuard.Action.PAUSE_MEDIA) {
+                if (guard.onPlaybackStarted(SystemClock.elapsedRealtime()) == SpeakToChatPauseGuard.Action.PAUSE_MEDIA) {
                     pauseMedia(app)
                 }
             }
         }
     }
 
+    @Synchronized
     fun init(context: Context) {
-        appContext = context.applicationContext
-        syncCallback(appContext!!)
+        val app = context.applicationContext
+        appContext = app
+        syncCallback(app)
     }
 
     fun enabled(context: Context): Boolean =
@@ -151,7 +154,7 @@ object SpeakToChatGuard {
             .edit().putBoolean(KEY, on).apply()
         if (!on) guard.reset()
         syncCallback(context.applicationContext)
-        revision.value++
+        revision.update { it + 1 }
     }
 
     @Synchronized
@@ -170,11 +173,14 @@ object SpeakToChatGuard {
         }
     }
 
-    fun onMdrFrame(payload: ByteArray, nowMs: Long = System.currentTimeMillis()) {
+    fun onMdrFrame(payload: ByteArray, nowMs: Long = SystemClock.elapsedRealtime()) {
+        if (payload.isEmpty()) return
+        val b0 = payload[0].toInt() and 0xff
+        if (b0 != 0xf5 && b0 != 0xa5 && b0 != 0xa3) return
         val app = appContext ?: return
         if (!enabled(app)) return
-        val audio = app.getSystemService(AudioManager::class.java)
-        val action = guard.onMdrFrame(payload, audio?.isMusicActive == true, nowMs)
+        val musicActive = if (b0 == 0xf5) app.getSystemService(AudioManager::class.java)?.isMusicActive == true else false
+        val action = guard.onMdrFrame(payload, musicActive, nowMs)
         if (action == SpeakToChatPauseGuard.Action.PAUSE_MEDIA) {
             pauseMedia(app)
         }

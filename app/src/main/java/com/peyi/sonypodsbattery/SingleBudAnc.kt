@@ -2,6 +2,7 @@ package com.peyi.sonypodsbattery
 
 import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 
 /**
  * Guards against the listening mode dropping to Ambient/Off when only one earbud is in use,
@@ -23,13 +24,11 @@ class SingleBudAncGuard(private val cooldownMs: Long = 4_000L) {
         }
     }
 
-    private var lastCount: Int = 0
     private var restoredThisSingleSession: Boolean = false
     private var lastRestoreAtMs: Long = 0L
 
     @Synchronized
     fun reset() {
-        lastCount = 0
         restoredThisSingleSession = false
         lastRestoreAtMs = 0L
     }
@@ -40,19 +39,16 @@ class SingleBudAncGuard(private val cooldownMs: Long = 4_000L) {
 
         if (count == 0 || count == 2) {
             restoredThisSingleSession = false
-            lastCount = count
             return Decision.NONE
         }
 
         // count == 1
         if (restoredThisSingleSession) {
-            lastCount = 1
             return Decision.NONE
         }
 
         if (state.listeningMode == ListeningMode.NOISE_CANCELLING) {
             restoredThisSingleSession = true
-            lastCount = 1
             return Decision.NONE
         }
 
@@ -61,11 +57,9 @@ class SingleBudAncGuard(private val cooldownMs: Long = 4_000L) {
         ) {
             restoredThisSingleSession = true
             lastRestoreAtMs = nowMs
-            lastCount = 1
             return Decision.RESTORE_NC
         }
 
-        lastCount = 1
         return Decision.NONE
     }
 }
@@ -88,7 +82,7 @@ object SingleBudAnc {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().putBoolean(KEY, on).apply()
         if (!on) guard.reset()
-        revision.value++
+        revision.update { it + 1 }
     }
 
     fun reset() = guard.reset()
@@ -100,9 +94,7 @@ object SingleBudAnc {
     ) {
         if (!enabled(context) || EarbudModel.active.headphones) return
 
-        val decision = synchronized(guard) {
-            guard.evaluate(state, nowMs)
-        }
+        val decision = guard.evaluate(state, nowMs)
 
         if (decision == SingleBudAncGuard.Decision.RESTORE_NC) {
             RefreshCoordinator.enqueueSetListeningMode(

@@ -230,9 +230,13 @@ class AutomationEngine private constructor(private val context: Context) {
 
         if (wantCall != listeningCall) {
             if (wantCall) runCatching { audio?.addOnModeChangedListener(context.mainExecutor, modeListener) }
-            else runCatching { audio?.removeOnModeChangedListener(modeListener) }
+            else {
+                main.removeCallbacks(confirmVoipCall)
+                runCatching { audio?.removeOnModeChangedListener(modeListener) }
+            }
             listeningCall = wantCall
         }
+        if (!wantCall) main.removeCallbacks(confirmVoipCall)
         inCall = wantCall && CallDetection.isRealCall(audio)
 
         if (wantSteps != listeningSteps) {
