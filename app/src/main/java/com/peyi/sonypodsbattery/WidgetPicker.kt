@@ -3,6 +3,10 @@ package com.peyi.sonypodsbattery
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,7 +25,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -43,6 +49,44 @@ internal enum class WidgetSize(val title: String, val detail: String, val receiv
     LARGE("Large", "Battery levels and noise control buttons", SonyPodsBatteryWidgetReceiver::class.java)
 }
 
+internal enum class PinQuirk { NONE, XIAOMI, OPPO_FAMILY, VIVO, HONOR_HUAWEI }
+
+internal object WidgetOem {
+    fun detect(manufacturer: String = Build.MANUFACTURER): PinQuirk {
+        val m = manufacturer.trim().lowercase()
+        return when {
+            m.contains("xiaomi") || m.contains("redmi") || m.contains("poco") -> PinQuirk.XIAOMI
+            m.contains("oppo") || m.contains("oneplus") || m.contains("realme") -> PinQuirk.OPPO_FAMILY
+            m.contains("vivo") || m.contains("iqoo") -> PinQuirk.VIVO
+            m.contains("huawei") || m.contains("honor") -> PinQuirk.HONOR_HUAWEI
+            else -> PinQuirk.NONE
+        }
+    }
+
+    fun guidance(quirk: PinQuirk): String? = when (quirk) {
+        PinQuirk.XIAOMI -> "Xiaomi phones block app widget shortcuts by default. Allow Home screen shortcuts in permissions, or long press your home screen, tap Widgets, then scroll to Android widgets."
+        PinQuirk.OPPO_FAMILY -> "ColorOS and OxygenOS can block direct widget pinning. Allow Home screen shortcuts in permissions, or long press your home screen and add SunPods from Widgets."
+        PinQuirk.VIVO -> "Vivo launchers often require adding widgets manually. Long press your home screen, tap Widgets, and select SunPods."
+        PinQuirk.HONOR_HUAWEI -> "MagicOS and EMUI may block direct widget pinning. Long press your home screen, tap Widgets, and select SunPods."
+        PinQuirk.NONE -> null
+    }
+
+    fun openAppPermissions(context: Context, quirk: PinQuirk): Boolean {
+        if (quirk == PinQuirk.XIAOMI) {
+            val miui = Intent("miui.intent.action.APP_PERM_EDITOR")
+                .setClassName("com.miui.securitycenter", "com.miui.permcenter.permissions.PermissionsEditorActivity")
+                .putExtra("extra_pkgname", context.packageName)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (runCatching { context.startActivity(miui) }.isSuccess) return true
+        }
+        val details = Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.parse("package:${context.packageName}")
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return runCatching { context.startActivity(details) }.isSuccess
+    }
+}
+
 internal object WidgetPins {
     fun supported(context: Context) = AppWidgetManager.getInstance(context).isRequestPinAppWidgetSupported
 
@@ -58,9 +102,19 @@ internal object WidgetPins {
 internal fun WidgetPickerSheet(onDismiss: () -> Unit, onRequested: (WidgetSize) -> Unit = {}) {
     val context = LocalContext.current
     val supported = remember { WidgetPins.supported(context) }
+    val detectedQuirk = remember { WidgetOem.detect() }
+    var oemPreview by remember { mutableStateOf("Auto") }
+    val quirk = if (!BuildConfig.TOOLS) detectedQuirk else when (oemPreview) {
+        "Xiaomi" -> PinQuirk.XIAOMI
+        "OPPO" -> PinQuirk.OPPO_FAMILY
+        "Vivo" -> PinQuirk.VIVO
+        "Honor" -> PinQuirk.HONOR_HUAWEI
+        else -> detectedQuirk
+    }
     val devices = remember { SavedDevices.all(context) }
     var selectedDeviceId by remember { mutableStateOf<String?>(null) }
     var asked by remember { mutableStateOf<WidgetSize?>(null) }
+    var pinFailed by remember { mutableStateOf(false) }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp).navigationBarsPadding()) {
             Text("Add a Widget", style = MaterialTheme.typography.titleLarge)
@@ -70,6 +124,45 @@ internal fun WidgetPickerSheet(onDismiss: () -> Unit, onRequested: (WidgetSize) 
                 else "Your home screen doesn't let apps add widgets. Touch and hold an empty spot, tap Widgets, then find SunPods.",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            if (BuildConfig.TOOLS && supported) {
+                Spacer(Modifier.height(10.dp))
+                androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val labels = listOf("Auto", "Xiaomi", "OPPO", "Vivo", "Honor")
+                    items(labels.size, key = { labels[it] }) { i ->
+                        val label = labels[i]
+                        androidx.compose.material3.FilterChip(
+                            selected = oemPreview == label,
+                            onClick = { oemPreview = label },
+                            label = { Text(label) }
+                        )
+                    }
+                }
+            }
+            val oemHint = if (supported) WidgetOem.guidance(quirk) else null
+            if (oemHint != null) {
+                Spacer(Modifier.height(12.dp))
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                        Text(oemHint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.height(4.dp))
+                        TextButton(onClick = { WidgetOem.openAppPermissions(context, quirk) }) {
+                            Text(if (quirk == PinQuirk.XIAOMI || quirk == PinQuirk.OPPO_FAMILY) "Open permissions" else "App info")
+                        }
+                    }
+                }
+            }
+            if (pinFailed) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Couldn't pin directly. Long press an empty spot on your home screen, tap Widgets, then find SunPods.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
             if (devices.size >= 2 && supported) {
                 Spacer(Modifier.height(12.dp))
                 androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -106,7 +199,13 @@ internal fun WidgetPickerSheet(onDismiss: () -> Unit, onRequested: (WidgetSize) 
                         Spacer(Modifier.width(12.dp))
                         FilledTonalButton(onClick = {
                             WidgetDevicePrefs.setPendingPin(context, selectedDeviceId)
-                            if (WidgetPins.request(context, size)) { asked = size; onRequested(size) }
+                            if (WidgetPins.request(context, size)) {
+                                asked = size
+                                pinFailed = false
+                                onRequested(size)
+                            } else {
+                                pinFailed = true
+                            }
                         }) { Text("Add") }
                     }
                 }

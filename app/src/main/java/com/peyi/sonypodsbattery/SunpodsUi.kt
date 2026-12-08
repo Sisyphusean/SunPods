@@ -2052,9 +2052,12 @@ private fun ControlsScreen(settings: DeviceSettings, vm: SunpodsViewModel) {
         Footer("Tap an earbud to change what it does.")
     }
 
-    val automations = remember(settings.readAt) {
-        Trigger.entries.count { it != Trigger.PLACE && AutomationStore.rule(context, it).enabled } + AutomationStore.places(context).size +
-            (if (AutoPlay.enabled(context)) 1 else 0)
+    val singleBudRevision by SingleBudAnc.revision.collectAsState()
+    val automations = remember(settings.readAt, singleBudRevision) {
+        Trigger.entries.count { it != Trigger.PLACE && AutomationStore.rule(context, it).enabled } +
+            AutomationStore.places(context).size +
+            (if (AutoPlay.enabled(context)) 1 else 0) +
+            (if (!EarbudModel.active.headphones && SingleBudAnc.enabled(context)) 1 else 0)
     }
     val le = rememberLeOn(settings)
     val multipoint = settings.general?.firstOrNull { it.key == "MULTIPOINT_SETTING" }?.on
@@ -2091,6 +2094,19 @@ private fun SpeakToChatPage(settings: DeviceSettings, vm: SunpodsViewModel) {
         rows = buildList {
             add { ToggleRow(Icons.Rounded.RecordVoiceOver, "Speak-to-Chat", "", settings.speakToChat, vm::setSpeakToChat) }
             if (settings.speakToChat == true) {
+                add {
+                    val context = LocalContext.current
+                    var keepPaused by remember { mutableStateOf(SpeakToChatGuard.enabled(context)) }
+                    ToggleRow(
+                        Icons.Rounded.Pause,
+                        "Keep Paused Media Paused",
+                        "Stop Speak-to-Chat from starting a video you already paused.",
+                        keepPaused
+                    ) {
+                        keepPaused = it
+                        SpeakToChatGuard.setEnabled(context, it)
+                    }
+                }
                 add {
                     var open by remember { mutableStateOf(false) }
                     NavRow(Icons.Rounded.Hearing, "Voice Detection", settings.speakToChatSensitivity?.label ?: "—") { open = true }

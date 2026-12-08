@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.5.1
+
+Everyday listening fixes and clearer widget pinning help across models.
+
+**New**
+- Single Earbud ANC automation for earbud models (WF-1000XM5, WF-1000XM4, WF-C710N): automatically switches back to Noise Cancelling when you remove one earbud and Sony drops into Ambient Sound
+- Speak-to-Chat "Keep paused media paused" option (off by default, across all Speak-to-Chat models): stops Speak-to-Chat from resuming audio that was already paused before you spoke
+- Preemptive widget pinning guidance for Xiaomi, OPPO, OnePlus, realme, Vivo and Honor phones with a direct jump to the right permission screen
+
+**Fixes**
+- During Calls automation no longer triggers or bounces listening modes during voice dictation (such as Gboard Rambler) across all supported models
+
 ## 3.5.0
 
 The WH-1000XM4 headphones join, in testing: own a pair? Tell us how it goes. Also brings multi-device support for people with more than one Sony pair, and update checks when opening the app.

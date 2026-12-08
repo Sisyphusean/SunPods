@@ -728,6 +728,7 @@ class SonyBatteryClient(private val context: Context) {
                         if (frame.type == SonyProtocol.DATA_MDR) {
                             if (v1) ModeReport.parseV1(frame.payload)?.let { reportedMode = it; it.wind?.let { w -> v1Wind = w } }
                             else ModeReport.parse(frame.payload)?.let { reportedMode = it }
+                            SpeakToChatGuard.onMdrFrame(frame.payload)
                         }
                         // A confirmation alert the earbuds want answered (see withConfirmation).
                         if (frame.type == SonyProtocol.DATA_MDR && frame.payload.size >= 3 && frame.payload[0] == ALERT_NOTIFY) lastAlert = frame.payload

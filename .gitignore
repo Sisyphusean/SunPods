@@ -57,3 +57,6 @@ branding/render/wh1000xm6/*
 # WH-1000XM4 headphones: the boards, previews and generated frames stay local; keep only the tools
 branding/render/wh1000xm4/*
 !branding/render/wh1000xm4/tools/
+
+# Local QA runner artifacts
+/qa_out/

@@ -69,6 +69,7 @@ class MainActivity : ComponentActivity() {
         }
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        SpeakToChatGuard.init(applicationContext)
         hasPermission = hasBluetoothPermission()
         dynamicColor = getSharedPreferences("ui", MODE_PRIVATE).getBoolean("dynamic_color", false)
         EarbudModel.current(this)
