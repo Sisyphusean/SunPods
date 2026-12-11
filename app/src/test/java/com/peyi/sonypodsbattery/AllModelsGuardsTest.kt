@@ -52,6 +52,19 @@ class AllModelsGuardsTest {
     }
 
     @Test
+    fun singleBudAnc_restoresNC_onWF1000XM6() {
+        val (sim, s) = session(EarbudModel.WF_1000XM6)
+        sim.state[SonyProtocol.DATA_MDR, 0x23, 0x09]!!.let { it[3] = 0x01 }
+        sim.state[SonyProtocol.DATA_MDR, 0x67, 0x19]!!.let { it[4] = 0x01 }
+        val state = readState(s)
+        assertEquals(1, SingleBudAncGuard.activeBudCount(state))
+        assertEquals(ListeningMode.AMBIENT, state.listeningMode)
+        assertEquals(SingleBudAncGuard.Decision.RESTORE_NC, SingleBudAncGuard().evaluate(state, 5_000L))
+        assertTrue(s.setAmbientSoundMode(ListeningMode.NOISE_CANCELLING, state.ambientLevel, state.focusOnVoice).startsWith("applied"))
+        assertEquals(ListeningMode.NOISE_CANCELLING, s.readMode()!!.mode)
+    }
+
+    @Test
     fun speakToChatPauseGuard_coversAllVariants() {
         val g = SpeakToChatPauseGuard()
         val playing = bytes(0xa5, 0x01, 0x00, 0x01, 0x00)

@@ -654,6 +654,7 @@ function applyFinish(f) {
 const DEVICES = {
   c710n: { url: './c710n.js', create: 'createC710N', colors: ['black', 'white', 'pink', 'blue'] },
   wf1000xm4: { url: './wf1000xm4.js', create: 'createWF1000XM4', colors: ['black', 'silver'] },
+  wf1000xm6: { url: './wf1000xm6.js', create: 'createWF1000XM6', colors: ['black', 'silver'] },
   wh1000xm4: { url: './wh1000xm4.js', create: 'createWH1000XM4', colors: ['black', 'silver', 'blue', 'white'] },
   wh1000xm5: { url: './wh1000xm5.js', create: 'createWH1000XM5', colors: ['black', 'silver', 'blue', 'pink'] },
   wh1000xm6: { url: './wh1000xm6.js', create: 'createWH1000XM6', colors: ['black', 'silver', 'blue', 'pink'] },

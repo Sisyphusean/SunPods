@@ -23,15 +23,17 @@ enum class EarbudModel(
     /** The product line it belongs to, for grouping in the device picker: "1000X", "C", "LinkBuds", "ULT"... */
     val series: String = "",
 ) {
+    WF_1000XM6("wf1000xm6", "WF-1000XM6", Regex("WF[- ]?1000XM6", RegexOption.IGNORE_CASE), 8.0, 12.0, 2.0, supportsLeAudio = true, series = "1000X"),
+    // Sony: 8 h with noise cancelling, 12 h without; ~24 / 36 h with the case (two charges). Bluetooth 5.3 + LE Audio.
     WF_1000XM5("xm5", "WF-1000XM5", Regex("WF[- ]?1000XM5", RegexOption.IGNORE_CASE), 8.0, 12.0, 2.0, supportsLeAudio = true, series = "1000X"),
     // Sony: 8 h with noise cancelling, 12 h without; 24 / 36 h with the case (two charges).
     WF_1000XM4("wf1000xm4", "WF-1000XM4", Regex("WF[- ]?1000XM4", RegexOption.IGNORE_CASE), 8.0, 12.0, 2.0, series = "1000X"),
     // Sony: 8.5 h NC on / 12 h off, about 30 h in total with the case (21.5 h in the case).
     WF_C710N("c710n", "WF-C710N", Regex("WF[- ]?C710N", RegexOption.IGNORE_CASE), 8.5, 12.0, 2.5, series = "C"),
-    // Sony: 30 h with noise cancelling, 40 h without; no charging case.
-    WH_1000XM5("wh1000xm5", "WH-1000XM5", Regex("WH[- ]?1000XM5", RegexOption.IGNORE_CASE), 30.0, 40.0, 0.0, headphones = true, series = "1000X"),
     // Sony: 30 h with noise cancelling, 40 h without (AAC, SBC, LC3); no charging case.
     WH_1000XM6("wh1000xm6", "WH-1000XM6", Regex("WH[- ]?1000XM6", RegexOption.IGNORE_CASE), 30.0, 40.0, 0.0, headphones = true, supportsLeAudio = true, series = "1000X"),
+    // Sony: 30 h with noise cancelling, 40 h without; no charging case.
+    WH_1000XM5("wh1000xm5", "WH-1000XM5", Regex("WH[- ]?1000XM5", RegexOption.IGNORE_CASE), 30.0, 40.0, 0.0, headphones = true, series = "1000X"),
     // Sony: 30 h with noise cancelling, 38 h without (AAC or SBC); no charging case. Speaks MDR v1.
     // Not "LE_WH-1000XM4" (a pairing helper with no control channel) or the newer WH-1000XM4C.
     WH_1000XM4("wh1000xm4", "WH-1000XM4", Regex("(?<!LE_)WH[- ]?1000XM4(?!C)", RegexOption.IGNORE_CASE), 30.0, 38.0, 0.0, headphones = true, series = "1000X");

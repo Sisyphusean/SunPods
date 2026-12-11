@@ -161,6 +161,7 @@ internal fun budArt(colorCode: Int?, model: EarbudModel = EarbudModel.active): B
     val c = colorCode?.let { if (it in 0x11..0x1e) it - 0x10 else it }
     return when (model) {
         EarbudModel.WF_C710N -> c710nArt(c)
+        EarbudModel.WF_1000XM6 -> wf1000xm6Art(c)
         EarbudModel.WH_1000XM5 -> wh1000xm5Art(c)
         EarbudModel.WH_1000XM6 -> wh1000xm6Art(c)
         EarbudModel.WH_1000XM4 -> wh1000xm4Art(c)
@@ -198,6 +199,12 @@ private fun wh1000xm5Art(c: Int?): BudArt = when (c) {
 private fun wf1000xm4Art(c: Int?): BudArt = when (c) {
     0x03 -> BudArt(R.drawable.wf1000xm4_bud_left_silver, R.drawable.wf1000xm4_bud_right_silver, R.drawable.wf1000xm4_bud_case_silver, R.drawable.wf1000xm4_buds_pair_silver, "silver", R.raw.wf1000xm4_anim_pair_black, R.raw.wf1000xm4_anim_open_black, model = EarbudModel.WF_1000XM4)
     else -> BudArt(R.drawable.wf1000xm4_bud_left_black, R.drawable.wf1000xm4_bud_right_black, R.drawable.wf1000xm4_bud_case_black, R.drawable.wf1000xm4_buds_pair_black, "black", R.raw.wf1000xm4_anim_pair_black, R.raw.wf1000xm4_anim_open_black, model = EarbudModel.WF_1000XM4)
+}
+
+/** WF-1000XM6 finishes: matte Black and Platinum Silver. */
+private fun wf1000xm6Art(c: Int?): BudArt = when (c) {
+    0x03 -> BudArt(R.drawable.wf1000xm6_bud_left_silver, R.drawable.wf1000xm6_bud_right_silver, R.drawable.wf1000xm6_bud_case_silver, R.drawable.wf1000xm6_buds_pair_silver, "silver", R.raw.wf1000xm6_anim_pair_black, R.raw.wf1000xm6_anim_open_black, model = EarbudModel.WF_1000XM6)
+    else -> BudArt(R.drawable.wf1000xm6_bud_left_black, R.drawable.wf1000xm6_bud_right_black, R.drawable.wf1000xm6_bud_case_black, R.drawable.wf1000xm6_buds_pair_black, "black", R.raw.wf1000xm6_anim_pair_black, R.raw.wf1000xm6_anim_open_black, model = EarbudModel.WF_1000XM6)
 }
 
 /**
