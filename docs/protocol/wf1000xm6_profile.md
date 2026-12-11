@@ -72,7 +72,7 @@
 | DSEE Extreme | `0xe2` | Upscaling engine | Reconstructed |
 | Sound Quality modes | `0xe7` | `e7 05` — includes Low Latency LE Audio mode | Reconstructed |
 | Speak-to-Chat | `0xfc` | `f5 0c` — auto-pause on speech | Reconstructed |
-| Head Gestures | `0xff` | `f7 0d` — gesture control | Reconstructed |
+| Head Gestures | `0xff` | `f7 0f` — gesture control | Reconstructed |
 | Sidetone | `0xd1` | Audio feedback adjustment | Reconstructed |
 | Multipoint | `0xd2` | Multi-device connection | Reconstructed |
 | LE Audio setting | `0x42` | LC3 configuration | Reconstructed |
@@ -102,7 +102,7 @@
 | `0xe2` | DSEE Extreme | Read / Write | On/off toggle |
 | `0xe7` | Sound Quality mode | Read / Write | `e7 05` — includes Low Latency LE Audio |
 | `0xfc` | Speak-to-Chat | Read / Write | `f5 0c` — auto-pause trigger |
-| `0xff` | Head Gestures | Read / Write | `f7 0d` — gesture recognition |
+| `0xff` | Head Gestures | Read / Write | `f7 0f` — gesture recognition |
 | `0xd1` | Sidetone | Read / Write | Audio feedback level |
 | `0xd2` | Multipoint | Read / Write | Connection count |
 | `0x42` | LE Audio setting | Read / Write | LC3 configuration |
@@ -122,7 +122,7 @@
 | LE Audio | LC3 | LC3 with Tandem GATT support |
 | EQ bands | 10-band (7 presets) | 10-band expanded to 13 steps with new presets (`0xa0..0xa5`) |
 | DSEE Extreme | Not present | Added (`0xe2`) |
-| Head Gestures | Not present | Added (`0xff`, `f7 0d`) |
+| Head Gestures | Not present | Added (`0xff`, `f7 0f`) |
 | Low Latency mode | Standard | Dedicated LE Audio Low Latency mode via `0xe7` |
 | Battery (ANC ON) | 8 h | 8 h (unchanged) |
 | Battery (ANC OFF) | ~12 h | ~12 h (unchanged) |

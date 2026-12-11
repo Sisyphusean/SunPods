@@ -183,10 +183,11 @@ internal fun Hero3D(
 /** The hero's last frame per colour and model, kept in the app's files. */
 private object HeroSnapshots {
     @Volatile private var cachedApkStamp: Long = -1L
+    @Volatile private var swept = false
 
     private fun apkStamp(context: Context): Long {
         if (cachedApkStamp >= 0L) return cachedApkStamp
-        val stamp = runCatching {
+        val stamp = if (!BuildConfig.DEBUG) 0L else runCatching {
             val pm = context.packageManager
             val pkg = context.packageName
             val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -203,8 +204,19 @@ private object HeroSnapshots {
 
     private fun prefix(device: String, color: String, model: String) = if (device == "xm5") "${color}_${model}_" else "${device}_${color}_${model}_"
 
-    private fun file(context: Context, device: String, color: String, model: String) =
-        java.io.File(java.io.File(context.filesDir, "hero3d"), "${prefix(device, color, model)}${BuildConfig.VERSION_CODE}_${apkStamp(context)}.png")
+    private fun dir(context: Context) = java.io.File(context.filesDir, "hero3d")
+
+    private fun sweepStaleIfNeeded(context: Context, suffix: String) {
+        if (swept) return
+        swept = true
+        dir(context).listFiles()?.filter { it.name.endsWith(".png") && !it.name.endsWith(suffix) }?.forEach { it.delete() }
+    }
+
+    private fun file(context: Context, device: String, color: String, model: String): java.io.File {
+        val suffix = "${BuildConfig.VERSION_CODE}_${apkStamp(context)}.png"
+        sweepStaleIfNeeded(context, suffix)
+        return java.io.File(dir(context), "${prefix(device, color, model)}$suffix")
+    }
 
     fun load(context: Context, device: String, color: String, model: String): androidx.compose.ui.graphics.ImageBitmap? {
         val f = file(context, device, color, model)
@@ -430,6 +442,8 @@ private class Hero3DState {
     private fun js(s: String) = "'" + s.filter { it.isLetterOrDigit() } + "'"
 }
 
+private val NO_STORE_HEADERS = mapOf("Cache-Control" to "no-store")
+
 @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
 private fun createHeroWebView(context: Context, state: Hero3DState, onTap: () -> Unit): WebView {
     val assets = WebViewAssetLoader.Builder()
@@ -453,7 +467,7 @@ private fun createHeroWebView(context: Context, state: Hero3DState, onTap: () ->
     web.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
     with(web.settings) {
         javaScriptEnabled = true
-        cacheMode = WebSettings.LOAD_NO_CACHE
+        cacheMode = if (BuildConfig.DEBUG) WebSettings.LOAD_NO_CACHE else WebSettings.LOAD_DEFAULT
         allowFileAccess = false
         allowContentAccess = false
         domStorageEnabled = false
@@ -467,7 +481,7 @@ private fun createHeroWebView(context: Context, state: Hero3DState, onTap: () ->
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse =
             assets.shouldInterceptRequest(request.url)?.also {
                 it.mimeType = mimeFor(request.url) ?: it.mimeType
-                it.responseHeaders = it.responseHeaders.orEmpty() + ("Cache-Control" to "no-store")
+                if (BuildConfig.DEBUG) it.responseHeaders = it.responseHeaders.orEmpty() + NO_STORE_HEADERS
             } ?: blocked()   // offline only: nothing outside the bundled assets loads
 
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true

@@ -13,9 +13,13 @@ internal object SimProfiles {
 
     internal fun u(b: Byte) = b.toInt() and 0xff
 
+    /** Presets acted on by 10-band EQ devices (XM6 line); classic 0x10..0x17 are ignored. */
+    internal val EQ_10BAND_ACCEPTED = setOf(0x00) + (0x30..0x33) + (0xa0..0xa5)
+
     /** EQ: a preset-only SET (58 00 preset 00) keeps the bands the earbuds hold. */
-    internal fun eqSet(state: SimState, table: Int, p: ByteArray): Boolean {
+    internal fun eqSet(state: SimState, table: Int, p: ByteArray, accepted: Set<Int>? = null): Boolean {
         if (table != T1 || u(p[0]) != 0x58 || p.size < 4) return false
+        if (u(p[1]) == 0x00 && accepted != null && u(p[2]) !in accepted) return true
         val now = state[T1, 0x57, u(p[1])] ?: return false
         if (u(p[3]) != 0) return false // full form: same layout as the reply
         state[T1, 0x57, u(p[1])] = now.copyOf().also { it[2] = p[2] }
@@ -26,6 +30,28 @@ internal object SimProfiles {
     internal fun movesPlayback(state: SimState, p: ByteArray): Boolean {
         val now = state[T1, 0xf7, 0x03]?.takeIf { it.size >= 5 } ?: return false
         return (u(now[3]) == 0x20 && u(p[3]) != 0x20) || (u(now[4]) == 0x20 && u(p[4]) != 0x20)
+    }
+
+    /** Shared TWS confirmation prompt codes for LE Audio, multipoint, and Playback Control move. */
+    internal fun confirmTwsLeAndPlayback(state: SimState, table: Int, p: ByteArray): Int? = when {
+        table != T1 || p.size < 2 -> null
+        u(p[0]) == 0x48 && u(p[1]) == 0x0c -> if (p.size > 2 && u(p[2]) == 0) 0x09 else 0x2e
+        u(p[0]) == 0xd8 && u(p[1]) == 0xd2 -> 0x07
+        u(p[0]) == 0xf8 && u(p[1]) == 0x03 && p.size >= 5 -> 0x0f.takeIf { movesPlayback(state, p) }
+        else -> null
+    }
+
+    /** LE Audio switch drops the link on TWS earbuds. */
+    internal fun dropsAfterLe(table: Int, p: ByteArray): Boolean =
+        table == T1 && p.size >= 2 && u(p[0]) == 0x48 && u(p[1]) == 0x0c
+
+    /** Refuses Volume Control (0x10) on TWS touch assignment and turns that side off (0xff). */
+    internal fun touchSetNoVolume(state: SimState, table: Int, p: ByteArray): Boolean {
+        if (table != T1 || p.size < 5 || u(p[0]) != 0xf8 || u(p[1]) != 0x03) return false
+        val l = if (u(p[3]) == 0x10) 0xff else u(p[3])
+        val r = if (u(p[4]) == 0x10) 0xff else u(p[4])
+        state[T1, 0xf7, 0x03] = byteArrayOf(0xf7.toByte(), 0x03, p[2], l.toByte(), r.toByte())
+        return true
     }
 
     fun forModel(model: EarbudModel, color: Int): SimProfile = when (model) {
@@ -160,31 +186,10 @@ internal object SimProfiles {
         14 f7 0a 00 00 00 30 32 3a 30 30 3a 30 30 3a 30 30 3a 30 30 3a 31 34
         14 f9 0a
         """,
-        confirm = { state, table, p ->
-            when {
-                table != T1 || p.size < 2 -> null
-                // LE Audio on (0x09, "will reconnect over LE") or off (0x2e, "will wait in Classic pairing").
-                u(p[0]) == 0x48 && u(p[1]) == 0x0c -> if (p.size > 2 && u(p[2]) == 0) 0x09 else 0x2e
-                // Connect to Two Devices (DISCONNECT_CAUSED_BY_CHANGING_MULTIPOINT).
-                u(p[0]) == 0xd8 && u(p[1]) == 0xd2 -> 0x07
-                // Moving Playback Control off a side (it carries the voice assistant).
-                u(p[0]) == 0xf8 && u(p[1]) == 0x03 && p.size >= 5 -> 0x0f.takeIf { movesPlayback(state, p) }
-                else -> null
-            }
-        },
-        dropsAfter = { table, p -> table == T1 && u(p[0]) == 0x48 && u(p[1]) == 0x0c },
+        confirm = SimProfiles::confirmTwsLeAndPlayback,
+        dropsAfter = SimProfiles::dropsAfterLe,
         onSet = { state, table, p ->
-            when {
-                eqSet(state, table, p) -> true
-                // Touch: the XM5 refuses Volume Control (0x10) on either side and turns that side off.
-                table == T1 && u(p[0]) == 0xf8 && u(p[1]) == 0x03 && p.size >= 5 -> {
-                    val l = if (u(p[3]) == 0x10) 0xff else u(p[3])
-                    val r = if (u(p[4]) == 0x10) 0xff else u(p[4])
-                    state[T1, 0xf7, 0x03] = byteArrayOf(0xf7.toByte(), 0x03, p[2], l.toByte(), r.toByte())
-                    true
-                }
-                else -> false
-            }
+            eqSet(state, table, p) || touchSetNoVolume(state, table, p)
         }
     )
 

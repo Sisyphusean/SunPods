@@ -13,9 +13,6 @@ package com.peyi.sonypodsbattery
  * d3 (d1 is sidetone), head gestures, and the LE Audio setting (0x42).
  */
 internal object Wh1000xm6Profile {
-    /** EQ presets the headphones act on; any other is acknowledged and ignored (seen on firmware 2.x and 3.0.0). */
-    private val EQ_ACCEPTED = setOf(0x00) + (0x30..0x33) + (0xa0..0xa5)
-
     /**
      * [color]: Sony's colour code (0x01 Black, 0x03 Platinum Silver, 0x05 Midnight Blue, 0x06 Sand Pink;
      * Sandstone and Olive Gray unconfirmed).
@@ -109,13 +106,6 @@ internal object Wh1000xm6Profile {
                 else -> null
             }
         },
-        onSet = { state, table, p ->
-            when {
-                // An EQ preset they don't have (the classic 0x10 to 0x17): acknowledged, nothing changes.
-                table == SonyProtocol.DATA_MDR && p.size >= 3 && SimProfiles.u(p[0]) == 0x58 && SimProfiles.u(p[1]) == 0x00 &&
-                    SimProfiles.u(p[2]) !in EQ_ACCEPTED -> true
-                else -> SimProfiles.eqSet(state, table, p)
-            }
-        }
+        onSet = { state, table, p -> SimProfiles.eqSet(state, table, p, SimProfiles.EQ_10BAND_ACCEPTED) }
     )
 }

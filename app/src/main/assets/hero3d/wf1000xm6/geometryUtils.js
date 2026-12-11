@@ -138,15 +138,6 @@ export function weldSeamNormals(geo, ringCount, segCount) {
   norm.needsUpdate = true;
 }
 
-/**
- * Computes distance-from-border signed field for a 2D stadium contour (positive outside, negative inside).
- */
-export function sdStadium2D(x, z, A, B) {
-  const straightHalf = Math.max(0, A - B);
-  const clampedX = Math.max(-straightHalf, Math.min(straightHalf, x));
-  return Math.hypot(x - clampedX, z) - B;
-}
-
 export function disposeGroupGeometries(root) {
   root.traverse((obj) => {
     if (obj.isMesh && obj.geometry) {

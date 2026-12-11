@@ -14,9 +14,6 @@ package com.peyi.sonypodsbattery
  * Color codes: 0x01 Black, 0x03 Platinum Silver.
  */
 internal object Wf1000xm6Profile {
-    /** EQ presets the earbuds act on; any other is acknowledged and ignored (seen on firmware 2.x and 3.0.0). */
-    private val EQ_ACCEPTED = setOf(0x00) + (0x30..0x33) + (0xa0..0xa5)
-
     /**
      * [color]: Sony's colour code (0x01 Black, 0x03 Platinum Silver).
      */
@@ -105,34 +102,13 @@ internal object Wf1000xm6Profile {
             14 57 03 00
             14 5b 03 31 03
             14 f3 00 00
+            14 f7 0a 00 00 00 30 32 3a 30 30 3a 30 30 3a 30 30 3a 30 30 3a 31 34
         """,
-        confirm = { state, table, p ->
-            when {
-                table != SonyProtocol.DATA_MDR || p.size < 2 -> null
-                // LE Audio on (0x09) or off (0x2e) reconnects the earbuds.
-                SimProfiles.u(p[0]) == 0x48 && SimProfiles.u(p[1]) == 0x0c -> if (p.size > 2 && SimProfiles.u(p[2]) == 0) 0x09 else 0x2e
-                // Connect to Two Devices reconnects the earbuds, so they ask first.
-                SimProfiles.u(p[0]) == 0xd8 && SimProfiles.u(p[1]) == 0xd2 -> 0x07
-                // Moving Playback Control off a side (it carries the voice assistant).
-                SimProfiles.u(p[0]) == 0xf8 && SimProfiles.u(p[1]) == 0x03 && p.size >= 5 -> 0x0f.takeIf { SimProfiles.movesPlayback(state, p) }
-                else -> null
-            }
-        },
-        dropsAfter = { table, p -> table == SonyProtocol.DATA_MDR && SimProfiles.u(p[0]) == 0x48 && SimProfiles.u(p[1]) == 0x0c },
+        confirm = SimProfiles::confirmTwsLeAndPlayback,
+        dropsAfter = SimProfiles::dropsAfterLe,
         onSet = { state, table, p ->
-            when {
-                // Classic presets (0x10..0x17) are acknowledged and ignored.
-                table == SonyProtocol.DATA_MDR && p.size >= 3 && SimProfiles.u(p[0]) == 0x58 && SimProfiles.u(p[1]) == 0x00 &&
-                    SimProfiles.u(p[2]) !in EQ_ACCEPTED -> true
-                SimProfiles.eqSet(state, table, p) -> true
-                table == SonyProtocol.DATA_MDR && SimProfiles.u(p[0]) == 0xf8 && SimProfiles.u(p[1]) == 0x03 && p.size >= 5 -> {
-                    val l = if (SimProfiles.u(p[3]) == 0x10) 0xff else SimProfiles.u(p[3])
-                    val r = if (SimProfiles.u(p[4]) == 0x10) 0xff else SimProfiles.u(p[4])
-                    state[SonyProtocol.DATA_MDR, 0xf7, 0x03] = byteArrayOf(0xf7.toByte(), 0x03, p[2], l.toByte(), r.toByte())
-                    true
-                }
-                else -> false
-            }
+            SimProfiles.eqSet(state, table, p, SimProfiles.EQ_10BAND_ACCEPTED) ||
+                SimProfiles.touchSetNoVolume(state, table, p)
         }
     )
 }

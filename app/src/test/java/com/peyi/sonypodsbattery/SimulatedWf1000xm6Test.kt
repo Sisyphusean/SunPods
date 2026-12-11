@@ -114,11 +114,15 @@ class SimulatedWf1000xm6Test {
         assertEquals(listOf(0x00, 0x30, 0x31, 0x32, 0x33, 0xa0, 0xa1, 0xa2, 0xa3), codes)
         assertTrue(codes.none { it in 0x10..0x17 })
         r = SonyFeatures.setEqPreset(s, r, EqPreset.BRIGHT)
+        assertTrue(sim.sent("58 00 10 00"))
         assertEquals(0xa0, r.eqPresetCode)
+        r = SonyFeatures.setEqBands(s, r, null, listOf(2, 1, 0, -1, 0, 1, 2, 1, 0, 9))
+        assertTrue(sim.sent("58 00 a0 0a 08 07 06 05 06 07 08 07 06 0c"))
+        assertEquals(listOf(2, 1, 0, -1, 0, 1, 2, 1, 0, 6), r.bands)
     }
 
     @Test fun `dsee, priority, speak-to-chat and head gestures`() {
-        val (sim, s) = session()
+        val (_, s) = session()
         val r = SonyFeatures.readAll(s, DeviceSettings())
         val rr = SonyFeatures.setDsee(s, r, true)
         assertTrue(rr.dseeOn == true)
@@ -132,7 +136,7 @@ class SimulatedWf1000xm6Test {
     }
 
     @Test fun `general settings do not include the touch panel switch`() {
-        val (sim, s) = session()
+        val (_, s) = session()
         val r = SonyFeatures.setGeneral(s, SonyFeatures.readAll(s, DeviceSettings()), 0xd1, false)
         assertTrue(r.general!!.none { it.slot == 0xd3 })
         assertTrue(r.has(Feature.TOUCH))
@@ -140,31 +144,54 @@ class SimulatedWf1000xm6Test {
         assertTrue(r.has(Feature.LE_AUDIO_SWITCH))
     }
 
-    @Test fun `touch panel functions`() {
+    @Test fun `le audio addresses and switching`() {
+        val (sim, s) = session()
+        val r = SonyFeatures.readAll(s, DeviceSettings())
+        assertTrue(r.has(Feature.LE_AUDIO_SWITCH))
+        assertEquals(true, r.leModeSupported)
+        assertEquals(3, SonyFeatures.leAddresses(s).size)
+        assertTrue(SonyFeatures.setLeAudio(s, r, true))
+        assertTrue(sim.sent("98 00 09 01"))
+    }
+
+    @Test fun `touch panel, movesPlayback confirmation, volume guard, and noise cycle`() {
         val (sim, s) = session()
         val initial = SonyFeatures.readAll(s, DeviceSettings())
         assertEquals(TouchFunction.AMBIENT_SOUND_CONTROL, initial.touchLeft)
         assertEquals(TouchFunction.PLAYBACK_CONTROL, initial.touchRight)
-        val r = SonyFeatures.setTouch(s, initial, TouchFunction.PLAYBACK_CONTROL, TouchFunction.AMBIENT_SOUND_CONTROL)
+        var r = SonyFeatures.setTouch(s, initial, TouchFunction.PLAYBACK_CONTROL, TouchFunction.AMBIENT_SOUND_CONTROL)
         assertTrue(r.has(Feature.TOUCH))
         assertEquals(TouchFunction.PLAYBACK_CONTROL, r.touchLeft)
         assertEquals(TouchFunction.AMBIENT_SOUND_CONTROL, r.touchRight)
+        r = SonyFeatures.setTouch(s, r, TouchFunction.PLAYBACK_CONTROL, TouchFunction.NONE)
+        assertEquals(TouchFunction.NONE, r.touchRight)
+        assertTrue(sim.sent("98 00 0f 01"))
+        val rejected = runCatching { SonyFeatures.setTouch(s, r, TouchFunction.VOLUME_CONTROL, TouchFunction.NONE) }.exceptionOrNull()
+        assertTrue(rejected is EarbudsUnavailableException)
+        assertEquals(TouchFunction.PLAYBACK_CONTROL, SonyFeatures.readAll(s, DeviceSettings()).touchLeft)
+        val cycled = SonyFeatures.setNoiseCycle(s, r, NoiseCycle.NC_OFF)
+        assertEquals(NoiseCycle.NC_OFF, cycled.noiseCycle)
     }
 
-    @Test fun `no headphone nc amb button, auto off and safe listening tws`() {
-        val (_, s) = session()
+    @Test fun `no headphone nc amb button, auto off, multipoint, power off and safe listening tws`() {
+        val (sim, s) = session()
         val r = SonyFeatures.readAll(s, DeviceSettings())
         assertFalse(r.has(Feature.NC_AMB_BUTTON))
         assertTrue(r.has(Feature.POWER_OFF))
         assertTrue(r.has(Feature.AUTO_AMBIENT))
+        assertTrue(r.has(Feature.AUTO_SWITCH))
+        assertTrue(r.general!!.any { it.key == "MULTIPOINT_SETTING" })
         assertFalse(r.listed(Feature.WIND_REDUCTION))
         assertEquals(true, r.autoOffWhenRemoved)
         assertNotNull(r.autoOffOptions)
         assertEquals(3, r.functions?.safeListeningType)
+        assertFalse(sim.asked(0x66, 0x30))
+        assertFalse(sim.asked(0xd6, 0xd3))
+        assertFalse(sim.asked(0x22, 0x00))
     }
 
     @Test fun `pause when removed updates setting`() {
-        val (sim, s) = session()
+        val (_, s) = session()
         val r = SonyFeatures.setPauseWhenRemoved(s, SonyFeatures.readAll(s, DeviceSettings()), false)
         assertEquals(false, r.pauseWhenRemoved)
     }

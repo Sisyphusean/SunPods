@@ -2,18 +2,31 @@ import * as THREE from 'three';
 import { WF6_BUD } from './dimensions.js';
 
 const _raycaster = new THREE.Raycaster();
+const _snapN = new THREE.Vector3();
+const _snapOrig = new THREE.Vector3();
+const _snapNeg = new THREE.Vector3();
+const _snapSeed = new THREE.Vector3();
+const _snapHit = { pos: new THREE.Vector3(), norm: new THREE.Vector3() };
 
 function snapToShell(shellMesh, seed, outNorm, maxDist = 0.015) {
-  const n = outNorm.clone().normalize();
-  const origin = seed.clone().addScaledVector(n, maxDist);
-  _raycaster.set(origin, n.clone().negate());
+  _snapN.copy(outNorm).normalize();
+  _snapOrig.copy(seed).addScaledVector(_snapN, maxDist);
+  _snapNeg.copy(_snapN).negate();
+  _raycaster.set(_snapOrig, _snapNeg);
   const hits = _raycaster.intersectObject(shellMesh, false);
   if (hits.length > 0) {
     const h = hits[0];
-    const hitN = h.face ? h.face.normal.clone().transformDirection(shellMesh.matrixWorld).normalize() : n;
-    return { pos: h.point.clone(), norm: hitN };
+    _snapHit.pos.copy(h.point);
+    if (h.face) {
+      _snapHit.norm.copy(h.face.normal).transformDirection(shellMesh.matrixWorld).normalize();
+    } else {
+      _snapHit.norm.copy(_snapN);
+    }
+    return _snapHit;
   }
-  return { pos: seed.clone(), norm: n };
+  _snapHit.pos.copy(seed);
+  _snapHit.norm.copy(_snapN);
+  return _snapHit;
 }
 
 function makeTangentFrame(nVec) {
@@ -341,44 +354,31 @@ export function createWf6Earbud(side, mats, budTemplate = null, shellMat = null)
         if (nbrs[c]) { nbrs[c].add(a); nbrs[c].add(b); }
       }
       const tmp = new Float32Array(pos.count * 3);
-      for (let pass = 0; pass < 22; pass++) {
-        for (let i = 0; i < pos.count; i++) {
-          if (!smoothMask[i] || !nbrs[i] || nbrs[i].size === 0) continue;
-          let sxAvg = 0, syAvg = 0, szAvg = 0;
-          for (const j of nbrs[i]) {
-            sxAvg += pos.getX(j);
-            syAvg += pos.getY(j);
-            szAvg += pos.getZ(j);
+      const smoothMaskedVertices = (mask, passes) => {
+        for (let pass = 0; pass < passes; pass++) {
+          for (let i = 0; i < pos.count; i++) {
+            const nb = nbrs[i];
+            if (!mask[i] || !nb || nb.size === 0) continue;
+            let sxAvg = 0, syAvg = 0, szAvg = 0;
+            for (const j of nb) {
+              sxAvg += pos.getX(j);
+              syAvg += pos.getY(j);
+              szAvg += pos.getZ(j);
+            }
+            const inv = 1 / nb.size;
+            tmp[i * 3] = pos.getX(i) * 0.60 + (sxAvg * inv) * 0.40;
+            tmp[i * 3 + 1] = pos.getY(i) * 0.60 + (syAvg * inv) * 0.40;
+            tmp[i * 3 + 2] = pos.getZ(i) * 0.60 + (szAvg * inv) * 0.40;
           }
-          const inv = 1 / nbrs[i].size;
-          tmp[i * 3] = pos.getX(i) * 0.60 + (sxAvg * inv) * 0.40;
-          tmp[i * 3 + 1] = pos.getY(i) * 0.60 + (syAvg * inv) * 0.40;
-          tmp[i * 3 + 2] = pos.getZ(i) * 0.60 + (szAvg * inv) * 0.40;
-        }
-        for (let i = 0; i < pos.count; i++) {
-          if (!smoothMask[i] || nbrs[i].size === 0) continue;
-          pos.setXYZ(i, tmp[i * 3], tmp[i * 3 + 1], tmp[i * 3 + 2]);
-        }
-      }
-      for (let pass = 0; pass < 6; pass++) {
-        for (let i = 0; i < pos.count; i++) {
-          if (!flankMask[i] || nbrs[i].size === 0) continue;
-          let sxAvg = 0, syAvg = 0, szAvg = 0;
-          for (const j of nbrs[i]) {
-            sxAvg += pos.getX(j);
-            syAvg += pos.getY(j);
-            szAvg += pos.getZ(j);
+          for (let i = 0; i < pos.count; i++) {
+            const nb = nbrs[i];
+            if (!mask[i] || !nb || nb.size === 0) continue;
+            pos.setXYZ(i, tmp[i * 3], tmp[i * 3 + 1], tmp[i * 3 + 2]);
           }
-          const inv = 1 / nbrs[i].size;
-          tmp[i * 3] = pos.getX(i) * 0.60 + (sxAvg * inv) * 0.40;
-          tmp[i * 3 + 1] = pos.getY(i) * 0.60 + (syAvg * inv) * 0.40;
-          tmp[i * 3 + 2] = pos.getZ(i) * 0.60 + (szAvg * inv) * 0.40;
         }
-        for (let i = 0; i < pos.count; i++) {
-          if (!flankMask[i] || nbrs[i].size === 0) continue;
-          pos.setXYZ(i, tmp[i * 3], tmp[i * 3 + 1], tmp[i * 3 + 2]);
-        }
-      }
+      };
+      smoothMaskedVertices(smoothMask, 22);
+      smoothMaskedVertices(flankMask, 6);
     }
     pos.needsUpdate = true;
     geo.computeVertexNormals();
@@ -399,31 +399,25 @@ export function createWf6Earbud(side, mats, budTemplate = null, shellMat = null)
   function makeLocalRayProxy(srcGeo, seedPt, outNorm, padRadius, fallbackProxy) {
     const pos = srcGeo.attributes.position;
     const idx = srcGeo.index;
-    const n = outNorm.clone().normalize();
+    const n = _snapN.copy(outNorm).normalize();
     const subPos = [];
     const padSq = padRadius * padRadius;
     const triCount = idx ? idx.count / 3 : pos.count / 3;
+    const within = (vi) => {
+      const dx = pos.getX(vi) - seedPt.x;
+      const dy = pos.getY(vi) - seedPt.y;
+      const dz = pos.getZ(vi) - seedPt.z;
+      const axial = dx * n.x + dy * n.y + dz * n.z;
+      const px = dx - axial * n.x;
+      const py = dy - axial * n.y;
+      const pz = dz - axial * n.z;
+      return px * px + py * py + pz * pz <= padSq && Math.abs(axial) <= 0.015;
+    };
     for (let t = 0; t < triCount; t++) {
       const i0 = idx ? idx.getX(t * 3) : t * 3;
       const i1 = idx ? idx.getX(t * 3 + 1) : t * 3 + 1;
       const i2 = idx ? idx.getX(t * 3 + 2) : t * 3 + 2;
-      const inds = [i0, i1, i2];
-      let keep = false;
-      for (let k = 0; k < 3; k++) {
-        const vi = inds[k];
-        const dx = pos.getX(vi) - seedPt.x;
-        const dy = pos.getY(vi) - seedPt.y;
-        const dz = pos.getZ(vi) - seedPt.z;
-        const axial = dx * n.x + dy * n.y + dz * n.z;
-        const px = dx - axial * n.x;
-        const py = dy - axial * n.y;
-        const pz = dz - axial * n.z;
-        if (px * px + py * py + pz * pz <= padSq && Math.abs(axial) <= 0.015) {
-          keep = true;
-          break;
-        }
-      }
-      if (keep) {
+      if (within(i0) || within(i1) || within(i2)) {
         subPos.push(
           pos.getX(i0), pos.getY(i0), pos.getZ(i0),
           pos.getX(i1), pos.getY(i1), pos.getZ(i1),

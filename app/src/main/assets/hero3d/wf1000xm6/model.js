@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from '../lib/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from '../lib/addons/loaders/DRACOLoader.js';
-import { BH, WF6_BUD, WF6_CASE, WF6_HERO } from './dimensions.js';
+import { WF6_CASE, WF6_HERO } from './dimensions.js';
 import { clamp01, disposeGroupGeometries, smooth01 } from './geometryUtils.js';
 import { createWf6Materials } from './materials.js';
 import { createWf6Earbud } from './earbud.js';
@@ -27,7 +27,6 @@ export function createWf6Model(ctx, initialColorway = 'black') {
   const { patched, merge, makeFinishCopy } = ctx;
   const ov = ctx.DEBUG && ctx.overrides ? ctx.overrides : null;
   const HERO = ov && merge ? merge(WF6_HERO, ov.HERO) : WF6_HERO;
-  const BUD = ov && merge ? merge(WF6_BUD, ov.BUD) : WF6_BUD;
   const CASE = ov && merge ? merge(WF6_CASE, ov.CASE) : WF6_CASE;
 
   const mats = createWf6Materials(patched, initialColorway);
@@ -65,7 +64,6 @@ export function createWf6Model(ctx, initialColorway = 'black') {
   let lastPoseActive = false;
 
   const LID_OPEN = (CASE.lidOpenDeg * Math.PI) / 180;
-  const pair = { R: 0, L: 0 };
   const _vUp = new THREE.Vector3(0, 1, 0);
   const _p0 = new THREE.Vector3();
   const _p1 = new THREE.Vector3();
@@ -137,20 +135,17 @@ export function createWf6Model(ctx, initialColorway = 'black') {
     }
 
     loadedReady = true;
-    budTemplate.traverse((o) => {
-      if (!o.isMesh) return;
-      if (o.geometry) o.geometry.dispose();
-      const matsArr = Array.isArray(o.material) ? o.material : [o.material];
-      for (const m of matsArr) { if (m && typeof m.dispose === 'function') m.dispose(); }
-    });
-    trayTemplate.traverse((o) => {
-      if (!o.isMesh) return;
-      if (o.geometry) o.geometry.dispose();
-      const matsArr = Array.isArray(o.material) ? o.material : [o.material];
-      for (const m of matsArr) { if (m && typeof m.dispose === 'function') m.dispose(); }
-    });
+    for (const tmpl of [budTemplate, trayTemplate]) {
+      tmpl.traverse((o) => {
+        if (!o.isMesh) return;
+        if (o.geometry) o.geometry.dispose();
+        const matsArr = Array.isArray(o.material) ? o.material : [o.material];
+        for (const m of matsArr) { if (m && typeof m.dispose === 'function') m.dispose(); }
+      });
+    }
     if (lastPoseSt) {
       applyPose(lastPoseSt, lastPoseActive);
+      lastPoseSt = null;
     }
   });
 
@@ -166,11 +161,18 @@ export function createWf6Model(ctx, initialColorway = 'black') {
       };
 
   function applyPose(st, active) {
-    lastPoseSt = st ? { ...st } : null;
-    lastPoseActive = active;
-    budsRoot.visible = active && loadedReady && (st.model === 'buds' || (st.caseProgress !== undefined && st.caseProgress < 0.72));
-    kase.root.visible = active && loadedReady && (st.model === 'case' || (st.caseProgress !== undefined && st.caseProgress > 0.0005));
-    if (!active || !loadedReady) return;
+    if (!loadedReady) {
+      lastPoseSt = st ? { ...st } : null;
+      lastPoseActive = active;
+      budsRoot.visible = false;
+      kase.root.visible = false;
+      return;
+    }
+    if (!active) {
+      budsRoot.visible = false;
+      kase.root.visible = false;
+      return;
+    }
 
     const a = ((st.angle || 0) * Math.PI) / 180;
     if (st.caseProgress === undefined) {
@@ -182,10 +184,12 @@ export function createWf6Model(ctx, initialColorway = 'black') {
       pivotL.rotation.set(0, -a, 0);
       pivotL.scale.set(1, 1, 1);
       kase.spin.rotation.y = a;
-      kase.lid.rotation.x = -LID_OPEN * (st.lid || 0);
+      const lidRatio = st.lid || 0;
+      kase.lid.rotation.x = -LID_OPEN * lidRatio;
+      const showInside = lidRatio > 0.01;
       for (const an of kase.anchors) {
-        an.node.position.y = an.y - CASE.budSeat.drop * (1 - Math.min(1, (st.lid || 0) * 1.6)) + (pair[an.side] || 0);
-        an.node.visible = true;
+        an.node.position.y = an.y - CASE.budSeat.drop * (1 - Math.min(1, lidRatio * 1.6));
+        an.node.visible = showInside;
       }
       budsRoot.visible = st.model === 'buds';
       kase.root.visible = st.model === 'case';
@@ -207,27 +211,28 @@ export function createWf6Model(ctx, initialColorway = 'black') {
     }
 
     if (p >= 0.72) {
-      const lidT = smooth01(clamp01((1 - p) / 0.28));
+      const lidT = smooth01((1 - p) / 0.28);
       kase.root.matrix.copy(CASE_REST_MAT);
       kase.spin.rotation.y = a;
       kase.lid.rotation.x = -LID_OPEN * lidT;
+      const showInside = lidT > 0.01;
       for (const an of kase.anchors) {
-        an.node.position.y = an.y - CASE.budSeat.drop * (1 - Math.min(1, lidT * 1.6)) + (pair[an.side] || 0);
-        an.node.visible = true;
+        an.node.position.y = an.y - CASE.budSeat.drop * (1 - Math.min(1, lidT * 1.6));
+        an.node.visible = showInside;
       }
       kase.root.visible = true;
       budsRoot.visible = false;
       return;
     }
 
-    const liftT = smooth01(clamp01((0.72 - p) / 0.58));
-    const dropT = smooth01(clamp01((0.58 - p) / 0.44));
+    const liftT = smooth01((0.72 - p) / 0.58);
+    const dropT = smooth01((0.58 - p) / 0.44);
 
     kase.root.matrix.copy(CASE_REST_MAT);
     kase.spin.rotation.y = a;
     kase.lid.rotation.x = -LID_OPEN;
     for (const an of kase.anchors) {
-      an.node.position.y = an.y + (pair[an.side] || 0);
+      an.node.position.y = an.y;
       an.node.visible = false;
     }
     kase.root.updateMatrixWorld(true);
@@ -275,10 +280,7 @@ export function createWf6Model(ctx, initialColorway = 'black') {
     LID_OPEN,
     ready,
     M,
-    BUD,
     CASE,
-    BH,
-    pair,
     setClayMode: mats.setClayMode,
     dispose() {
       disposeGroupGeometries(budsRoot);

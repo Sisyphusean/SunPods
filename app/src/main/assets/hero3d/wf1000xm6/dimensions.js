@@ -1,15 +1,12 @@
 // Geometry & finish calibration for Sony WF-1000XM6 (units: cm, 1 unit = 10 mm).
 // Case dimensions match Sony's official 61.6 x 41.1 x 26.5 mm upright monolith.
 
-export const BH = 2.25;
-
 export const WF6_FINISHES = {
   black: {
     shellLin: [0.017, 0.018, 0.021],
     tipLin: [0.012, 0.012, 0.015],
     caseLin: [0.017, 0.019, 0.023],
     caseDeckLin: [0.013, 0.014, 0.017],
-    caseWellLin: [0.011, 0.012, 0.014],
     caseLidInnerLin: [0.016, 0.017, 0.020],
     seamLin: [0.004, 0.004, 0.005],
     grilleWeb: [0.115, 0.118, 0.128],
@@ -30,14 +27,12 @@ export const WF6_FINISHES = {
     btnRingHex: 0x0a0b0f,
     chinHex: 0x060608,
     pinholeHex: 0x16171a,
-    capHex: 0x242529,
   },
   silver: {
     shellLin: [0.58, 0.574, 0.548],
     tipLin: [0.54, 0.534, 0.510],
     caseLin: [0.60, 0.594, 0.568],
     caseDeckLin: [0.50, 0.494, 0.472],
-    caseWellLin: [0.42, 0.415, 0.395],
     caseLidInnerLin: [0.52, 0.514, 0.492],
     seamLin: [0.28, 0.275, 0.262],
     grilleWeb: [0.72, 0.715, 0.690],
@@ -58,7 +53,6 @@ export const WF6_FINISHES = {
     btnRingHex: 0x52504a,
     chinHex: 0x2c2b28,
     pinholeHex: 0x504e48,
-    capHex: 0x999790,
   },
 };
 

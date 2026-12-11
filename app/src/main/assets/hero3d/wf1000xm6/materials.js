@@ -20,7 +20,7 @@ function attachVertexHook(mat, commonDecls, beginBody) {
   };
 }
 
-function makeBudShellMaterial(patched, grain, f0) {
+function makeBudShellMaterial(patched, f0) {
   const mat = new THREE.MeshPhysicalMaterial({
     color: 0xffffff,
     roughness: 0.44,
@@ -101,7 +101,7 @@ function makeEarTipMaterial(patched, grain, f0) {
   return mat;
 }
 
-function makeCaseShellMaterial(patched, grain, f0) {
+function makeCaseShellMaterial(patched, f0) {
   const mat = new THREE.MeshPhysicalMaterial({
     color: 0xffffff,
     roughness: 0.50,
@@ -208,21 +208,17 @@ export function createWf6Materials(patched, initialColorway = 'black') {
   const f0 = WF6_FINISHES[initKey];
 
   const M = {
-    budShell: makeBudShellMaterial(patched, grain, f0),
+    budShell: makeBudShellMaterial(patched, f0),
     earTip: makeEarTipMaterial(patched, grain, f0),
     boreDark: studio(new THREE.MeshStandardMaterial({
       color: 0x060608, roughness: 0.96, metalness: 0.0, side: THREE.DoubleSide,
     }), 'wf6-p16-bore', false),
-    caseShell: makeCaseShellMaterial(patched, grain, f0),
+    caseShell: makeCaseShellMaterial(patched, f0),
     caseDeck: studio(new THREE.MeshPhysicalMaterial({
       color: 0xffffff, roughness: 0.52, metalness: 0.01, specularIntensity: 0.78,
       sheen: 0.9, sheenRoughness: 0.76, sheenColor: new THREE.Color(0.14, 0.14, 0.14),
       clearcoat: 0.08, clearcoatRoughness: 0.35,
     }), 'wf6-p16-deck', true),
-    caseWell: studio(new THREE.MeshPhysicalMaterial({
-      color: 0xffffff, roughness: 0.58, metalness: 0.01, specularIntensity: 0.62,
-      sheen: 0.80, sheenRoughness: 0.80, sheenColor: new THREE.Color(0.10, 0.10, 0.10),
-    }), 'wf6-p16-well', true),
     caseLidInner: studio(new THREE.MeshPhysicalMaterial({
       color: 0xffffff, roughness: 0.52, metalness: 0.01, specularIntensity: 0.78,
       sheen: 0.9, sheenRoughness: 0.76, sheenColor: new THREE.Color(0.14, 0.14, 0.14),
@@ -300,12 +296,9 @@ export function createWf6Materials(patched, initialColorway = 'black') {
       color: f0.btnRingHex, roughness: 0.88, metalness: 0.02, side: THREE.DoubleSide,
       polygonOffset: true, polygonOffsetFactor: -3,
     }), 'wf6-p16-btn-ring', false),
-    caseCap: studio(new THREE.MeshStandardMaterial({
-      color: f0.capHex, roughness: 0.76, metalness: 0.01,
-      bumpMap: grain.bump, bumpScale: 0.008, roughnessMap: grain.rough,
-      side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1,
-    }), 'wf6-p16-cap', false),
   };
+
+  const LOGO_MATS = [M.logoVertL, M.logoVertR, M.logoHoriz];
 
   // Preserve original maps/surface properties for clean clay mode toggling
   const savedProps = new Map();
@@ -330,7 +323,7 @@ export function createWf6Materials(patched, initialColorway = 'black') {
     M.logoHoriz.map = wordmarks.horiz;
     M.logoVertL.map = wordmarks.upVert;
     M.logoVertR.map = wordmarks.downVert;
-    for (const lm of [M.logoHoriz, M.logoVertL, M.logoVertR]) {
+    for (const lm of LOGO_MATS) {
       lm.needsUpdate = true;
       const s = savedProps.get(lm);
       if (s) s.map = lm.map;
@@ -356,7 +349,6 @@ export function createWf6Materials(patched, initialColorway = 'black') {
     M.led.clearcoat = isSilver ? 0.04 : 0.10;
     M.caseDeck.sheenColor.setScalar(isSilver ? 0.04 : 0.14);
     M.caseLidInner.sheenColor.setScalar(isSilver ? 0.04 : 0.14);
-    M.caseWell.sheenColor.setScalar(isSilver ? 0.03 : 0.10);
     M.earTip.sheenColor.setScalar(isSilver ? 0.03 : 0.08);
 
     M.budShell.userData.uniforms.uShellCol.value.setRGB(...f.shellLin);
@@ -369,11 +361,10 @@ export function createWf6Materials(patched, initialColorway = 'black') {
     M.hingeMetal.color.setHex(f.hingeMetal);
 
     setLin(M.caseDeck.color, f.caseDeckLin);
-    setLin(M.caseWell.color, f.caseWellLin);
     setLin(M.caseLidInner.color, f.caseLidInnerLin);
     M.grilleRim.color.setHex(f.grilleRim);
     M.chinVent.color.setHex(f.chinHex);
-    for (const lm of [M.logoVertL, M.logoVertR, M.logoHoriz]) {
+    for (const lm of LOGO_MATS) {
       lm.color.set(f.logoHex);
       lm.emissive.setHex(f.logoEmissive);
       lm.emissiveIntensity = lm === M.logoHoriz ? f.logoEmissiveIntensity * 0.8 : f.logoEmissiveIntensity;
@@ -387,7 +378,6 @@ export function createWf6Materials(patched, initialColorway = 'black') {
     M.led.color.setHex(f.ledHex);
     M.seamRing.color.setHex(f.seamHex);
     M.btnRing.color.setHex(f.btnRingHex);
-    M.caseCap.color.setHex(f.capHex);
   }
 
   function setClayMode(on) {
@@ -444,7 +434,6 @@ export function createWf6Materials(patched, initialColorway = 'black') {
       tip: f.tipLin.slice(),
       caseShell: f.caseLin.slice(),
       caseDeck: f.caseDeckLin.slice(),
-      caseWell: f.caseWellLin.slice(),
       caseLidInner: f.caseLidInnerLin.slice(),
       seamCol: f.seamLin.slice(),
       grilleWeb: f.grilleWeb.slice(),
@@ -484,22 +473,20 @@ export function createWf6Materials(patched, initialColorway = 'black') {
     M.led.clearcoat = 0.10 + (0.04 - 0.10) * t;
     M.caseDeck.sheenColor.setScalar(0.14 + (0.04 - 0.14) * t);
     M.caseLidInner.sheenColor.setScalar(0.14 + (0.04 - 0.14) * t);
-    M.caseWell.sheenColor.setScalar(0.10 + (0.03 - 0.10) * t);
     M.earTip.sheenColor.setScalar(0.08 + (0.03 - 0.08) * t);
 
-    M.budShell.userData.uniforms.uShellCol.value.setRGB(...f.shell);
+    setLin(M.budShell.userData.uniforms.uShellCol.value, f.shell);
     M.budShell.userData.uniforms.uSeamDark.value = blk.seamDark + (slv.seamDark - blk.seamDark) * t;
-    if (f.tip) M.earTip.userData.uniforms.uTipCol.value.setRGB(...f.tip);
-    if (f.caseShell) M.caseShell.userData.uniforms.uCaseCol.value.setRGB(...f.caseShell);
-    if (f.seamCol) M.caseShell.userData.uniforms.uSeamCol.value.setRGB(...f.seamCol);
-    if (f.grilleWeb) M.grille.userData.uniforms.uWeb.value.setRGB(...f.grilleWeb);
+    if (f.tip) setLin(M.earTip.userData.uniforms.uTipCol.value, f.tip);
+    if (f.caseShell) setLin(M.caseShell.userData.uniforms.uCaseCol.value, f.caseShell);
+    if (f.seamCol) setLin(M.caseShell.userData.uniforms.uSeamCol.value, f.seamCol);
+    if (f.grilleWeb) setLin(M.grille.userData.uniforms.uWeb.value, f.grilleWeb);
     M.grille.userData.uniforms.uHole.value.setRGB(
       blk.grilleHole[0] + (slv.grilleHole[0] - blk.grilleHole[0]) * t,
       blk.grilleHole[1] + (slv.grilleHole[1] - blk.grilleHole[1]) * t,
       blk.grilleHole[2] + (slv.grilleHole[2] - blk.grilleHole[2]) * t,
     );
     if (f.caseDeck) setLin(M.caseDeck.color, f.caseDeck);
-    if (f.caseWell) setLin(M.caseWell.color, f.caseWell);
     if (f.caseLidInner) setLin(M.caseLidInner.color, f.caseLidInner);
 
     lerpHex(M.hingeMetal.color, blk.hingeMetal, slv.hingeMetal, t);
@@ -514,10 +501,9 @@ export function createWf6Materials(patched, initialColorway = 'black') {
     lerpHex(M.led.color, blk.ledHex, slv.ledHex, t);
     lerpHex(M.seamRing.color, blk.seamHex, slv.seamHex, t);
     lerpHex(M.btnRing.color, blk.btnRingHex, slv.btnRingHex, t);
-    lerpHex(M.caseCap.color, blk.capHex, slv.capHex, t);
 
-    for (const lm of [M.logoVertL, M.logoVertR, M.logoHoriz]) {
-      if (f.logo) lm.color.setRGB(...f.logo);
+    for (const lm of LOGO_MATS) {
+      if (f.logo) setLin(lm.color, f.logo);
       lerpHex(lm.emissive, blk.logoEmissive, slv.logoEmissive, t);
       const e0 = lm === M.logoHoriz ? blk.logoEmissiveIntensity * 0.8 : blk.logoEmissiveIntensity;
       const e1 = lm === M.logoHoriz ? slv.logoEmissiveIntensity * 0.8 : slv.logoEmissiveIntensity;
@@ -531,7 +517,6 @@ export function createWf6Materials(patched, initialColorway = 'black') {
     M,
     FINISHES,
     KEYS,
-    applyColorway,
     applyFinish,
     setBrandAtlas,
     setClayMode,
