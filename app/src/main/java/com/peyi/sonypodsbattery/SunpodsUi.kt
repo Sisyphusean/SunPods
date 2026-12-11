@@ -222,7 +222,7 @@ fun SunpodsTheme(dynamicColor: Boolean = false, content: @Composable () -> Unit)
 // Spacing on the 4/8dp grid, after HIG inset grouped lists: 16dp margins, cards with a modest
 // corner, and room between groups so each reads as one idea.
 private val Gutter = 16.dp
-private val GroupGap = 28.dp
+internal val GroupGap = 28.dp
 private val CardShape = RoundedCornerShape(16.dp)
 /** Where a row's text starts: margin, icon tile, gap. Dividers start here, as in iOS lists. */
 internal val RowTextStart = 16.dp + TileSize + 14.dp
@@ -438,7 +438,7 @@ fun SunpodsApp(
     }
     androidx.activity.compose.PredictiveBackHandler(enabled = page != null) { events ->
         val from = tab to page
-        val to = tab to null
+        val to = tab to page?.parent
         gestureBack = true
         var committed = false
         try {
@@ -455,7 +455,7 @@ fun SunpodsApp(
         // Finish outside the handler: clearing the page disables the handler and cancels its coroutine.
         navScope.launch {
             if (committed) {
-                page = null
+                page = page?.parent
                 nav.animateTo(to, tween(280, easing = Motion.Arrive))
             } else {
                 // Let go early: the page slides back into place.
@@ -528,8 +528,12 @@ fun SunpodsApp(
                 navTransition.AnimatedContent(
                     modifier = Modifier.fillMaxSize(),
                     transitionSpec = {
-                        val pushing = initialState.first == targetState.first && targetState.second != null && initialState.second == null
-                        val popping = initialState.first == targetState.first && targetState.second == null && initialState.second != null
+                        val pushing = initialState.first == targetState.first &&
+                            targetState.second != null &&
+                            (initialState.second == null || targetState.second?.parent == initialState.second)
+                        val popping = initialState.first == targetState.first &&
+                            ((targetState.second == null && initialState.second != null) ||
+                                (initialState.second?.parent == targetState.second && targetState.second != null))
                         val behind = { w: Int -> -(w * 0.28f).toInt() }
                         when {
                             // In: from the right edge, slowing hard at the end; the page behind drifts left.
@@ -557,13 +561,22 @@ fun SunpodsApp(
                     // Moving between a tab and one of its pages (not between tabs): the tab dims
                     // as the page covers it, and the page casts a soft shadow on its left edge.
                     val inPageMove = navTransition.currentState.first == navTransition.targetState.first &&
-                        (navTransition.currentState.second == null) != (navTransition.targetState.second == null)
+                        navTransition.currentState.second != navTransition.targetState.second
                     val scrim by transition.animateFloat(
                         transitionSpec = { tween(400, easing = if (gestureBack) Motion.Leave else Motion.Arrive) },
                         label = "scrim"
                     ) { if (it == androidx.compose.animation.EnterExitState.Visible) 0f else 1f }
-                    val dimHere = inPageMove && shownPage == null
-                    val shadeHere = inPageMove && shownPage != null
+                    val topPage = if (inPageMove) {
+                        val a = navTransition.currentState.second
+                        val b = navTransition.targetState.second
+                        when {
+                            a != null && a.parent == b -> a
+                            b != null && b.parent == a -> b
+                            else -> a ?: b
+                        }
+                    } else null
+                    val dimHere = inPageMove && shownPage != topPage
+                    val shadeHere = inPageMove && shownPage == topPage
                     Column(
                         Modifier
                             .fillMaxSize()
@@ -615,8 +628,8 @@ fun SunpodsApp(
                                 }
                             },
                             navigationIcon = {
-                                if (shownPage != null) IconButton(onClick = { go(shownTab, null) }) {
-                                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back to ${shownTab.label}")
+                                if (shownPage != null) IconButton(onClick = { go(shownTab, shownPage.parent) }) {
+                                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back to ${shownPage.parent?.displayTitle() ?: shownTab.label}")
                                 }
                             },
                             actions = {
@@ -830,7 +843,7 @@ internal fun leOffNote(settings: DeviceSettings): String? = if (rememberLeOn(set
 
 /** A row that opens something: its current value on the right, then a chevron. */
 @Composable
-private fun NavRow(icon: ImageVector?, title: String, value: String?, note: String? = null, onClick: () -> Unit) {
+internal fun NavRow(icon: ImageVector?, title: String, value: String?, note: String? = null, onClick: () -> Unit) {
     SettingRow(icon, title, modifier = Modifier.clickable(onClick = onClick), note = note) {
         if (value != null) {
             Text(
@@ -848,11 +861,11 @@ private fun NavRow(icon: ImageVector?, title: String, value: String?, note: Stri
     }
 }
 
-private fun Page.displayTitle(): String = if (this == Page.FIND && EarbudModel.active.headphones) "Find My Headphones" else title
+internal fun Page.displayTitle(): String = if (this == Page.FIND && EarbudModel.active.headphones) "Find My Headphones" else title
 
 /** A row that opens one of the app's own pages. */
 @Composable
-private fun PageRow(icon: ImageVector, page: Page, value: String? = null) {
+internal fun PageRow(icon: ImageVector, page: Page, value: String? = null) {
     val open = LocalOpenPage.current
     NavRow(icon, page.displayTitle(), value) { open(page) }
 }
@@ -2053,10 +2066,13 @@ private fun ControlsScreen(settings: DeviceSettings, vm: SunpodsViewModel) {
     }
 
     val singleBudRevision by SingleBudAnc.revision.collectAsState()
-    val automations = remember(settings.readAt, singleBudRevision) {
+    val spokenRevision by SpokenNotificationStore.revision.collectAsState()
+    val resumeTick = rememberResumeTick()
+    val automations = remember(singleBudRevision, spokenRevision, resumeTick) {
         Trigger.entries.count { it != Trigger.PLACE && AutomationStore.rule(context, it).enabled } +
             AutomationStore.places(context).size +
             (if (AutoPlay.enabled(context)) 1 else 0) +
+            (if (SpokenNotificationStore.enabled(context) && SpokenNotificationStore.isListenerGranted(context)) 1 else 0) +
             (if (!EarbudModel.active.headphones && SingleBudAnc.enabled(context)) 1 else 0)
     }
     val le = rememberLeOn(settings)
@@ -2188,6 +2204,7 @@ private fun PageContent(
 ) {
     when (page) {
         Page.AUTOMATIONS -> AutomationsCard()
+        Page.SPOKEN_NOTIFICATIONS -> SpokenNotificationsPage()
         Page.SPEAK_TO_CHAT -> SpeakToChatPage(settings, vm)
         Page.WEARING -> WearingPage(settings, vm)
         Page.VOICE_PROMPTS -> VoicePromptsGroup(settings, vm)

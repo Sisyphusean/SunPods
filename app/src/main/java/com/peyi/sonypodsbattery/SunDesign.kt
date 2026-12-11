@@ -233,8 +233,9 @@ internal val LocalBudArt = staticCompositionLocalOf { budArt(null) }
 internal val LocalActiveDeviceId = staticCompositionLocalOf<String?> { null }
 
 /** Pages one tap deeper than a tab, so each tab stays short. */
-internal enum class Page(val title: String) {
+internal enum class Page(val title: String, val parent: Page? = null) {
     AUTOMATIONS("Automations"),
+    SPOKEN_NOTIFICATIONS("Spoken Notifications", parent = AUTOMATIONS),
     SPEAK_TO_CHAT("Speak-to-Chat"),
     WEARING("Wearing Detection"),
     VOICE_PROMPTS("Voice Prompts"),
@@ -260,6 +261,21 @@ internal fun rememberReduceMotion(): Boolean {
             context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f
         ) <= 0f
     }
+}
+
+/** Increments on each ON_RESUME so permissions granted in Android Settings refresh on return. */
+@Composable
+internal fun rememberResumeTick(): Int {
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    val tick = androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    androidx.compose.runtime.DisposableEffect(lifecycle) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) tick.intValue++
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    return tick.intValue
 }
 
 /** Opens a [Page]; provided by the app shell. */

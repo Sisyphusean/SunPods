@@ -312,6 +312,7 @@ private object SonyCommandCoordinator {
         )
         BatteryStore.clearBatteryValues(context)
         BatteryPollingService.stop(context)
+        SpokenNotifications.stopSpeaking()
     }
 
     fun closeSessionForServiceStop(context: Context) {

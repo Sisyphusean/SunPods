@@ -33,6 +33,7 @@ internal object Backup {
         "automations" to setOf("active_label"),
         "battery_nudges" to emptySet(),
         "quiet_hours" to setOf("silenced", "restore", "override"),
+        "spoken_notifications" to emptySet(),
         "saved_devices" to emptySet()
     )
     private val DEVICE_PREFS = listOf("last_seen", "device_settings")

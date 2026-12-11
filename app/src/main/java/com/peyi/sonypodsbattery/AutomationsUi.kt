@@ -23,6 +23,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -32,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.material.icons.rounded.DirectionsRun
 import androidx.compose.material.icons.rounded.NoiseAware
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.ui.platform.LocalContext
@@ -43,6 +45,20 @@ internal fun AutomationsCard() {
     val context = LocalContext.current
     var tick by remember { mutableIntStateOf(0) }
     var stepsFor by remember { mutableStateOf(Trigger.WALKING) }
+    val spokenRevision by SpokenNotificationStore.revision.collectAsState()
+    val resumeTick = rememberResumeTick()
+    val spokenSummary = remember(spokenRevision, resumeTick) {
+        val on = SpokenNotificationStore.enabled(context)
+        val granted = SpokenNotificationStore.isListenerGranted(context)
+        val appCount = SpokenNotificationStore.allowedPackages(context).size
+        when {
+            !on -> "Off"
+            !granted -> "Needs access"
+            appCount == 0 -> "No apps"
+            appCount == 1 -> "1 app"
+            else -> "$appCount apps"
+        }
+    }
     val walkLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) AutomationStore.setRule(context, stepsFor, AutomationStore.rule(context, stepsFor).copy(enabled = true))
         tick++
@@ -90,8 +106,16 @@ internal fun AutomationsCard() {
                     autoPlay = it
                     AutoPlay.setEnabled(context, it)
                 }
+                RowDivider()
+                PageRow(Icons.Rounded.NotificationsActive, Page.SPOKEN_NOTIFICATIONS, spokenSummary)
             }
-            Footer(if (EarbudModel.active.headphones) "Your music starts when you put your headphones on." else "Your music starts when you take your earbuds out.")
+            Footer(
+                if (EarbudModel.active.headphones) {
+                    "Auto Play resumes music when you put your headphones on. Spoken Notifications reads selected alerts aloud."
+                } else {
+                    "Auto Play resumes music when you take your earbuds out. Spoken Notifications reads selected alerts aloud."
+                }
+            )
         }
         if (!EarbudModel.active.headphones) {
             Column {
