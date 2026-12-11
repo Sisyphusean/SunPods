@@ -20,6 +20,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import java.util.Locale
 
+internal fun isDndActive(context: Context): Boolean =
+    context.getSystemService(NotificationManager::class.java)?.currentInterruptionFilter
+        ?.let {
+            it != NotificationManager.INTERRUPTION_FILTER_ALL &&
+                it != NotificationManager.INTERRUPTION_FILTER_UNKNOWN
+        } ?: false
+
 internal enum class ReadoutMode(val label: String) {
     SENDER_ONLY("App & sender"),
     FULL_MESSAGE("Full message");
@@ -36,35 +43,70 @@ internal object SpokenNotificationStore {
     private const val KEY_MODE = "mode"
     private const val KEY_PACKAGES = "allowed_packages"
 
+    private val lock = Any()
+    @Volatile private var loaded = false
+    @Volatile private var cachedEnabled = false
+    @Volatile private var cachedMode = ReadoutMode.SENDER_ONLY
+    @Volatile private var cachedPackages: Set<String> = emptySet()
+
     val revision = MutableStateFlow(0)
 
-    private fun prefs(context: Context) =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private fun ensureLoaded(context: Context) {
+        if (loaded) return
+        synchronized(lock) {
+            if (loaded) return
+            val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            cachedEnabled = p.getBoolean(KEY_ENABLED, false)
+            cachedMode = ReadoutMode.fromStored(p.getString(KEY_MODE, null))
+            cachedPackages = p.getStringSet(KEY_PACKAGES, emptySet())?.toSet() ?: emptySet()
+            loaded = true
+        }
+    }
 
-    fun enabled(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_ENABLED, false)
+    fun enabled(context: Context): Boolean {
+        ensureLoaded(context)
+        return cachedEnabled
+    }
 
     fun setEnabled(context: Context, on: Boolean) {
-        prefs(context).edit().putBoolean(KEY_ENABLED, on).apply()
+        ensureLoaded(context)
+        synchronized(lock) {
+            cachedEnabled = on
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_ENABLED, on).apply()
+        }
         if (!on) SpokenNotifications.shutdown()
         revision.update { it + 1 }
     }
 
-    fun mode(context: Context): ReadoutMode =
-        ReadoutMode.fromStored(prefs(context).getString(KEY_MODE, null))
+    fun mode(context: Context): ReadoutMode {
+        ensureLoaded(context)
+        return cachedMode
+    }
 
     fun setMode(context: Context, mode: ReadoutMode) {
-        prefs(context).edit().putString(KEY_MODE, mode.name).apply()
+        ensureLoaded(context)
+        synchronized(lock) {
+            cachedMode = mode
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit().putString(KEY_MODE, mode.name).apply()
+        }
         revision.update { it + 1 }
     }
 
-    fun allowedPackages(context: Context): Set<String> =
-        prefs(context).getStringSet(KEY_PACKAGES, emptySet())?.toSet() ?: emptySet()
+    fun allowedPackages(context: Context): Set<String> {
+        ensureLoaded(context)
+        return cachedPackages
+    }
 
     fun setPackageAllowed(context: Context, packageName: String, allowed: Boolean) {
-        val next = allowedPackages(context).toMutableSet()
-        if (allowed) next.add(packageName) else next.remove(packageName)
-        prefs(context).edit().putStringSet(KEY_PACKAGES, next).apply()
+        ensureLoaded(context)
+        synchronized(lock) {
+            val next = if (allowed) cachedPackages + packageName else cachedPackages - packageName
+            cachedPackages = next
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit().putStringSet(KEY_PACKAGES, next).apply()
+        }
         revision.update { it + 1 }
     }
 
@@ -102,7 +144,8 @@ internal data class NotificationSnapshot(
     val conversationTitle: String? = null,
     val messagingUser: String? = null,
     val messages: List<ChatMessageSnapshot> = emptyList(),
-    val textLines: List<String> = emptyList()
+    val textLines: List<String> = emptyList(),
+    val isMediaOrCallStyle: Boolean = false
 )
 
 internal data class ParsedNotification(
@@ -133,7 +176,7 @@ internal object SpokenNotificationParser {
     private fun parseMessaging(snapshot: NotificationSnapshot, app: String): ParsedNotification {
         val latest = snapshot.messages.lastOrNull {
             !it.text.isNullOrBlank() || !it.sender.isNullOrBlank()
-        } ?: snapshot.messages.lastOrNull()
+        }
         val msgSender = collapse(latest?.sender)
         val selfUser = collapse(snapshot.messagingUser)
         val isOwnReply = msgSender != null && selfUser != null &&
@@ -172,14 +215,13 @@ internal object SpokenNotificationParser {
         mode: ReadoutMode,
         maxBodyChars: Int = 240
     ): String? {
-        val app = collapse(parsed.appName) ?: return null
-        val sender = collapse(parsed.sender)?.takeUnless { it.equals(app, ignoreCase = true) }
-        if (mode == ReadoutMode.SENDER_ONLY) {
-            return if (sender != null) "$app, $sender" else app
-        }
-        val body = collapse(parsed.body)?.take(maxBodyChars)?.trimEnd()
-            ?: return if (sender != null) "$app, $sender" else app
-        return if (sender != null) "$app, $sender: $body" else "$app: $body"
+        val app = parsed.appName.trim().takeIf { it.isNotEmpty() } ?: return null
+        val sender = parsed.sender?.trim()?.takeIf { it.isNotEmpty() && !it.equals(app, ignoreCase = true) }
+        val prefix = if (sender != null) "$app, $sender" else app
+        if (mode == ReadoutMode.SENDER_ONLY) return prefix
+        val body = parsed.body?.trim()?.takeIf { it.isNotEmpty() }?.take(maxBodyChars)?.trimEnd()
+            ?: return prefix
+        return "$prefix: $body"
     }
 
     private fun collapse(raw: String?): String? =
@@ -222,7 +264,7 @@ internal sealed interface FilterResult {
 
 internal class SpokenNotificationFilter {
     companion object {
-        private val SKIP_CATEGORIES = setOf(
+        val SKIP_CATEGORIES = setOf(
             Notification.CATEGORY_CALL,
             Notification.CATEGORY_TRANSPORT,
             Notification.CATEGORY_PROGRESS,
@@ -230,7 +272,7 @@ internal class SpokenNotificationFilter {
             Notification.CATEGORY_SYSTEM,
             Notification.CATEGORY_ALARM
         )
-        private const val BLOCKED_FLAGS =
+        const val BLOCKED_FLAGS =
             Notification.FLAG_ONGOING_EVENT or
                 Notification.FLAG_FOREGROUND_SERVICE or
                 Notification.FLAG_GROUP_SUMMARY
@@ -246,6 +288,11 @@ internal class SpokenNotificationFilter {
     }
 
     @Synchronized
+    fun removeKey(key: String) {
+        recentByKey.remove(key)
+    }
+
+    @Synchronized
     fun evaluate(
         snapshot: NotificationSnapshot,
         parsed: ParsedNotification,
@@ -258,7 +305,8 @@ internal class SpokenNotificationFilter {
         if (snapshot.packageName !in ctx.allowedPackages) {
             return FilterResult.Skip(SkipReason.NOT_TARGET)
         }
-        if ((snapshot.flags and BLOCKED_FLAGS) != 0 ||
+        if (snapshot.isMediaOrCallStyle ||
+            (snapshot.flags and BLOCKED_FLAGS) != 0 ||
             (snapshot.category != null && snapshot.category in SKIP_CATEGORIES)
         ) {
             return FilterResult.Skip(SkipReason.NON_ALERT_NOTIFICATION)
@@ -301,205 +349,321 @@ internal class SpokenNotificationFilter {
     }
 }
 
-internal interface SpeechSink {
-    fun enqueue(key: String, text: String)
-    fun cancel(key: String)
-    fun shutdown()
-}
-
-internal object SpokenNotificationSpeaker : SpeechSink {
+internal object SpokenNotificationSpeaker {
     private const val MAX_QUEUE = 5
     private const val IDLE_SHUTDOWN_MS = 60_000L
+    private const val INIT_TIMEOUT_MS = 10_000L
     private const val TEST_KEY = "__sunpods_test__"
 
-    private data class Item(val key: String, val text: String, val utteranceId: String)
+    private data class Item(val key: String, val text: String, val utteranceId: String, val isTest: Boolean)
 
     private val lock = Any()
     private val main = Handler(Looper.getMainLooper())
     private val queue = ArrayDeque<Item>()
+
     private var appContext: Context? = null
+    private var audioManager: AudioManager? = null
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var initializing = false
+    private var initGeneration = 0L
+    private var pendingInitRunnable: Runnable? = null
     private var active: Item? = null
-    private var focusRequest: AudioFocusRequest? = null
+    private var hasFocus = false
     private var seq = 0L
 
-    private val speechAttributes = AudioAttributes.Builder()
+    val speechAttributes: AudioAttributes = AudioAttributes.Builder()
         .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
         .build()
 
-    private val idleShutdown = Runnable { shutdown() }
-
-    fun initContext(context: Context) {
-        synchronized(lock) {
-            appContext = context.applicationContext
-        }
-    }
-
-    fun speakTest(context: Context) {
-        initContext(context)
-        enqueue(TEST_KEY, "SunPods spoken notifications are ready.")
-    }
-
-    override fun enqueue(key: String, text: String) {
-        val ctx: Context
-        synchronized(lock) {
-            ctx = appContext ?: return
-            main.removeCallbacks(idleShutdown)
-            while (queue.size >= MAX_QUEUE) {
-                queue.removeFirst()
-            }
-            seq++
-            queue.addLast(Item(key, text, "sn_$seq"))
-            if (active == null) {
-                if (ttsReady && tts != null) {
-                    startNextLocked()
-                } else if (!initializing) {
-                    initTtsLocked(ctx)
-                }
-            }
-        }
-    }
-
-    override fun cancel(key: String) {
-        synchronized(lock) {
-            queue.removeAll { it.key == key }
-            val current = active
-            if (current != null && current.key == key) {
-                active = null
-                tts?.stop()
-                advanceOrIdleLocked()
-            }
-        }
-    }
-
-    override fun shutdown() {
-        synchronized(lock) {
-            main.removeCallbacks(idleShutdown)
-            queue.clear()
-            active = null
-            abandonFocusLocked()
-            val instance = tts
-            tts = null
-            ttsReady = false
-            initializing = false
-            runCatching {
-                instance?.stop()
-                instance?.shutdown()
-            }
-        }
-    }
-
-    private fun initTtsLocked(ctx: Context) {
-        initializing = true
-        main.post {
-            val created = TextToSpeech(ctx) { status ->
-                synchronized(lock) {
-                    initializing = false
-                    if (status == TextToSpeech.SUCCESS) {
-                        tts?.let { engine ->
-                            engine.setAudioAttributes(speechAttributes)
-                            val lang = Locale.getDefault()
-                            val res = engine.setLanguage(lang)
-                            if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
-                                engine.setLanguage(Locale.US)
-                            }
-                            engine.setOnUtteranceProgressListener(progressListener)
-                        }
-                        ttsReady = true
-                        if (active == null) startNextLocked()
-                    } else {
-                        ttsReady = false
-                        queue.clear()
-                        active = null
-                        tts?.shutdown()
-                        tts = null
-                    }
-                }
-            }
-            synchronized(lock) {
-                tts = created
-            }
-        }
-    }
-
-    private fun startNextLocked() {
-        val next = queue.removeFirstOrNull()
-        if (next == null) {
-            active = null
-            abandonFocusLocked()
-            main.postDelayed(idleShutdown, IDLE_SHUTDOWN_MS)
-            return
-        }
-        val engine = tts ?: return
-        active = next
-        requestFocusLocked()
-        val result = engine.speak(next.text, TextToSpeech.QUEUE_FLUSH, null, next.utteranceId)
-        if (result != TextToSpeech.SUCCESS) {
-            active = null
-            advanceOrIdleLocked()
-        }
-    }
-
-    private fun advanceOrIdleLocked() {
-        if (queue.isNotEmpty() && ttsReady && tts != null) {
-            startNextLocked()
-        } else {
-            active = null
-            abandonFocusLocked()
-            main.postDelayed(idleShutdown, IDLE_SHUTDOWN_MS)
-        }
-    }
-
-    private val progressListener = object : UtteranceProgressListener() {
-        override fun onStart(utteranceId: String?) {}
-
-        override fun onDone(utteranceId: String?) {
-            onUtteranceFinished(utteranceId)
-        }
-
-        @Deprecated("Deprecated in Java")
-        override fun onError(utteranceId: String?) {
-            onUtteranceFinished(utteranceId)
-        }
-
-        override fun onError(utteranceId: String?, errorCode: Int) {
-            onUtteranceFinished(utteranceId)
-        }
-
-        override fun onStop(utteranceId: String?, interrupted: Boolean) {
-            onUtteranceFinished(utteranceId)
-        }
-    }
-
-    private fun onUtteranceFinished(utteranceId: String?) {
-        synchronized(lock) {
-            if (active?.utteranceId == utteranceId) {
-                active = null
-                advanceOrIdleLocked()
-            }
-        }
-    }
-
-    private fun requestFocusLocked() {
-        if (focusRequest != null) return
-        val audio = appContext?.getSystemService(AudioManager::class.java) ?: return
-        val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+    private val focusRequest: AudioFocusRequest =
+        AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
             .setAudioAttributes(speechAttributes)
             .setAcceptsDelayedFocusGain(false)
             .setWillPauseWhenDucked(false)
             .setOnAudioFocusChangeListener {}
             .build()
-        audio.requestAudioFocus(req)
-        focusRequest = req
+
+    private val idleShutdown = Runnable { shutdown() }
+
+    private val initTimeout = Runnable {
+        val toShutdown: TextToSpeech?
+        synchronized(lock) {
+            if (!initializing) return@Runnable
+            initGeneration++
+            initializing = false
+            pendingInitRunnable = null
+            queue.clear()
+            active = null
+            toShutdown = tts
+            tts = null
+            ttsReady = false
+        }
+        runCatching { toShutdown?.shutdown() }
     }
 
-    private fun abandonFocusLocked() {
-        val req = focusRequest ?: return
-        focusRequest = null
-        appContext?.getSystemService(AudioManager::class.java)?.abandonAudioFocusRequest(req)
+    fun speakTest(context: Context) {
+        enqueue(context, TEST_KEY, "SunPods spoken notifications are ready.", isTest = true)
+    }
+
+    fun enqueue(context: Context, key: String, text: String, isTest: Boolean = false) {
+        val ctx = context.applicationContext
+        var speakNow: Pair<TextToSpeech, Item>? = null
+        var startInitGen: Long? = null
+        synchronized(lock) {
+            appContext = ctx
+            if (audioManager == null) {
+                audioManager = ctx.getSystemService(AudioManager::class.java)
+            }
+            main.removeCallbacks(idleShutdown)
+            while (queue.size >= MAX_QUEUE) {
+                queue.removeFirst()
+            }
+            seq++
+            queue.addLast(Item(key, text, "sn_$seq", isTest))
+            if (active == null) {
+                if (ttsReady && tts != null) {
+                    speakNow = popNextForSpeechLocked()
+                } else if (!initializing) {
+                    initializing = true
+                    initGeneration++
+                    startInitGen = initGeneration
+                }
+            }
+        }
+        if (startInitGen != null) {
+            scheduleInit(ctx, startInitGen)
+        } else if (speakNow != null) {
+            dispatchOrDrain(speakNow.first, speakNow.second)
+        }
+    }
+
+    fun cancel(key: String) {
+        var toStop: TextToSpeech? = null
+        synchronized(lock) {
+            queue.removeAll { it.key == key }
+            val current = active
+            if (current != null && current.key == key) {
+                active = null
+                toStop = tts
+            }
+        }
+        if (toStop != null) {
+            runCatching { toStop.stop() }
+            drainNext()
+        }
+    }
+
+    fun shutdown() {
+        val toStop: TextToSpeech?
+        val toDropFocus: AudioManager?
+        val cancelInit: Runnable?
+        synchronized(lock) {
+            initGeneration++
+            cancelInit = pendingInitRunnable
+            pendingInitRunnable = null
+            initializing = false
+            queue.clear()
+            active = null
+            ttsReady = false
+            toStop = tts
+            tts = null
+            toDropFocus = if (hasFocus) {
+                hasFocus = false
+                audioManager
+            } else {
+                null
+            }
+        }
+        main.removeCallbacks(idleShutdown)
+        main.removeCallbacks(initTimeout)
+        if (cancelInit != null) main.removeCallbacks(cancelInit)
+        toDropFocus?.abandonAudioFocusRequest(focusRequest)
+        runCatching {
+            toStop?.stop()
+            toStop?.shutdown()
+        }
+    }
+
+    private fun scheduleInit(ctx: Context, gen: Long) {
+        val runnable = Runnable {
+            synchronized(lock) {
+                if (gen != initGeneration || appContext == null) return@Runnable
+                pendingInitRunnable = null
+            }
+            var createdRef: TextToSpeech? = null
+            var syncStatus: Int? = null
+            val created = TextToSpeech(ctx) { status ->
+                val inst = createdRef
+                if (inst == null) {
+                    syncStatus = status
+                } else {
+                    onTtsInitialized(gen, inst, status)
+                }
+            }
+            createdRef = created
+            syncStatus?.let { onTtsInitialized(gen, created, it) }
+        }
+        synchronized(lock) {
+            if (gen != initGeneration) return
+            pendingInitRunnable = runnable
+        }
+        main.post(runnable)
+        main.postDelayed(initTimeout, INIT_TIMEOUT_MS)
+    }
+
+    private fun onTtsInitialized(gen: Long, created: TextToSpeech, status: Int) {
+        main.removeCallbacks(initTimeout)
+        val stale: Boolean
+        synchronized(lock) {
+            stale = gen != initGeneration || appContext == null
+            if (!stale) {
+                initializing = false
+                if (status == TextToSpeech.SUCCESS) {
+                    tts = created
+                } else {
+                    tts = null
+                    ttsReady = false
+                    queue.clear()
+                    active = null
+                }
+            }
+        }
+        if (stale) {
+            runCatching { created.shutdown() }
+            return
+        }
+        if (status != TextToSpeech.SUCCESS) {
+            runCatching { created.shutdown() }
+            return
+        }
+        runCatching {
+            created.setAudioAttributes(speechAttributes)
+            val lang = Locale.getDefault()
+            val res = created.setLanguage(lang)
+            if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
+                created.setLanguage(Locale.US)
+            }
+            created.setOnUtteranceProgressListener(progressListener)
+        }
+        synchronized(lock) {
+            if (gen != initGeneration || tts !== created) return
+            ttsReady = true
+        }
+        drainNext()
+    }
+
+    private fun popNextForSpeechLocked(): Pair<TextToSpeech, Item>? {
+        val engine = tts
+        if (!ttsReady || engine == null) return null
+        val next = queue.removeFirstOrNull() ?: return null
+        active = next
+        return engine to next
+    }
+
+    private fun drainNext() {
+        while (true) {
+            val pair: Pair<TextToSpeech, Item>?
+            val idleAudio: AudioManager?
+            synchronized(lock) {
+                if (active != null) return
+                pair = popNextForSpeechLocked()
+                if (pair == null) {
+                    idleAudio = if (hasFocus) {
+                        hasFocus = false
+                        audioManager
+                    } else {
+                        null
+                    }
+                } else {
+                    idleAudio = null
+                }
+            }
+            if (pair == null) {
+                idleAudio?.abandonAudioFocusRequest(focusRequest)
+                main.postDelayed(idleShutdown, IDLE_SHUTDOWN_MS)
+                return
+            }
+            if (dispatchSpeech(pair.first, pair.second)) return
+        }
+    }
+
+    private fun dispatchOrDrain(engine: TextToSpeech, item: Item) {
+        if (!dispatchSpeech(engine, item)) {
+            drainNext()
+        }
+    }
+
+    private fun dispatchSpeech(engine: TextToSpeech, item: Item): Boolean {
+        val ctx: Context?
+        val audio: AudioManager?
+        synchronized(lock) {
+            ctx = appContext
+            audio = audioManager
+        }
+        if (!item.isTest && ctx != null && !canStillSpeak(ctx, audio)) {
+            val dropFocus: AudioManager?
+            synchronized(lock) {
+                if (active?.utteranceId == item.utteranceId) active = null
+                queue.clear()
+                dropFocus = if (hasFocus) {
+                    hasFocus = false
+                    audioManager
+                } else {
+                    null
+                }
+            }
+            dropFocus?.abandonAudioFocusRequest(focusRequest)
+            main.postDelayed(idleShutdown, IDLE_SHUTDOWN_MS)
+            return true
+        }
+
+        var needFocus = false
+        synchronized(lock) {
+            if (!hasFocus && audio != null) {
+                hasFocus = true
+                needFocus = true
+            }
+        }
+        if (needFocus) {
+            audio?.requestAudioFocus(focusRequest)
+        }
+
+        val result = runCatching {
+            engine.speak(item.text, TextToSpeech.QUEUE_FLUSH, null, item.utteranceId)
+        }.getOrDefault(TextToSpeech.ERROR)
+        if (result == TextToSpeech.SUCCESS) return true
+
+        synchronized(lock) {
+            if (active?.utteranceId == item.utteranceId) active = null
+        }
+        return false
+    }
+
+    private fun canStillSpeak(context: Context, audio: AudioManager?): Boolean =
+        SpokenNotificationStore.enabled(context) &&
+            !CallDetection.isRealCall(audio) &&
+            !isDndActive(context) &&
+            !(QuietHours.enabled(context) && QuietHours.inWindow(context)) &&
+            SpokenNotifications.hasSonyAudioOutput(context, audio, speechAttributes)
+
+    private val progressListener = object : UtteranceProgressListener() {
+        override fun onStart(utteranceId: String?) {}
+        override fun onDone(utteranceId: String?) = onUtteranceFinished(utteranceId)
+        @Deprecated("Deprecated in Java")
+        override fun onError(utteranceId: String?) = onUtteranceFinished(utteranceId)
+        override fun onError(utteranceId: String?, errorCode: Int) = onUtteranceFinished(utteranceId)
+        override fun onStop(utteranceId: String?, interrupted: Boolean) = onUtteranceFinished(utteranceId)
+    }
+
+    private fun onUtteranceFinished(utteranceId: String?) {
+        val mine: Boolean
+        synchronized(lock) {
+            mine = active?.utteranceId == utteranceId
+            if (mine) active = null
+        }
+        if (mine) drainNext()
     }
 }
 
@@ -510,27 +674,36 @@ internal object SpokenNotifications {
         context: Context,
         snapshot: NotificationSnapshot,
         connectedAt: Long,
-        sink: SpeechSink = SpokenNotificationSpeaker
+        onAllow: (Context, String, String) -> Unit = { ctx, key, text ->
+            SpokenNotificationSpeaker.enqueue(ctx, key, text)
+        }
     ): FilterResult {
         val app = context.applicationContext
         val parsed = SpokenNotificationParser.parse(snapshot)
         val ctx = buildFilterContext(app, connectedAt)
         val result = filter.evaluate(snapshot, parsed, ctx)
         if (result is FilterResult.Allow) {
-            SpokenNotificationSpeaker.initContext(app)
-            sink.enqueue(snapshot.key, result.utterance)
-            DiagnosticsStore.add(app, "Spoken notification: ${snapshot.packageName}")
+            onAllow(app, snapshot.key, result.utterance)
+            DiagnosticsStore.add(app, "Spoken notification: played")
         }
         return result
     }
 
-    fun onRemoved(key: String?, sink: SpeechSink = SpokenNotificationSpeaker) {
+    fun onRemoved(
+        key: String?,
+        onCancel: (String) -> Unit = SpokenNotificationSpeaker::cancel
+    ) {
         if (key.isNullOrBlank()) return
-        sink.cancel(key)
+        filter.removeKey(key)
+        onCancel(key)
     }
 
     fun speakTest(context: Context) {
         SpokenNotificationSpeaker.speakTest(context)
+    }
+
+    fun stopSpeaking() {
+        SpokenNotificationSpeaker.shutdown()
     }
 
     fun shutdown() {
@@ -546,9 +719,6 @@ internal object SpokenNotifications {
 
         val audio = context.getSystemService(AudioManager::class.java)
         val inCall = CallDetection.isRealCall(audio)
-
-        val nm = context.getSystemService(NotificationManager::class.java)
-        val dnd = nm != null && nm.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL
         val quietHours = QuietHours.enabled(context) && QuietHours.inWindow(context)
 
         return FilterContext(
@@ -560,36 +730,56 @@ internal object SpokenNotifications {
             nowMs = System.currentTimeMillis(),
             accessibilitySpokenActive = spokenA11y,
             inCall = inCall,
-            dndOrQuietHours = dnd || quietHours,
-            sonyAudioConnected = hasSonyAudioOutput(context, audio)
+            dndOrQuietHours = isDndActive(context) || quietHours,
+            sonyAudioConnected = hasSonyAudioOutput(context, audio, SpokenNotificationSpeaker.speechAttributes)
         )
     }
 
-    internal fun hasSonyAudioOutput(context: Context, audio: AudioManager?): Boolean {
+    internal fun hasSonyAudioOutput(
+        context: Context,
+        audio: AudioManager?,
+        attributes: AudioAttributes = SpokenNotificationSpeaker.speechAttributes
+    ): Boolean {
         if (audio == null) return false
+        val routed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            runCatching { audio.getAudioDevicesForAttributes(attributes) }.getOrNull().orEmpty()
+        } else {
+            emptyList()
+        }
+        val devices = if (routed.isNotEmpty()) {
+            routed
+        } else {
+            runCatching { audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).toList() }.getOrDefault(emptyList())
+        }
+        if (devices.isEmpty()) return false
         val saved = SavedDevices.all(context)
-        val devices = runCatching { audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS) }.getOrNull() ?: return false
+        val addressesById = saved.associate { it.id to EarbudAddresses.load(context, it.id) }
         return devices.any { dev ->
-            if (!isBluetoothOutputType(dev.type)) return@any false
-            val product = dev.productName?.toString()
-            val addr = dev.address
-            EarbudModel.fromName(product) != null ||
-                saved.any { d ->
-                    (!addr.isNullOrBlank() && (
-                        d.address.equals(addr, ignoreCase = true) ||
-                            EarbudAddresses.load(context, d.id).any { it.equals(addr, ignoreCase = true) }
-                        )) || (!product.isNullOrBlank() && d.model.matches(product))
-                }
+            isSonyAudioDevice(
+                type = dev.type,
+                productName = dev.productName?.toString(),
+                address = dev.address,
+                saved = saved,
+                addressesById = addressesById
+            )
         }
     }
 
-    private fun isBluetoothOutputType(type: Int): Boolean {
-        if (type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP) return true
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            (type == AudioDeviceInfo.TYPE_BLE_HEADSET || type == AudioDeviceInfo.TYPE_BLE_SPEAKER)
-        ) {
-            return true
-        }
-        return false
+    internal fun isSonyAudioDevice(
+        type: Int,
+        productName: String?,
+        address: String?,
+        saved: List<SavedDevice>,
+        addressesById: Map<String, List<String>>
+    ): Boolean {
+        if (!isBluetoothOutputType(type)) return false
+        if (EarbudModel.fromName(productName) != null) return true
+        return !address.isNullOrBlank() &&
+            SavedDevices.findMatch(saved, address = address) { addressesById[it.id].orEmpty() } != null
     }
+
+    private fun isBluetoothOutputType(type: Int): Boolean =
+        type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
+            (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                (type == AudioDeviceInfo.TYPE_BLE_HEADSET || type == AudioDeviceInfo.TYPE_BLE_SPEAKER))
 }

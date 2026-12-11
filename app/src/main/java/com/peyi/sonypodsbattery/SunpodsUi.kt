@@ -222,7 +222,7 @@ fun SunpodsTheme(dynamicColor: Boolean = false, content: @Composable () -> Unit)
 // Spacing on the 4/8dp grid, after HIG inset grouped lists: 16dp margins, cards with a modest
 // corner, and room between groups so each reads as one idea.
 private val Gutter = 16.dp
-private val GroupGap = 28.dp
+internal val GroupGap = 28.dp
 private val CardShape = RoundedCornerShape(16.dp)
 /** Where a row's text starts: margin, icon tile, gap. Dividers start here, as in iOS lists. */
 internal val RowTextStart = 16.dp + TileSize + 14.dp
@@ -2067,7 +2067,8 @@ private fun ControlsScreen(settings: DeviceSettings, vm: SunpodsViewModel) {
 
     val singleBudRevision by SingleBudAnc.revision.collectAsState()
     val spokenRevision by SpokenNotificationStore.revision.collectAsState()
-    val automations = remember(settings.readAt, singleBudRevision, spokenRevision) {
+    val resumeTick = rememberResumeTick()
+    val automations = remember(singleBudRevision, spokenRevision, resumeTick) {
         Trigger.entries.count { it != Trigger.PLACE && AutomationStore.rule(context, it).enabled } +
             AutomationStore.places(context).size +
             (if (AutoPlay.enabled(context)) 1 else 0) +

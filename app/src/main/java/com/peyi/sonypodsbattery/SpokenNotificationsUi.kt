@@ -7,12 +7,12 @@ import android.os.Build
 import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -26,17 +26,14 @@ import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -45,12 +42,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -66,23 +59,12 @@ internal fun SpokenNotificationsPage() {
     val context = LocalContext.current
     val buzz = rememberBuzz()
     val revision by SpokenNotificationStore.revision.collectAsState()
-    var resumeTick by remember { mutableIntStateOf(0) }
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-
-    DisposableEffect(lifecycle) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) resumeTick++
-        }
-        lifecycle.addObserver(observer)
-        onDispose { lifecycle.removeObserver(observer) }
-    }
+    val resumeTick = rememberResumeTick()
 
     val enabled = remember(revision) { SpokenNotificationStore.enabled(context) }
     val mode = remember(revision) { SpokenNotificationStore.mode(context) }
     val allowedPackages = remember(revision) { SpokenNotificationStore.allowedPackages(context) }
-    val listenerGranted = remember(revision, resumeTick) {
-        SpokenNotificationStore.isListenerGranted(context)
-    }
+    val listenerGranted = remember(resumeTick) { SpokenNotificationStore.isListenerGranted(context) }
 
     var pickingMode by remember { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -91,9 +73,8 @@ internal fun SpokenNotificationsPage() {
 
     LaunchedEffect(enabled) {
         if (enabled && apps == null) {
-            val initialAllowed = SpokenNotificationStore.allowedPackages(context)
             apps = withContext(Dispatchers.IO) {
-                loadLaunchableApps(context, initialAllowed)
+                loadLaunchableApps(context, allowedPackages)
             }
         }
     }
@@ -122,27 +103,6 @@ internal fun SpokenNotificationsPage() {
     }
 
     AnimatedVisibility(enabled, enter = revealIn(), exit = revealOut()) {
-        Column {
-            SectionHeader("Readout")
-            SunCard {
-                NavRow(Icons.Rounded.RecordVoiceOver, "Read Out", mode.label) {
-                    pickingMode = true
-                }
-                RowDivider()
-                SettingRow(
-                    icon = Icons.Rounded.PlayArrow,
-                    title = "Test Readout",
-                    modifier = Modifier.clickable {
-                        buzz(Buzz.TICK)
-                        SpokenNotifications.speakTest(context)
-                    }
-                )
-            }
-            Footer("Skips calls, Do Not Disturb, Quiet Hours and TalkBack.")
-        }
-    }
-
-    AnimatedVisibility(enabled, enter = revealIn(), exit = revealOut()) {
         val focusManager = LocalFocusManager.current
         val trimmed = query.trim()
         val filtered = remember(apps, trimmed) {
@@ -154,98 +114,110 @@ internal fun SpokenNotificationsPage() {
             if (trimmed.isNotEmpty() || showAllApps || filtered.size <= INITIAL_APP_LIMIT) filtered
             else filtered.take(INITIAL_APP_LIMIT)
         }
-        val surface = cardColor
-        Column {
-            SectionHeader("Apps")
-            TextField(
-                value = query,
-                onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                singleLine = true,
-                shape = CircleShape,
-                placeholder = { Text("Search apps") },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                trailingIcon = if (query.isNotEmpty()) ({
-                    IconButton(onClick = { query = "" }) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Clear search")
+        Column(verticalArrangement = Arrangement.spacedBy(GroupGap)) {
+            Column {
+                SectionHeader("Readout")
+                SunCard {
+                    NavRow(Icons.Rounded.RecordVoiceOver, "Read Out", mode.label) {
+                        pickingMode = true
                     }
-                }) else null,
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = surface,
-                    unfocusedContainerColor = surface,
-                    disabledContainerColor = surface,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                    disabledIndicatorColor = Color.Transparent
-                ),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() })
-            )
-            Spacer(Modifier.height(12.dp))
-            SunCard {
-                when {
-                    apps == null -> SettingRow(null, "Loading apps...", enabled = false)
-                    filtered.isEmpty() -> SettingRow(null, "No matching apps", enabled = false)
-                    else -> {
-                        visibleApps.forEachIndexed { index, app ->
-                            key(app.packageName) {
-                                if (index > 0) RowDivider(inset = 16.dp)
-                                val checked = app.packageName in allowedPackages
-                                SettingRow(
-                                    icon = null,
-                                    title = app.label,
-                                    modifier = Modifier.toggleable(
-                                        value = checked,
-                                        role = Role.Switch
-                                    ) { next ->
-                                        buzz(if (next) Buzz.ON else Buzz.OFF)
-                                        SpokenNotificationStore.setPackageAllowed(context, app.packageName, next)
-                                    }
-                                ) {
-                                    Switch(checked = checked, onCheckedChange = null)
+                    RowDivider()
+                    SettingRow(
+                        icon = Icons.Rounded.PlayArrow,
+                        title = "Test Readout",
+                        modifier = Modifier.clickable {
+                            buzz(Buzz.TICK)
+                            SpokenNotifications.speakTest(context)
+                        }
+                    )
+                }
+                Footer("Skips calls, Do Not Disturb, Quiet Hours and TalkBack.")
+            }
+
+            Column {
+                SectionHeader("Apps")
+                TextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                    singleLine = true,
+                    shape = CircleShape,
+                    placeholder = { Text("Search apps") },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                    trailingIcon = if (query.isNotEmpty()) ({
+                        IconButton(onClick = { query = "" }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Clear search")
+                        }
+                    }) else null,
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = cardColor,
+                        unfocusedContainerColor = cardColor,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent
+                    ),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() })
+                )
+                Spacer(Modifier.height(12.dp))
+                SunCard {
+                    when {
+                        apps == null -> SettingRow(null, "Loading apps...", enabled = false)
+                        filtered.isEmpty() -> SettingRow(null, "No matching apps", enabled = false)
+                        else -> {
+                            visibleApps.forEachIndexed { index, app ->
+                                key(app.packageName) {
+                                    if (index > 0) RowDivider(inset = 16.dp)
+                                    AppToggleRow(app, app.packageName in allowedPackages, context)
                                 }
                             }
-                        }
-                        if (visibleApps.size < filtered.size) {
-                            RowDivider(inset = 16.dp)
-                            SettingRow(
-                                icon = null,
-                                title = "Show all (${filtered.size})",
-                                modifier = Modifier.clickable {
-                                    buzz(Buzz.TICK)
-                                    showAllApps = true
+                            if (visibleApps.size < filtered.size) {
+                                RowDivider(inset = 16.dp)
+                                SettingRow(
+                                    icon = null,
+                                    title = "Show all (${filtered.size})",
+                                    modifier = Modifier.clickable {
+                                        buzz(Buzz.TICK)
+                                        showAllApps = true
+                                    }
+                                ) {
+                                    Text(
+                                        "${filtered.size - visibleApps.size} more",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
-                            ) {
-                                Text(
-                                    "${filtered.size - visibleApps.size} more",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
                             }
                         }
                     }
                 }
+                Footer("Pick the apps you want read aloud.")
             }
-            Footer("Pick the apps you want read aloud.")
         }
     }
 
     if (pickingMode) {
         ChoiceSheet(
             title = "Read Out",
-            options = ReadoutMode.entries.toList(),
+            options = ReadoutMode.entries,
             selected = mode,
             label = { it.label },
             detail = {
                 when (it) {
                     ReadoutMode.SENDER_ONLY -> "Says only the app and who sent it."
-                    ReadoutMode.FULL_MESSAGE -> "Reads the app, sender, and message."
+                    ReadoutMode.FULL_MESSAGE -> "Reads the app, sender and message."
                 }
             },
             onDismiss = { pickingMode = false }
         ) { picked ->
             SpokenNotificationStore.setMode(context, picked)
         }
+    }
+}
+
+@Composable
+private fun AppToggleRow(app: LaunchableApp, checked: Boolean, context: Context) {
+    ToggleRow(null, app.label, "", checked) { next ->
+        SpokenNotificationStore.setPackageAllowed(context, app.packageName, next)
     }
 }
 

@@ -206,9 +206,7 @@ class AutomationEngine private constructor(private val context: Context) {
         override fun onLost(network: Network) { ssid = null; main.post { evaluate() } }
     }
 
-    private fun readFocus(): Boolean =
-        context.getSystemService(NotificationManager::class.java)?.currentInterruptionFilter
-            ?.let { it != NotificationManager.INTERRUPTION_FILTER_ALL && it != NotificationManager.INTERRUPTION_FILTER_UNKNOWN } ?: false
+    private fun readFocus(): Boolean = isDndActive(context)
 
     private var listeningCall = false
     private var listeningSteps = false

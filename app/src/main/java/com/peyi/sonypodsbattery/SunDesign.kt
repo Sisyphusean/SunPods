@@ -263,5 +263,20 @@ internal fun rememberReduceMotion(): Boolean {
     }
 }
 
+/** Increments on each ON_RESUME so permissions granted in Android Settings refresh on return. */
+@Composable
+internal fun rememberResumeTick(): Int {
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    val tick = androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    androidx.compose.runtime.DisposableEffect(lifecycle) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) tick.intValue++
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    return tick.intValue
+}
+
 /** Opens a [Page]; provided by the app shell. */
 internal val LocalOpenPage = staticCompositionLocalOf<(Page) -> Unit> { {} }

@@ -23,7 +23,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -39,9 +38,6 @@ import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 
 /** Controls tab: rules that switch noise control by themselves. */
 @Composable
@@ -49,6 +45,20 @@ internal fun AutomationsCard() {
     val context = LocalContext.current
     var tick by remember { mutableIntStateOf(0) }
     var stepsFor by remember { mutableStateOf(Trigger.WALKING) }
+    val spokenRevision by SpokenNotificationStore.revision.collectAsState()
+    val resumeTick = rememberResumeTick()
+    val spokenSummary = remember(spokenRevision, resumeTick) {
+        val on = SpokenNotificationStore.enabled(context)
+        val granted = SpokenNotificationStore.isListenerGranted(context)
+        val appCount = SpokenNotificationStore.allowedPackages(context).size
+        when {
+            !on -> "Off"
+            !granted -> "Needs access"
+            appCount == 0 -> "No apps"
+            appCount == 1 -> "1 app"
+            else -> "$appCount apps"
+        }
+    }
     val walkLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) AutomationStore.setRule(context, stepsFor, AutomationStore.rule(context, stepsFor).copy(enabled = true))
         tick++
@@ -90,28 +100,6 @@ internal fun AutomationsCard() {
             Footer("A mode for the Wi-Fi you're on, like home or work.")
         }
         Column {
-            val spokenRevision by SpokenNotificationStore.revision.collectAsState()
-            var resumeTick by remember { mutableIntStateOf(0) }
-            val lifecycle = LocalLifecycleOwner.current.lifecycle
-            DisposableEffect(lifecycle) {
-                val observer = LifecycleEventObserver { _, event ->
-                    if (event == Lifecycle.Event.ON_RESUME) resumeTick++
-                }
-                lifecycle.addObserver(observer)
-                onDispose { lifecycle.removeObserver(observer) }
-            }
-            val spokenSummary = remember(spokenRevision, resumeTick) {
-                val on = SpokenNotificationStore.enabled(context)
-                val granted = SpokenNotificationStore.isListenerGranted(context)
-                val appCount = SpokenNotificationStore.allowedPackages(context).size
-                when {
-                    !on -> "Off"
-                    !granted -> "Needs access"
-                    appCount == 0 -> "No apps"
-                    appCount == 1 -> "1 app"
-                    else -> "$appCount apps"
-                }
-            }
             SunCard {
                 var autoPlay by remember { mutableStateOf(AutoPlay.enabled(context)) }
                 ToggleRow(Icons.Rounded.PlayCircle, "Auto Play", "", autoPlay) {

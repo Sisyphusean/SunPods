@@ -8,29 +8,47 @@ import android.os.Bundle
 import android.os.Parcelable
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import java.util.concurrent.Executors
 
 class NotificationReaderService : NotificationListenerService() {
 
     @Volatile
     private var connectedAt: Long = 0L
 
+    private val worker = Executors.newSingleThreadExecutor()
+
     override fun onListenerConnected() {
         super.onListenerConnected()
         connectedAt = System.currentTimeMillis()
-        SpokenNotificationSpeaker.initContext(this)
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?, rankingMap: RankingMap?) {
         val posted = sbn ?: return
         if (!SpokenNotificationStore.enabled(this)) return
+        if (posted.packageName == packageName) return
+        if (posted.packageName !in SpokenNotificationStore.allowedPackages(this)) return
 
-        val snapshot = toSnapshot(posted, rankingMap)
-        val anchor = connectedAt.takeIf { it > 0L } ?: System.currentTimeMillis()
-        SpokenNotifications.onPosted(this, snapshot, anchor)
+        val notification = posted.notification ?: return
+        if ((notification.flags and SpokenNotificationFilter.BLOCKED_FLAGS) != 0) return
+        if (notification.category != null && notification.category in SpokenNotificationFilter.SKIP_CATEGORIES) return
+
+        val importance = resolveImportance(posted.key, rankingMap)
+        if (importance <= NotificationManager.IMPORTANCE_LOW) return
+
+        val anchor = connectedAt.takeIf { it > 0L } ?: (posted.postTime - 1_000L).coerceAtLeast(1L)
+        if (posted.postTime < anchor) return
+
+        worker.execute {
+            val snapshot = runCatching { toSnapshot(posted, importance) }.getOrNull() ?: return@execute
+            SpokenNotifications.onPosted(applicationContext, snapshot, anchor)
+        }
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
-        SpokenNotifications.onRemoved(sbn?.key)
+        val key = sbn?.key ?: return
+        worker.execute {
+            SpokenNotifications.onRemoved(key)
+        }
     }
 
     override fun onListenerDisconnected() {
@@ -40,28 +58,39 @@ class NotificationReaderService : NotificationListenerService() {
     }
 
     override fun onDestroy() {
+        worker.shutdownNow()
         SpokenNotifications.shutdown()
         super.onDestroy()
     }
 
-    private fun toSnapshot(sbn: StatusBarNotification, rankingMap: RankingMap?): NotificationSnapshot {
+    private fun resolveImportance(key: String, rankingMap: RankingMap?): Int {
+        val ranking = Ranking()
+        if (rankingMap == null || !rankingMap.getRanking(key, ranking)) {
+            return NotificationManager.IMPORTANCE_DEFAULT
+        }
+        val effective = ranking.importance
+        val channel = ranking.channel?.importance ?: NotificationManager.IMPORTANCE_UNSPECIFIED
+        return when {
+            effective != NotificationManager.IMPORTANCE_UNSPECIFIED &&
+                channel != NotificationManager.IMPORTANCE_UNSPECIFIED -> minOf(effective, channel)
+            effective != NotificationManager.IMPORTANCE_UNSPECIFIED -> effective
+            channel != NotificationManager.IMPORTANCE_UNSPECIFIED -> channel
+            else -> NotificationManager.IMPORTANCE_DEFAULT
+        }
+    }
+
+    private fun toSnapshot(sbn: StatusBarNotification, importance: Int): NotificationSnapshot {
         val notification = sbn.notification
         val extras = notification.extras ?: Bundle.EMPTY
-
-        val ranking = Ranking()
-        val rawImportance = if (rankingMap != null && rankingMap.getRanking(sbn.key, ranking)) {
-            ranking.channel?.importance ?: ranking.importance
-        } else {
-            NotificationManager.IMPORTANCE_DEFAULT
-        }
-        val importance = if (rawImportance == NotificationManager.IMPORTANCE_UNSPECIFIED) {
-            NotificationManager.IMPORTANCE_DEFAULT
-        } else {
-            rawImportance
-        }
+        val template = extras.getString(Notification.EXTRA_TEMPLATE)
+        val isMediaOrCallStyle = extras.containsKey(Notification.EXTRA_MEDIA_SESSION) ||
+            template == "android.app.Notification\$MediaStyle" ||
+            template == "android.app.Notification\$CallStyle"
 
         val appName = resolveAppLabel(sbn.packageName)
         val selfPerson = parcelableCompat(extras, Notification.EXTRA_MESSAGING_PERSON, Person::class.java)
+        val messagingUser = selfPerson?.name?.toString()
+            ?: extras.getCharSequence(Notification.EXTRA_SELF_DISPLAY_NAME)?.toString()
 
         val messageBundles = parcelableArrayCompat(extras, Notification.EXTRA_MESSAGES)
         val messages = messageBundles.mapNotNull { item ->
@@ -74,7 +103,7 @@ class NotificationReaderService : NotificationListenerService() {
         }
 
         val textLines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
-            ?.map { it.toString() }
+            ?.mapNotNull { it?.toString() }
             .orEmpty()
 
         return NotificationSnapshot(
@@ -85,14 +114,15 @@ class NotificationReaderService : NotificationListenerService() {
             flags = notification.flags,
             category = notification.category,
             importance = importance,
-            template = extras.getString(Notification.EXTRA_TEMPLATE),
+            template = template,
             title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString(),
             text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString(),
             bigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString(),
             conversationTitle = extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString(),
-            messagingUser = selfPerson?.name?.toString(),
+            messagingUser = messagingUser,
             messages = messages,
-            textLines = textLines
+            textLines = textLines,
+            isMediaOrCallStyle = isMediaOrCallStyle
         )
     }
 
