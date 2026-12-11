@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.7.0
+
+Spoken notifications arrive, reading alerts from your chosen apps aloud through your Sony headphones with everything staying on your phone.
+
+**New**
+- Spoken Notifications under Controls > Automations: opt-in on-device text-to-speech readout when your Sony headphones are connected, with App & sender (privacy default) or Full message modes, audio ducking, a Test Readout check, and searchable per-app toggles
+- Smart filtering modelled on Sony Sound Connect: parses MessagingStyle (skipping your own replies) and InboxStyle notifications, cancels queued alerts if dismissed, and stays quiet during calls, Do Not Disturb, Quiet Hours and TalkBack
+
 ## 3.6.0
 
 The WF-1000XM6 earbuds join, in testing: own a pair? Tell us how it goes.
