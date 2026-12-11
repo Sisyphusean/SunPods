@@ -233,8 +233,9 @@ internal val LocalBudArt = staticCompositionLocalOf { budArt(null) }
 internal val LocalActiveDeviceId = staticCompositionLocalOf<String?> { null }
 
 /** Pages one tap deeper than a tab, so each tab stays short. */
-internal enum class Page(val title: String) {
+internal enum class Page(val title: String, val parent: Page? = null) {
     AUTOMATIONS("Automations"),
+    SPOKEN_NOTIFICATIONS("Spoken Notifications", parent = AUTOMATIONS),
     SPEAK_TO_CHAT("Speak-to-Chat"),
     WEARING("Wearing Detection"),
     VOICE_PROMPTS("Voice Prompts"),
