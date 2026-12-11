@@ -2,8 +2,10 @@ package com.peyi.sonypodsbattery
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
+import android.os.Build
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
@@ -11,6 +13,7 @@ import android.view.ViewConfiguration
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.runtime.Composable
@@ -38,7 +41,7 @@ import kotlin.math.abs
  * @param color the earbuds' finish: "black", "silver", "blue", "white", or "pink".
  *   [hero3dColorFor] maps the colour code the earbuds report. Changes crossfade.
  * @param onTap a tap on the hero (the page tells taps from spins).
- * @param device which earbuds/headphones: "xm5" (WF-1000XM5), "c710n" (WF-C710N), or "wh1000xm5" (WH-1000XM5); each has its own finishes.
+ * @param device which earbuds/headphones: e.g. "wf1000xm6", "xm5", "wf1000xm4", "c710n", "wh1000xm6", "wh1000xm5", "wh1000xm4"; each has its own finishes.
  * @param cycleDevices when given (at least two device ids), the hero steps through them in the one
  *   WebView, every [CYCLE_MS] with a soft fade, each in [color]; the next is preloaded. The timer starts
  *   once the first has drawn. Not with reduced motion (animator duration scale 0): the first one stays.
@@ -179,10 +182,29 @@ internal fun Hero3D(
 
 /** The hero's last frame per colour and model, kept in the app's files. */
 private object HeroSnapshots {
+    @Volatile private var cachedApkStamp: Long = -1L
+
+    private fun apkStamp(context: Context): Long {
+        if (cachedApkStamp >= 0L) return cachedApkStamp
+        val stamp = runCatching {
+            val pm = context.packageManager
+            val pkg = context.packageName
+            val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(0))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getPackageInfo(pkg, 0)
+            }
+            info.lastUpdateTime
+        }.getOrDefault(0L)
+        cachedApkStamp = stamp
+        return stamp
+    }
+
     private fun prefix(device: String, color: String, model: String) = if (device == "xm5") "${color}_${model}_" else "${device}_${color}_${model}_"
 
     private fun file(context: Context, device: String, color: String, model: String) =
-        java.io.File(java.io.File(context.filesDir, "hero3d"), "${prefix(device, color, model)}${BuildConfig.VERSION_CODE}.png")
+        java.io.File(java.io.File(context.filesDir, "hero3d"), "${prefix(device, color, model)}${BuildConfig.VERSION_CODE}_${apkStamp(context)}.png")
 
     fun load(context: Context, device: String, color: String, model: String): androidx.compose.ui.graphics.ImageBitmap? {
         val f = file(context, device, color, model)
@@ -431,6 +453,7 @@ private fun createHeroWebView(context: Context, state: Hero3DState, onTap: () ->
     web.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
     with(web.settings) {
         javaScriptEnabled = true
+        cacheMode = WebSettings.LOAD_NO_CACHE
         allowFileAccess = false
         allowContentAccess = false
         domStorageEnabled = false
@@ -442,8 +465,10 @@ private fun createHeroWebView(context: Context, state: Hero3DState, onTap: () ->
     }
     web.webViewClient = object : WebViewClient() {
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse =
-            assets.shouldInterceptRequest(request.url)?.also { it.mimeType = mimeFor(request.url) ?: it.mimeType }
-                ?: blocked()   // offline only: nothing outside the bundled assets loads
+            assets.shouldInterceptRequest(request.url)?.also {
+                it.mimeType = mimeFor(request.url) ?: it.mimeType
+                it.responseHeaders = it.responseHeaders.orEmpty() + ("Cache-Control" to "no-store")
+            } ?: blocked()   // offline only: nothing outside the bundled assets loads
 
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
     }

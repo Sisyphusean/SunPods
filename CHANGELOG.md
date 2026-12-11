@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.6.0
+
+The WF-1000XM6 earbuds join, in testing: own a pair? Tell us how it goes.
+
+**New**
+- WF-1000XM6 support: battery for each earbud and the case, noise cancelling and Ambient Sound with Auto Ambient Sound and Focus on Voice, the ten-band equaliser with its own presets, DSEE Extreme, sound quality mode (including Low Latency LE Audio), touch controls for each earbud, Speak-to-Chat, Single Earbud ANC, wearing detection, the ear-tip fit test, head gestures, LE Audio switching and setup, hear your voice on calls, two devices at once, voice prompts, turn off and reset
+- The WF-1000XM6 in 3D, in matte black and Platinum Silver, with its upright flat-top charging case and setup animations for opening the case and pressing the rear pairing button
+
 ## 3.5.1
 
 Everyday listening fixes and clearer widget pinning help across models.

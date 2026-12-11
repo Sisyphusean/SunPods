@@ -31,7 +31,7 @@ class SimulatedWh1000xm6Test {
         assertTrue(EarbudModel.WH_1000XM6.matchesLe("LE_WH-1000XM6"))
         assertTrue(SonyBatteryClient.isTargetModel("LE_WH-1000XM6"))
         assertEquals(EarbudModel.WH_1000XM5, EarbudModel.fromName("WH-1000XM5"))
-        assertNull(EarbudModel.fromName("WF-1000XM6"))
+        assertEquals(EarbudModel.WF_1000XM6, EarbudModel.fromName("WF-1000XM6"))
         assertTrue(EarbudModel.WH_1000XM6.headphones)
         assertEquals("headphones", EarbudModel.WH_1000XM6.noun)
         assertEquals(0.0, EarbudModel.WH_1000XM6.caseCharges, 0.0)
