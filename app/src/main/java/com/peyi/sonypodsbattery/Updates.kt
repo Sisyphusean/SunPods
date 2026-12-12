@@ -26,7 +26,7 @@ import java.net.URL
 import java.util.concurrent.TimeUnit
 
 /**
- * New versions on GitHub. Every 4 hours in the background, on every app launch, and on foreground
+ * New versions on GitHub. Every 24 hours in the background, on every app launch, and on foreground
  * resume (throttled to 10 minutes with ETag validation), SunPods checks GitHub for the latest
  * release and notifies once per newer version.
  *
@@ -40,7 +40,7 @@ internal object Updates {
     private const val WORK = "update_check"
     private const val CHANNEL = "app_updates"
     private const val NOTE_ID = 4801
-    private const val SCHEDULE_HOURS = 4
+    private const val SCHEDULE_HOURS = 24
     private val checkMutex = Mutex()
 
     /** A published release: its version, its page, and the APK to install, if it has one. */
@@ -70,7 +70,12 @@ internal object Updates {
             ExistingPeriodicWorkPolicy.KEEP
         }
         val request = PeriodicWorkRequestBuilder<UpdateWorker>(SCHEDULE_HOURS.toLong(), TimeUnit.HOURS)
-            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .setConstraints(
+                Constraints.Builder()
+                    .setRequiredNetworkType(NetworkType.CONNECTED)
+                    .setRequiresBatteryNotLow(true)
+                    .build()
+            )
             .build()
         work.enqueueUniquePeriodicWork(WORK, policy, request)
     }

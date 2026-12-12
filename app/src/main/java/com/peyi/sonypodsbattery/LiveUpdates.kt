@@ -54,10 +54,7 @@ internal suspend fun liveTick(context: Context): Boolean {
         ?: return skip("link busy")
     val previous = BatteryStore.load(app)
     val next = stateFrom(app, previous, result, System.currentTimeMillis(), live = true)
-    val changed = next.left != previous.left || next.right != previous.right || next.case != previous.case ||
-        next.leftCharging != previous.leftCharging || next.rightCharging != previous.rightCharging ||
-        next.caseCharging != previous.caseCharging || next.listeningMode != previous.listeningMode ||
-        next.ambientLevel != previous.ambientLevel || next.focusOnVoice != previous.focusOnVoice
+    val changed = next.hasReadingOrModeChangeFrom(previous)
     if (changed) {
         DiagnosticsStore.add(app, "Live update: ${result.raw}")
         BatteryStore.save(app, next)

@@ -45,6 +45,7 @@ class NotificationReaderService : NotificationListenerService() {
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
+        if (!SpokenNotificationStore.enabled(this)) return
         val key = sbn?.key ?: return
         worker.execute {
             SpokenNotifications.onRemoved(key)

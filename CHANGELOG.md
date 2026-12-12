@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.7.1
+
+More reliable LE Audio switching and lower background battery use.
+
+**Fixes**
+- LE Audio switching now confirms both earbuds are paired and connected to avoid one-ear audio
+- Connection Mode updates live and adds a quick fix when only one earbud connects
+- Cut background wakeups from idle widgets, unchanged polls, and update checks
+
 ## 3.7.0
 
 Spoken notifications arrive, reading alerts from your chosen apps aloud through your Sony headphones with everything staying on your phone.

@@ -27,8 +27,14 @@ class BatteryPollingService : Service() {
     private var lastChangeAt = System.currentTimeMillis()
 
     /** Steady levels (buds idle in the case, or a long listen) don't need checking as often. */
-    private fun nextInterval() =
-        if (System.currentTimeMillis() - lastChangeAt > STEADY_AFTER_MS) STEADY_INTERVAL_MS else INTERVAL_MS
+    private fun nextInterval(): Long {
+        val steady = System.currentTimeMillis() - lastChangeAt > STEADY_AFTER_MS
+        if (!steady) return INTERVAL_MS
+        val interactive = runCatching {
+            getSystemService(android.os.PowerManager::class.java)?.isInteractive != false
+        }.getOrDefault(true)
+        return nextPollInterval(steady = true, screenInteractive = interactive)
+    }
     private val poll: Runnable = object : Runnable {
         override fun run() {
             if (!pollingActive || EarbudConnectionStateStore.current(applicationContext) == EarbudConnectionState.DISCONNECTED) return
@@ -41,7 +47,7 @@ class BatteryPollingService : Service() {
                 if (!pollingActive || EarbudConnectionStateStore.current(applicationContext) == EarbudConnectionState.DISCONNECTED) return@launch
                 failures = if (state.status.startsWith("Updated")) 0 else failures + 1
                 val levels = Triple(state.left, state.right, state.case)
-                if (levels != lastLevels || state.leftCharging || state.rightCharging || state.caseCharging) {
+                if (failures == 0 && (levels != lastLevels || state.leftCharging || state.rightCharging || state.caseCharging)) {
                     lastLevels = levels
                     lastChangeAt = System.currentTimeMillis()
                 }
@@ -56,12 +62,13 @@ class BatteryPollingService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val wasActive = pollingActive
         pollingActive = true
-        startAsForeground()
+        if (!wasActive) startAsForeground()
         SpeakToChatGuard.init(applicationContext)
         AutomationEngine.start(applicationContext)
         handler.removeCallbacks(poll)
-        handler.postDelayed(poll, INTERVAL_MS)
+        handler.postDelayed(poll, if (wasActive) nextInterval() else INTERVAL_MS)
         return START_NOT_STICKY
     }
 
@@ -94,8 +101,15 @@ class BatteryPollingService : Service() {
         private const val NOTIFICATION_ID = 2002
         private const val INTERVAL_MS = 5 * 60 * 1000L
         private const val STEADY_INTERVAL_MS = 15 * 60 * 1000L
+        private const val SCREEN_OFF_STEADY_INTERVAL_MS = 30 * 60 * 1000L
         private const val STEADY_AFTER_MS = 20 * 60 * 1000L
         private const val MAX_FAILURES = 3
+
+        internal fun nextPollInterval(steady: Boolean, screenInteractive: Boolean): Long = when {
+            !steady -> INTERVAL_MS
+            screenInteractive -> STEADY_INTERVAL_MS
+            else -> SCREEN_OFF_STEADY_INTERVAL_MS
+        }
 
         fun start(context: Context) {
             try {

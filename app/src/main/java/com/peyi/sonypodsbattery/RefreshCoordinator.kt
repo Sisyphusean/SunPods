@@ -790,14 +790,12 @@ private object SonyCommandCoordinator {
 
         BatteryStore.save(app, state, targetId)
         SingleBudAnc.onRefreshed(app, state)
-        SonyPodsBatteryWidgetUpdater.syncReportedMode(app, AudioMode.fromListeningMode(state.listeningMode))
-        val batteryDataChanged = state.left != previous.left ||
-            state.right != previous.right ||
-            state.case != previous.case ||
-            state.leftCharging != previous.leftCharging ||
-            state.rightCharging != previous.rightCharging ||
-            state.caseCharging != previous.caseCharging
-        if (!command.postInteraction || batteryDataChanged) {
+        val modeSynced = if (!command.automatic || command.a2dpTriggered || state.listeningMode != previous.listeningMode) {
+            SonyPodsBatteryWidgetUpdater.syncReportedMode(app, AudioMode.fromListeningMode(state.listeningMode))
+        } else {
+            false
+        }
+        if (shouldRedrawWidget(previous, state, command.automatic, command.a2dpTriggered, command.postInteraction, modeSynced)) {
             SonyPodsBatteryWidgetUpdater.updateAll(app)
         }
         if (!command.postInteraction) BatteryNotifier.show(app, state)
@@ -957,4 +955,18 @@ private object SonyCommandCoordinator {
 
     @Synchronized
     private fun currentAutomaticWorkGeneration(): Long = automaticWorkGeneration
+}
+
+internal fun shouldRedrawWidget(
+    previous: BatteryState,
+    current: BatteryState,
+    automatic: Boolean,
+    a2dpTriggered: Boolean,
+    postInteraction: Boolean,
+    modeSynced: Boolean
+): Boolean {
+    if (modeSynced || current.hasReadingOrModeChangeFrom(previous)) return true
+    if (postInteraction) return false
+    if (current.status.startsWith("Updated") != previous.status.startsWith("Updated")) return true
+    return !automatic || a2dpTriggered
 }

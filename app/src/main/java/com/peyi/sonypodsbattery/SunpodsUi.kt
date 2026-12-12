@@ -2964,17 +2964,35 @@ private fun CallsGroup(settings: DeviceSettings, vm: SunpodsViewModel) {
     var confirm by remember { mutableStateOf<Boolean?>(null) }
     var switching by remember { mutableStateOf<Boolean?>(null) }
     var tick by remember { mutableStateOf(0) }
+    DisposableEffect(context) {
+        val prefs = EarbudConnectionStateStore.prefs(context)
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == "a2dp_state" || key == "state" || key == "link_event_at") tick++
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    val model = EarbudModel.fromName(settings.modelName) ?: EarbudModel.active
+    val phoneLe = remember { LeAudio.phoneSupports(context) }
+    val leSwitch = settings.leSwitchOffered
     val le = remember(settings.readAt, tick) { LeAudio.anyConnected(context) }
+    val classicUp = remember(settings.readAt, tick) { ClassicRepair.classicConnected(context) }
+    val classicOnly = remember(settings.readAt, tick) { SonyControlSessionManager.classicOnly(context) }
+    val settling = remember(settings.readAt, tick) { SonyControlSessionManager.switchedRecently(context) }
+    LaunchedEffect(settling) { if (settling) { delay(30_000); tick++ } }
+    val leCount by produceState(0, le, leSwitch, settling, classicOnly, model.headphones, tick) {
+        value = if (le && leSwitch && !settling && !classicOnly && !model.headphones) {
+            withContext(Dispatchers.IO) { LeAudio.connectedEarbuds(context).size }
+        } else 0
+    }
+    val effectiveLe = LeSwitchChecks.effectiveLeMode(le, classicUp, settings.leOn)
     val rows = mutableListOf<@Composable () -> Unit>()
     rows += { NavRow(Icons.Rounded.Mic, "Test Your Call Mic", null) { testing = true } }
     if (settings.headGestures != null) rows += {
         ToggleRow(Icons.Rounded.Gesture, "Head Gestures", "", settings.headGestures, vm::setHeadGestures)
     }
-    val phoneLe = remember { LeAudio.phoneSupports(context) }
-    val leSwitch = settings.leSwitchOffered
-    val model = EarbudModel.fromName(settings.modelName) ?: EarbudModel.active
     if (leSwitch && phoneLe) rows += {
-        NavRow(Icons.Rounded.BluetoothAudio, "Connection Mode", if (le) "LE Audio" else "Classic") { choosing = true }
+        NavRow(Icons.Rounded.BluetoothAudio, "Connection Mode", if (effectiveLe) "LE Audio" else "Classic") { choosing = true }
     }
     // Devices that can do LE Audio on a phone that can't: say so instead of hiding it.
     if (leSwitch && !phoneLe) rows += {
@@ -2983,15 +3001,15 @@ private fun CallsGroup(settings: DeviceSettings, vm: SunpodsViewModel) {
     // A switch that didn't complete can leave the device's LE Audio setting on while the phone
     // still uses Classic, which turns off Connect to 2 devices.
     // Repair rows wait until a switch has had time to settle; mid-switch the links are meant to be in flux.
-    val settling = remember(settings.readAt, tick) { SonyControlSessionManager.switchedRecently(context) }
-    LaunchedEffect(settling) { if (settling) { delay(30_000); tick++ } }
     // Set to Classic but not connected at all, as after a switch the phone didn't finish.
-    val classicUp = remember(settings.readAt, tick) { runCatching { context.getSystemService(android.bluetooth.BluetoothManager::class.java)?.adapter?.getProfileConnectionState(android.bluetooth.BluetoothProfile.A2DP) == android.bluetooth.BluetoothProfile.STATE_CONNECTED }.getOrDefault(false) }
-    if (leSwitch && !settling && !le && !classicUp) rows += {
+    if (leSwitch && !settling && LeSwitchChecks.showClassicReconnect(classicOnly, le, classicUp)) rows += {
         NavRow(Icons.Rounded.RestartAlt, "Reconnect Your ${model.titleNoun}", null, note = "Not connected") { switching = false }
     }
+    if (leSwitch && !settling && LeSwitchChecks.showOneEarbudConnected(model, le, leCount, classicOnly, settings.leOn)) rows += {
+        NavRow(Icons.Rounded.RestartAlt, "One Earbud Connected", null, note = "Reconnect both on LE Audio") { switching = true }
+    }
     // The reverse: the device is set to Classic but still holding on to LE Audio.
-    if (leSwitch && !settling && le && (settings.leOn == false || SonyControlSessionManager.classicOnly(context))) rows += {
+    if (leSwitch && !settling && le && (settings.leOn == false || classicOnly)) rows += {
         NavRow(
             Icons.Rounded.RestartAlt,
             "Finishing the Switch to Classic",
@@ -2999,7 +3017,7 @@ private fun CallsGroup(settings: DeviceSettings, vm: SunpodsViewModel) {
             note = if (model.headphones) "Turn them off for 10 seconds, then back on" else "Case them for 10 seconds, then take them out"
         ) { tick++ }
     }
-    if (leSwitch && !settling && settings.leOn == true && !le) rows += {
+    if (leSwitch && !settling && LeSwitchChecks.showFinishClassicSwitch(settings.leOn, le, classicUp, classicOnly)) rows += {
         NavRow(Icons.Rounded.RestartAlt, "Finish Switching to Classic", null, note = "LE Audio is still on") { switching = false }
     }
     Group(
@@ -3015,11 +3033,11 @@ private fun CallsGroup(settings: DeviceSettings, vm: SunpodsViewModel) {
     )
     if (testing) MicTestSheet(onDismiss = { testing = false })
     if (choosing) ChoiceSheet(
-        "Connection Mode", listOf(false, true), le,
+        "Connection Mode", listOf(false, true), effectiveLe,
         label = { if (it) "LE Audio" else "Classic" },
         detail = { if (it) "Clearer calls on phones that support it. Turns off Connect to Two Devices." else "Works with every phone and device. Connect to Two Devices is available." },
         onDismiss = { choosing = false }
-    ) { pick -> if (pick != le) confirm = pick }
+    ) { pick -> if (pick != effectiveLe) confirm = pick }
     confirm?.let { on ->
         AlertDialog(
             onDismissRequest = { confirm = null },
