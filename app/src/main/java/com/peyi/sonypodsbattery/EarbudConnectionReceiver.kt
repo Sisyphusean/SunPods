@@ -152,22 +152,7 @@ class EarbudConnectionReceiver : BroadcastReceiver() {
             DiagnosticsStore.add(context.applicationContext, "ACL disconnected fallback: $deviceLabel")
             SonyControlSessionManager.noteAclDrop(context.applicationContext)
             ClassicRepair.check(context.applicationContext, "Classic link dropped")
-            val pendingResult = goAsync()
-            CoroutineScope(Dispatchers.IO).launch {
-                try {
-                    if (handleInactiveDisconnect(app, matchedSaved)) return@launch
-                    if (stillConnected(context.applicationContext)) {
-                        EarbudConnectionStateStore.touchLink(app)
-                        DiagnosticsStore.add(context.applicationContext, "Ignored disconnect, still connected by another link: $deviceLabel")
-                        return@launch
-                    }
-                    val spot = launch { LastSeenStore.captureAtDisconnect(app, matchedSaved?.id) }
-                    RefreshCoordinator.handleDeviceDisconnected(app, target)
-                    spot.join()
-                } finally {
-                    pendingResult.finish()
-                }
-            }
+            launchDisconnectCheck(app, target, matchedSaved, deviceLabel, markA2dp = false)
             return
         }
 
@@ -199,22 +184,32 @@ class EarbudConnectionReceiver : BroadcastReceiver() {
             RefreshCoordinator.handleA2dpConnected(app, target)
             AutoPlay.onConnected(app)
         } else {
-            val pendingResult = goAsync()
-            CoroutineScope(Dispatchers.IO).launch {
-                try {
-                    if (handleInactiveDisconnect(app, matchedSaved)) return@launch
-                    if (stillConnected(app)) {
-                        EarbudConnectionStateStore.touchLink(app)
-                        DiagnosticsStore.add(app, "Ignored disconnect, still connected by another link: $deviceLabel")
-                        return@launch
-                    }
-                    EarbudConnectionStateStore.markA2dp(app, a2dpState, target)
-                    val spot = launch { LastSeenStore.captureAtDisconnect(app, matchedSaved?.id) }
-                    RefreshCoordinator.handleDeviceDisconnected(app, target)
-                    spot.join()
-                } finally {
-                    pendingResult.finish()
+            launchDisconnectCheck(app, target, matchedSaved, deviceLabel, markA2dp = true)
+        }
+    }
+
+    private fun launchDisconnectCheck(
+        app: Context,
+        target: BluetoothDevice,
+        matchedSaved: SavedDevice?,
+        deviceLabel: String,
+        markA2dp: Boolean
+    ) {
+        val pendingResult = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                if (handleInactiveDisconnect(app, matchedSaved)) return@launch
+                if (stillConnected(app)) {
+                    EarbudConnectionStateStore.touchLink(app)
+                    DiagnosticsStore.add(app, "Ignored disconnect, still connected by another link: $deviceLabel")
+                    return@launch
                 }
+                if (markA2dp) EarbudConnectionStateStore.markA2dp(app, A2dpConnectionState.DISCONNECTED, target)
+                val spot = launch { LastSeenStore.captureAtDisconnect(app, matchedSaved?.id) }
+                RefreshCoordinator.handleDeviceDisconnected(app, target)
+                spot.join()
+            } finally {
+                pendingResult.finish()
             }
         }
     }

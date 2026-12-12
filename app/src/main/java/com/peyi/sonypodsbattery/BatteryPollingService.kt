@@ -29,10 +29,11 @@ class BatteryPollingService : Service() {
     /** Steady levels (buds idle in the case, or a long listen) don't need checking as often. */
     private fun nextInterval(): Long {
         val steady = System.currentTimeMillis() - lastChangeAt > STEADY_AFTER_MS
+        if (!steady) return INTERVAL_MS
         val interactive = runCatching {
             getSystemService(android.os.PowerManager::class.java)?.isInteractive != false
         }.getOrDefault(true)
-        return nextPollInterval(steady, interactive)
+        return nextPollInterval(steady = true, screenInteractive = interactive)
     }
     private val poll: Runnable = object : Runnable {
         override fun run() {
@@ -46,7 +47,7 @@ class BatteryPollingService : Service() {
                 if (!pollingActive || EarbudConnectionStateStore.current(applicationContext) == EarbudConnectionState.DISCONNECTED) return@launch
                 failures = if (state.status.startsWith("Updated")) 0 else failures + 1
                 val levels = Triple(state.left, state.right, state.case)
-                if (levels != lastLevels || state.leftCharging || state.rightCharging || state.caseCharging) {
+                if (failures == 0 && (levels != lastLevels || state.leftCharging || state.rightCharging || state.caseCharging)) {
                     lastLevels = levels
                     lastChangeAt = System.currentTimeMillis()
                 }
@@ -61,12 +62,13 @@ class BatteryPollingService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val wasActive = pollingActive
         pollingActive = true
-        startAsForeground()
+        if (!wasActive) startAsForeground()
         SpeakToChatGuard.init(applicationContext)
         AutomationEngine.start(applicationContext)
         handler.removeCallbacks(poll)
-        handler.postDelayed(poll, INTERVAL_MS)
+        handler.postDelayed(poll, if (wasActive) nextInterval() else INTERVAL_MS)
         return START_NOT_STICKY
     }
 

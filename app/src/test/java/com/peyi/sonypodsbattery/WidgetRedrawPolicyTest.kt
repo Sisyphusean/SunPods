@@ -19,17 +19,17 @@ class WidgetRedrawPolicyTest {
         status = "Updated just now"
     )
 
+    private fun redraw(
+        previous: BatteryState = base,
+        current: BatteryState = base,
+        automatic: Boolean = true,
+        a2dpTriggered: Boolean = false,
+        postInteraction: Boolean = false,
+        modeSynced: Boolean = false
+    ) = shouldRedrawWidget(previous, current, automatic, a2dpTriggered, postInteraction, modeSynced)
+
     @Test fun `unchanged automatic poll skips widget redraw`() {
-        assertFalse(
-            shouldRedrawWidget(
-                previous = base,
-                current = base.copy(updatedAt = 1234L),
-                automatic = true,
-                a2dpTriggered = false,
-                postInteraction = false,
-                modeSynced = false
-            )
-        )
+        assertFalse(redraw(current = base.copy(updatedAt = 1234L)))
     }
 
     @Test fun `automatic poll redraws when battery, charging, mode, or status changes`() {
@@ -45,59 +45,19 @@ class WidgetRedrawPolicyTest {
             base.copy(focusOnVoice = true),
             base.copy(status = "Couldn't reach your earbuds.")
         )
-        changes.forEach { next ->
-            assertTrue(
-                shouldRedrawWidget(
-                    previous = base,
-                    current = next,
-                    automatic = true,
-                    a2dpTriggered = false,
-                    postInteraction = false,
-                    modeSynced = false
-                )
-            )
-        }
-        assertTrue(
-            shouldRedrawWidget(
-                previous = base,
-                current = base,
-                automatic = true,
-                a2dpTriggered = false,
-                postInteraction = false,
-                modeSynced = true
-            )
-        )
+        changes.forEach { next -> assertTrue(redraw(current = next)) }
+        assertTrue(redraw(modeSynced = true))
     }
 
-    @Test fun `manual and connect refreshes always redraw while unchanged postInteraction skips`() {
-        assertTrue(
-            shouldRedrawWidget(
-                previous = base,
-                current = base,
-                automatic = false,
-                a2dpTriggered = false,
-                postInteraction = false,
-                modeSynced = false
-            )
-        )
-        assertTrue(
-            shouldRedrawWidget(
-                previous = base,
-                current = base,
-                automatic = true,
-                a2dpTriggered = true,
-                postInteraction = false,
-                modeSynced = false
-            )
-        )
+    @Test fun `manual and connect refreshes redraw while postInteraction skips status flip`() {
+        assertTrue(redraw(automatic = false))
+        assertTrue(redraw(a2dpTriggered = true))
+        assertFalse(redraw(postInteraction = true))
         assertFalse(
-            shouldRedrawWidget(
-                previous = base,
-                current = base,
-                automatic = true,
-                a2dpTriggered = false,
-                postInteraction = true,
-                modeSynced = false
+            redraw(
+                previous = base.copy(status = "Switched to Noise Cancelling"),
+                current = base.copy(status = "Updated just now"),
+                postInteraction = true
             )
         )
     }

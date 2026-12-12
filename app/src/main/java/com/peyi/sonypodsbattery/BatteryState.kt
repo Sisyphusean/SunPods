@@ -15,7 +15,18 @@ data class BatteryState(
     val updatedAt: Long = 0L,
     val lastCheckedAt: Long = 0L,
     val status: String = "Ready"
-)
+) {
+    fun hasReadingOrModeChangeFrom(previous: BatteryState): Boolean =
+        left != previous.left ||
+            right != previous.right ||
+            case != previous.case ||
+            leftCharging != previous.leftCharging ||
+            rightCharging != previous.rightCharging ||
+            caseCharging != previous.caseCharging ||
+            listeningMode != previous.listeningMode ||
+            ambientLevel != previous.ambientLevel ||
+            focusOnVoice != previous.focusOnVoice
+}
 
 object BatteryStore {
     private const val PREFS = "battery_state"

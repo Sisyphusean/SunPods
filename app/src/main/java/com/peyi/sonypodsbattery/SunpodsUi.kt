@@ -2966,7 +2966,9 @@ private fun CallsGroup(settings: DeviceSettings, vm: SunpodsViewModel) {
     var tick by remember { mutableStateOf(0) }
     DisposableEffect(context) {
         val prefs = EarbudConnectionStateStore.prefs(context)
-        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> tick++ }
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == "a2dp_state" || key == "state" || key == "link_event_at") tick++
+        }
         prefs.registerOnSharedPreferenceChangeListener(listener)
         onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
