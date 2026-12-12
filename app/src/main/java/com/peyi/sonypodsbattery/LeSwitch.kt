@@ -92,6 +92,12 @@ internal object LeSwitchChecks {
 
     fun showClassicReconnect(classicOnly: Boolean, leConnected: Boolean, classicConnected: Boolean): Boolean =
         classicOnly && !leConnected && !classicConnected
+
+    fun showFinishClassicSwitch(leOn: Boolean?, leConnected: Boolean, classicConnected: Boolean, classicOnly: Boolean): Boolean =
+        leOn == true && !leConnected && (classicConnected || classicOnly)
+
+    fun showOneEarbudConnected(model: EarbudModel, leConnected: Boolean, leCount: Int, classicOnly: Boolean, leOn: Boolean?): Boolean =
+        !classicOnly && leOn != false && leConnected && leCount in 1 until expectedLeCount(model)
 }
 
 /**
@@ -145,6 +151,7 @@ internal fun LeSwitchSheet(on: Boolean, settings: DeviceSettings, closeOnSuccess
     /** True when the phone already has all of the earbuds' LE pairings, so switching won't need Shizuku. */
     fun lePairingExists(): Boolean {
         val le = EarbudAddresses.le(context)
+        if (le.isEmpty()) return false
         val bonded = runCatching {
             context.getSystemService(BluetoothManager::class.java)?.adapter?.bondedDevices.orEmpty().map { it.address }
         }.getOrDefault(emptyList())
@@ -173,15 +180,18 @@ internal fun LeSwitchSheet(on: Boolean, settings: DeviceSettings, closeOnSuccess
                 }
             }
             // Levels only exist while connected; without a link "wear both earbuds" would be wrong.
-            val connected = classicConnected(context) || LeAudio.anyConnected(context)
-            if (!connected) { state = Switch.Failed("Your ${model.noun} aren't connected. Reconnect them in Controls > Calls first."); return@launch }
-            if (withContext(Dispatchers.IO) { allLeConnectedNow() } && settings.leOn != false) {
+            val (classicUp, leUp, allLe) = withContext(Dispatchers.IO) {
+                Triple(ClassicRepair.classicConnected(context), LeAudio.anyConnected(context), allLeConnectedNow())
+            }
+            if (!classicUp && !leUp) { state = Switch.Failed("Your ${model.noun} aren't connected. Reconnect them in Controls > Calls first."); return@launch }
+            if (allLe && settings.leOn != false) {
                 SonyControlSessionManager.setClassicOnly(context, false)
                 log("already on LE Audio (all buds connected)")
                 state = Switch.Done("Your ${model.noun} are already on LE Audio.")
                 return@launch
             }
-            if (!readyToSwitch()) {
+            val alreadyLe = leUp && settings.leOn == true
+            if (!alreadyLe && !readyToSwitch()) {
                 state = Switch.Failed(
                     if (model.headphones) "Turn on your headphones and connect them, then try again."
                     else "Wear both earbuds, then try again."
@@ -201,18 +211,19 @@ internal fun LeSwitchSheet(on: Boolean, settings: DeviceSettings, closeOnSuccess
             // Checked again right before the earbuds change: the phone may have closed Shizuku.
             if (ShizukuBluetooth.state() != ShizukuBluetooth.State.READY) { pendingLe = true; state = Switch.PrepareShizuku; return@launch }
             SonyControlSessionManager.setClassicOnly(context, false)
-            if (!switchEarbuds(true)) {
+            if (!alreadyLe && !switchEarbuds(true)) {
                 state = Switch.Failed("Couldn't switch. If Sony Sound Connect is open, close it and try again.")
                 return@launch
             }
+            val hasLePairing = withContext(Dispatchers.IO) { lePairingExists() }
             // A switch to Classic with Shizuku turns LE Audio off for the earbuds; allow it again.
-            if (lePairingExists()) {
+            if (hasLePairing) {
                 val allowed = ShizukuBluetooth.use(context) { sh -> EarbudAddresses.le(context).forEach { log("allow LE $it: ${sh.connectLe(it)}") }; true }
                 if (allowed != true) ShizukuWatch.markPending(context, "connect your ${model.noun} on LE Audio")
             }
             // A phone that has never paired the earbuds' LE side can't reconnect by itself, so go
             // straight to pairing instead of waiting.
-            val firstTime = !lePairingExists()
+            val firstTime = !hasLePairing
             state = Switch.Working(if (firstTime) "Updating your ${model.noun}…" else "Your ${model.noun} are reconnecting. This can take up to a minute.")
             if (waitUntil(if (firstTime) 4_000 else 60_000) { allLeConnectedNow() }) {
                 log("on LE Audio without pairing again")
@@ -288,7 +299,7 @@ internal fun LeSwitchSheet(on: Boolean, settings: DeviceSettings, closeOnSuccess
                 }
                 log("Shizuku couldn't finish the switch, showing the steps")
             } else {
-                if (waitUntil(25_000) { classicConnected(context) && !LeAudio.anyConnected(context) }) {
+                if (waitUntil(25_000) { ClassicRepair.classicConnected(context) && !LeAudio.anyConnected(context) }) {
                     log("on Classic without pairing again")
                     state = Switch.Done("Your ${model.noun} are now on Classic.")
                     return@launch
@@ -301,7 +312,7 @@ internal fun LeSwitchSheet(on: Boolean, settings: DeviceSettings, closeOnSuccess
                         else "Almost done. Put both earbuds in the case, close the lid for 10 seconds, then take them out."
                     )
                 }
-                if (waitUntil(90_000) { classicConnected(context) && !LeAudio.anyConnected(context) }) {
+                if (waitUntil(90_000) { ClassicRepair.classicConnected(context) && !LeAudio.anyConnected(context) }) {
                     log("on Classic without pairing again")
                     state = Switch.Done("Your ${model.noun} are now on Classic.")
                     return@launch
@@ -309,7 +320,7 @@ internal fun LeSwitchSheet(on: Boolean, settings: DeviceSettings, closeOnSuccess
             }
             log("Classic needs a new pairing")
             state = Switch.PairClassic
-            if (waitUntil(10 * 60_000L) { classicConnected(context) }) {
+            if (waitUntil(10 * 60_000L) { ClassicRepair.classicConnected(context) }) {
                 log("on Classic after pairing")
                 state = Switch.Done("Your ${model.noun} are now on Classic.")
             } else {
@@ -636,11 +647,6 @@ private fun Step(n: Int, text: String) {
         Text(text, style = MaterialTheme.typography.bodyMedium)
     }
 }
-
-@SuppressLint("MissingPermission")
-private fun classicConnected(context: Context): Boolean = runCatching {
-    context.getSystemService(BluetoothManager::class.java)?.adapter?.getProfileConnectionState(BluetoothProfile.A2DP) == BluetoothProfile.STATE_CONNECTED
-}.getOrDefault(false)
 
 /**
  * One case-button press pairs both sides. Right after SunPods pairs the earbuds, while they're

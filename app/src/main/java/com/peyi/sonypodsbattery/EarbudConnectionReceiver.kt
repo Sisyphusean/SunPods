@@ -85,6 +85,13 @@ object EarbudConnectionStateStore {
         editor.apply()
     }
 
+    /** Bumps a link timestamp so UI listeners re-evaluate even when state stays CONNECTED. */
+    fun touchLink(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putLong("link_event_at", System.currentTimeMillis())
+            .apply()
+    }
+
     @SuppressLint("MissingPermission")
     fun isTargetDevice(context: Context, device: BluetoothDevice?): Boolean {
         if (device == null) return false
@@ -137,7 +144,6 @@ class EarbudConnectionReceiver : BroadcastReceiver() {
             }
             if (matchedSaved != null) SavedDevices.activateMatching(app, address.ifBlank { null }, name)
             ClassicRepair.check(app, "LE Audio connected while set to Classic")
-            AutoPlay.onConnected(app)
         }
 
         if (action == BluetoothDevice.ACTION_ACL_DISCONNECTED) {
@@ -151,6 +157,7 @@ class EarbudConnectionReceiver : BroadcastReceiver() {
                 try {
                     if (handleInactiveDisconnect(app, matchedSaved)) return@launch
                     if (stillConnected(context.applicationContext)) {
+                        EarbudConnectionStateStore.touchLink(app)
                         DiagnosticsStore.add(context.applicationContext, "Ignored disconnect, still connected by another link: $deviceLabel")
                         return@launch
                     }
@@ -181,12 +188,13 @@ class EarbudConnectionReceiver : BroadcastReceiver() {
         DiagnosticsStore.add(app, "$linkLabel state: $stateLabel $deviceLabel")
         val target = device ?: return
         if (hasSavedDevices && matchedSaved == null) {
-            DiagnosticsStore.add(app, "Ignored A2DP $stateLabel for unregistered device: $deviceLabel")
+            DiagnosticsStore.add(app, "Ignored $linkLabel $stateLabel for unregistered device: $deviceLabel")
             return
         }
         if (a2dpState == A2dpConnectionState.CONNECTED) {
             if (matchedSaved != null) SavedDevices.activateMatching(app, target)
             EarbudConnectionStateStore.markA2dp(app, a2dpState, target)
+            EarbudConnectionStateStore.touchLink(app)
             BatteryStore.markCaseFresh(app, deviceId = matchedSaved?.id)
             RefreshCoordinator.handleA2dpConnected(app, target)
             AutoPlay.onConnected(app)
@@ -196,6 +204,7 @@ class EarbudConnectionReceiver : BroadcastReceiver() {
                 try {
                     if (handleInactiveDisconnect(app, matchedSaved)) return@launch
                     if (stillConnected(app)) {
+                        EarbudConnectionStateStore.touchLink(app)
                         DiagnosticsStore.add(app, "Ignored disconnect, still connected by another link: $deviceLabel")
                         return@launch
                     }

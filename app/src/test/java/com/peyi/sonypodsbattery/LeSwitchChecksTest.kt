@@ -39,4 +39,19 @@ class LeSwitchChecksTest {
         assertFalse(LeSwitchChecks.showClassicReconnect(classicOnly = true, leConnected = true, classicConnected = false))
         assertFalse(LeSwitchChecks.showClassicReconnect(classicOnly = true, leConnected = false, classicConnected = true))
     }
+
+    @Test fun `showFinishClassicSwitch hides for disconnected LE Audio users`() {
+        assertFalse(LeSwitchChecks.showFinishClassicSwitch(leOn = true, leConnected = false, classicConnected = false, classicOnly = false))
+        assertTrue(LeSwitchChecks.showFinishClassicSwitch(leOn = true, leConnected = false, classicConnected = true, classicOnly = false))
+        assertTrue(LeSwitchChecks.showFinishClassicSwitch(leOn = true, leConnected = false, classicConnected = false, classicOnly = true))
+        assertFalse(LeSwitchChecks.showFinishClassicSwitch(leOn = true, leConnected = true, classicConnected = true, classicOnly = true))
+    }
+
+    @Test fun `showOneEarbudConnected only shows on partial LE earbud link when not switching to Classic`() {
+        assertTrue(LeSwitchChecks.showOneEarbudConnected(EarbudModel.WF_1000XM5, leConnected = true, leCount = 1, classicOnly = false, leOn = true))
+        assertFalse(LeSwitchChecks.showOneEarbudConnected(EarbudModel.WF_1000XM5, leConnected = true, leCount = 2, classicOnly = false, leOn = true))
+        assertFalse(LeSwitchChecks.showOneEarbudConnected(EarbudModel.WF_1000XM5, leConnected = true, leCount = 1, classicOnly = true, leOn = true))
+        assertFalse(LeSwitchChecks.showOneEarbudConnected(EarbudModel.WF_1000XM5, leConnected = true, leCount = 1, classicOnly = false, leOn = false))
+        assertFalse(LeSwitchChecks.showOneEarbudConnected(EarbudModel.WH_1000XM6, leConnected = true, leCount = 1, classicOnly = false, leOn = true))
+    }
 }

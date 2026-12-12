@@ -75,7 +75,10 @@ class ShellBluetoothService : IShellBluetooth.Stub() {
     }
 
     override fun bondState(address: String): Int =
-        runCatching { device(address).bondState }.getOrDefault(BluetoothDevice.BOND_NONE)
+        runCatching {
+            val d = if (EarbudAddresses.isRandom(address)) leDevice(address) else device(address)
+            d.bondState
+        }.getOrDefault(BluetoothDevice.BOND_NONE)
 
     override fun connectLe(address: String): String = report {
         val lea = proxy(PROFILE_LE_AUDIO)
@@ -135,8 +138,7 @@ class ShellBluetoothService : IShellBluetooth.Stub() {
     /** LE addresses whose top two bits are set are random static; others are public. */
     private fun leDevice(address: String): BluetoothDevice {
         adapter().bondedDevices.firstOrNull { it.address.equals(address, ignoreCase = true) }?.let { return it }
-        val random = (address.substring(0, 2).toInt(16) and 0xC0) == 0xC0
-        return adapter().getRemoteLeDevice(address.uppercase(), if (random) BluetoothDevice.ADDRESS_TYPE_RANDOM else BluetoothDevice.ADDRESS_TYPE_PUBLIC)
+        return adapter().getRemoteLeDevice(address.uppercase(), if (EarbudAddresses.isRandom(address)) BluetoothDevice.ADDRESS_TYPE_RANDOM else BluetoothDevice.ADDRESS_TYPE_PUBLIC)
     }
 
     private fun proxy(profile: Int): BluetoothProfile {
