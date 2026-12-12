@@ -9,7 +9,7 @@ Fixes for LE Audio dual-earbud pairing and connection state accuracy.
 - Shell Bluetooth LE connect and drop helpers now preserve random LE address flags when targeting unbonded earbuds
 - Controls > Calls Connection Mode stays live on Bluetooth link changes and no longer shows a Classic reconnect prompt to LE Audio users
 - Added a quick reconnect row when only one earbud connects over LE Audio, and separated LE Audio vs A2DP state labels in diagnostics
-- Reduced background battery wakeups by disabling 30-minute idle widget polls and skipping widget redraws when background checks see unchanged battery and mode
+- Reduced background battery wakeups by disabling 30-minute idle widget polls, skipping widget redraws when background checks see unchanged battery and mode, switching background update checks to 24h (when battery is not low), and stretching steady screen-off polling to 30 minutes
 
 ## 3.7.0
 

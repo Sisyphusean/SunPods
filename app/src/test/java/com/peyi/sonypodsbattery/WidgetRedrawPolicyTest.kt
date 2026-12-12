@@ -1,5 +1,6 @@
 package com.peyi.sonypodsbattery
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -99,5 +100,12 @@ class WidgetRedrawPolicyTest {
                 modeSynced = false
             )
         )
+    }
+
+    @Test fun `polling interval stretches to 30 minutes when steady and screen is off`() {
+        assertEquals(5 * 60 * 1000L, BatteryPollingService.nextPollInterval(steady = false, screenInteractive = true))
+        assertEquals(5 * 60 * 1000L, BatteryPollingService.nextPollInterval(steady = false, screenInteractive = false))
+        assertEquals(15 * 60 * 1000L, BatteryPollingService.nextPollInterval(steady = true, screenInteractive = true))
+        assertEquals(30 * 60 * 1000L, BatteryPollingService.nextPollInterval(steady = true, screenInteractive = false))
     }
 }

@@ -27,8 +27,13 @@ class BatteryPollingService : Service() {
     private var lastChangeAt = System.currentTimeMillis()
 
     /** Steady levels (buds idle in the case, or a long listen) don't need checking as often. */
-    private fun nextInterval() =
-        if (System.currentTimeMillis() - lastChangeAt > STEADY_AFTER_MS) STEADY_INTERVAL_MS else INTERVAL_MS
+    private fun nextInterval(): Long {
+        val steady = System.currentTimeMillis() - lastChangeAt > STEADY_AFTER_MS
+        val interactive = runCatching {
+            getSystemService(android.os.PowerManager::class.java)?.isInteractive != false
+        }.getOrDefault(true)
+        return nextPollInterval(steady, interactive)
+    }
     private val poll: Runnable = object : Runnable {
         override fun run() {
             if (!pollingActive || EarbudConnectionStateStore.current(applicationContext) == EarbudConnectionState.DISCONNECTED) return
@@ -94,8 +99,15 @@ class BatteryPollingService : Service() {
         private const val NOTIFICATION_ID = 2002
         private const val INTERVAL_MS = 5 * 60 * 1000L
         private const val STEADY_INTERVAL_MS = 15 * 60 * 1000L
+        private const val SCREEN_OFF_STEADY_INTERVAL_MS = 30 * 60 * 1000L
         private const val STEADY_AFTER_MS = 20 * 60 * 1000L
         private const val MAX_FAILURES = 3
+
+        internal fun nextPollInterval(steady: Boolean, screenInteractive: Boolean): Long = when {
+            !steady -> INTERVAL_MS
+            screenInteractive -> STEADY_INTERVAL_MS
+            else -> SCREEN_OFF_STEADY_INTERVAL_MS
+        }
 
         fun start(context: Context) {
             try {
