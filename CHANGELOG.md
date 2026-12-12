@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.7.1
+
+Fixes for LE Audio dual-earbud pairing and connection state accuracy.
+
+**Fixes**
+- LE Audio switching now verifies both earbuds are paired and connected over LE Audio before declaring success, preventing one-ear audio when only one earbud is bonded
+- Shell Bluetooth LE connect and drop helpers now preserve random LE address flags when targeting unbonded earbuds
+- Controls > Calls Connection Mode stays live on Bluetooth link changes and no longer shows a Classic reconnect prompt to LE Audio users
+- Added a quick reconnect row when only one earbud connects over LE Audio, and separated LE Audio vs A2DP state labels in diagnostics
+
 ## 3.7.0
 
 Spoken notifications arrive, reading alerts from your chosen apps aloud through your Sony headphones with everything staying on your phone.

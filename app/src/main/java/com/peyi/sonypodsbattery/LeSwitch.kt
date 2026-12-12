@@ -74,6 +74,26 @@ internal object EarbudAddresses {
     fun isRandom(address: String) = (address.take(2).toIntOrNull(16) ?: 0) and 0xC0 == 0xC0
 }
 
+/** Pure decision helpers for LE Audio switching and UI mode state. */
+internal object LeSwitchChecks {
+    fun allLePaired(leAddresses: List<String>, bondedAddresses: Collection<String>): Boolean =
+        leAddresses.isNotEmpty() && leAddresses.all { addr -> bondedAddresses.any { it.equals(addr, ignoreCase = true) } }
+
+    fun expectedLeCount(model: EarbudModel): Int = if (model.headphones) 1 else 2
+
+    fun allLeConnected(connectedCount: Int, model: EarbudModel): Boolean =
+        connectedCount >= expectedLeCount(model)
+
+    fun effectiveLeMode(leConnected: Boolean, classicConnected: Boolean, savedLeOn: Boolean?): Boolean = when {
+        leConnected -> true
+        classicConnected -> false
+        else -> savedLeOn == true
+    }
+
+    fun showClassicReconnect(classicOnly: Boolean, leConnected: Boolean, classicConnected: Boolean): Boolean =
+        classicOnly && !leConnected && !classicConnected
+}
+
 /**
  * Switches the earbuds between Classic and LE Audio the way Sound Connect does: confirm the change
  * with the earbuds, let them reconnect, and if the phone needs a new pairing for the new mode, pair
@@ -122,14 +142,16 @@ internal fun LeSwitchSheet(on: Boolean, settings: DeviceSettings, closeOnSuccess
                 .also { log("asked for ${if (target) "LE Audio" else "Classic"}: ${if (it) "earbuds confirmed" else "not taken"}") }
         }.getOrDefault(false)
 
-    /** True when the phone already has the earbuds' LE pairing, so switching won't need Shizuku. */
+    /** True when the phone already has all of the earbuds' LE pairings, so switching won't need Shizuku. */
     fun lePairingExists(): Boolean {
         val le = EarbudAddresses.le(context)
-        if (le.isEmpty()) return false
-        return runCatching {
-            context.getSystemService(BluetoothManager::class.java)?.adapter?.bondedDevices.orEmpty().any { d -> le.any { it.equals(d.address, true) } }
-        }.getOrDefault(false)
+        val bonded = runCatching {
+            context.getSystemService(BluetoothManager::class.java)?.adapter?.bondedDevices.orEmpty().map { it.address }
+        }.getOrDefault(emptyList())
+        return LeSwitchChecks.allLePaired(le, bonded)
     }
+
+    fun allLeConnectedNow(): Boolean = LeSwitchChecks.allLeConnected(LeAudio.connectedEarbuds(context).size, model)
 
     fun readyToSwitch(): Boolean = BatteryStore.load(context).let {
         if (model.headphones) (it.left ?: 0) in 1..100
@@ -153,6 +175,12 @@ internal fun LeSwitchSheet(on: Boolean, settings: DeviceSettings, closeOnSuccess
             // Levels only exist while connected; without a link "wear both earbuds" would be wrong.
             val connected = classicConnected(context) || LeAudio.anyConnected(context)
             if (!connected) { state = Switch.Failed("Your ${model.noun} aren't connected. Reconnect them in Controls > Calls first."); return@launch }
+            if (withContext(Dispatchers.IO) { allLeConnectedNow() } && settings.leOn != false) {
+                SonyControlSessionManager.setClassicOnly(context, false)
+                log("already on LE Audio (all buds connected)")
+                state = Switch.Done("Your ${model.noun} are already on LE Audio.")
+                return@launch
+            }
             if (!readyToSwitch()) {
                 state = Switch.Failed(
                     if (model.headphones) "Turn on your headphones and connect them, then try again."
@@ -186,14 +214,14 @@ internal fun LeSwitchSheet(on: Boolean, settings: DeviceSettings, closeOnSuccess
             // straight to pairing instead of waiting.
             val firstTime = !lePairingExists()
             state = Switch.Working(if (firstTime) "Updating your ${model.noun}…" else "Your ${model.noun} are reconnecting. This can take up to a minute.")
-            if (waitUntil(if (firstTime) 4_000 else 60_000) { LeAudio.anyConnected(context) }) {
+            if (waitUntil(if (firstTime) 4_000 else 60_000) { allLeConnectedNow() }) {
                 log("on LE Audio without pairing again")
                 state = Switch.Done("Your ${model.noun} are now on LE Audio.")
                 return@launch
             }
             log("LE Audio needs a new pairing (Shizuku ${ShizukuBluetooth.state()})")
             state = Switch.PairLe
-            if (waitUntil(10 * 60_000L) { LeAudio.anyConnected(context) }) {
+            if (waitUntil(10 * 60_000L) { allLeConnectedNow() }) {
                 log("on LE Audio after pairing")
                 state = Switch.Done(if (closeOnSuccess) "Your ${model.noun} are now on LE Audio." else "Your ${model.noun} are now on LE Audio. Test your call mic to hear the difference.")
             } else {

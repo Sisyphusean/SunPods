@@ -79,7 +79,7 @@ class ShellBluetoothService : IShellBluetooth.Stub() {
 
     override fun connectLe(address: String): String = report {
         val lea = proxy(PROFILE_LE_AUDIO)
-        val d = device(address)
+        val d = leDevice(address)
         val policy = lea.javaClass.getMethod("setConnectionPolicy", BluetoothDevice::class.java, Int::class.javaPrimitiveType).invoke(lea, d, POLICY_ALLOWED)
         val connect = runCatching { lea.javaClass.getMethod("connect", BluetoothDevice::class.java).invoke(lea, d) }.getOrElse { "n/a" }
         "policy: $policy, connect: $connect"
@@ -97,7 +97,7 @@ class ShellBluetoothService : IShellBluetooth.Stub() {
 
     override fun dropLe(address: String): String = report {
         val lea = proxy(PROFILE_LE_AUDIO)
-        val d = device(address)
+        val d = leDevice(address)
         val policy = lea.javaClass.getMethod("setConnectionPolicy", BluetoothDevice::class.java, Int::class.javaPrimitiveType).invoke(lea, d, POLICY_FORBIDDEN)
         val disconnect = runCatching { lea.javaClass.getMethod("disconnect", BluetoothDevice::class.java).invoke(lea, d) }.getOrElse { "n/a" }
         "policy: $policy, disconnect: $disconnect"

@@ -2964,7 +2964,19 @@ private fun CallsGroup(settings: DeviceSettings, vm: SunpodsViewModel) {
     var confirm by remember { mutableStateOf<Boolean?>(null) }
     var switching by remember { mutableStateOf<Boolean?>(null) }
     var tick by remember { mutableStateOf(0) }
+    DisposableEffect(context) {
+        val prefs = EarbudConnectionStateStore.prefs(context)
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> tick++ }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
     val le = remember(settings.readAt, tick) { LeAudio.anyConnected(context) }
+    var leCount by remember { mutableStateOf(0) }
+    LaunchedEffect(le, tick) {
+        leCount = if (le) withContext(Dispatchers.IO) { LeAudio.connectedEarbuds(context).size } else 0
+    }
+    val classicUp = remember(settings.readAt, tick) { runCatching { context.getSystemService(android.bluetooth.BluetoothManager::class.java)?.adapter?.getProfileConnectionState(android.bluetooth.BluetoothProfile.A2DP) == android.bluetooth.BluetoothProfile.STATE_CONNECTED }.getOrDefault(false) }
+    val effectiveLe = LeSwitchChecks.effectiveLeMode(le, classicUp, settings.leOn)
     val rows = mutableListOf<@Composable () -> Unit>()
     rows += { NavRow(Icons.Rounded.Mic, "Test Your Call Mic", null) { testing = true } }
     if (settings.headGestures != null) rows += {
@@ -2974,7 +2986,7 @@ private fun CallsGroup(settings: DeviceSettings, vm: SunpodsViewModel) {
     val leSwitch = settings.leSwitchOffered
     val model = EarbudModel.fromName(settings.modelName) ?: EarbudModel.active
     if (leSwitch && phoneLe) rows += {
-        NavRow(Icons.Rounded.BluetoothAudio, "Connection Mode", if (le) "LE Audio" else "Classic") { choosing = true }
+        NavRow(Icons.Rounded.BluetoothAudio, "Connection Mode", if (effectiveLe) "LE Audio" else "Classic") { choosing = true }
     }
     // Devices that can do LE Audio on a phone that can't: say so instead of hiding it.
     if (leSwitch && !phoneLe) rows += {
@@ -2986,9 +2998,11 @@ private fun CallsGroup(settings: DeviceSettings, vm: SunpodsViewModel) {
     val settling = remember(settings.readAt, tick) { SonyControlSessionManager.switchedRecently(context) }
     LaunchedEffect(settling) { if (settling) { delay(30_000); tick++ } }
     // Set to Classic but not connected at all, as after a switch the phone didn't finish.
-    val classicUp = remember(settings.readAt, tick) { runCatching { context.getSystemService(android.bluetooth.BluetoothManager::class.java)?.adapter?.getProfileConnectionState(android.bluetooth.BluetoothProfile.A2DP) == android.bluetooth.BluetoothProfile.STATE_CONNECTED }.getOrDefault(false) }
-    if (leSwitch && !settling && !le && !classicUp) rows += {
+    if (leSwitch && !settling && LeSwitchChecks.showClassicReconnect(SonyControlSessionManager.classicOnly(context), le, classicUp)) rows += {
         NavRow(Icons.Rounded.RestartAlt, "Reconnect Your ${model.titleNoun}", null, note = "Not connected") { switching = false }
+    }
+    if (leSwitch && !settling && !model.headphones && le && leCount == 1) rows += {
+        NavRow(Icons.Rounded.RestartAlt, "One Earbud Connected", null, note = "Reconnect both on LE Audio") { switching = true }
     }
     // The reverse: the device is set to Classic but still holding on to LE Audio.
     if (leSwitch && !settling && le && (settings.leOn == false || SonyControlSessionManager.classicOnly(context))) rows += {
@@ -3015,11 +3029,11 @@ private fun CallsGroup(settings: DeviceSettings, vm: SunpodsViewModel) {
     )
     if (testing) MicTestSheet(onDismiss = { testing = false })
     if (choosing) ChoiceSheet(
-        "Connection Mode", listOf(false, true), le,
+        "Connection Mode", listOf(false, true), effectiveLe,
         label = { if (it) "LE Audio" else "Classic" },
         detail = { if (it) "Clearer calls on phones that support it. Turns off Connect to Two Devices." else "Works with every phone and device. Connect to Two Devices is available." },
         onDismiss = { choosing = false }
-    ) { pick -> if (pick != le) confirm = pick }
+    ) { pick -> if (pick != effectiveLe) confirm = pick }
     confirm?.let { on ->
         AlertDialog(
             onDismissRequest = { confirm = null },

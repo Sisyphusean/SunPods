@@ -177,7 +177,8 @@ class EarbudConnectionReceiver : BroadcastReceiver() {
             else -> return
         }
         val stateLabel = a2dpState.name
-        DiagnosticsStore.add(app, "A2DP state: $stateLabel $deviceLabel")
+        val linkLabel = if (action == LE_AUDIO_CONNECTION_STATE_CHANGED) "LE Audio" else "A2DP"
+        DiagnosticsStore.add(app, "$linkLabel state: $stateLabel $deviceLabel")
         val target = device ?: return
         if (hasSavedDevices && matchedSaved == null) {
             DiagnosticsStore.add(app, "Ignored A2DP $stateLabel for unregistered device: $deviceLabel")
