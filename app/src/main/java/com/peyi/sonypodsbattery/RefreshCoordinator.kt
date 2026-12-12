@@ -790,14 +790,8 @@ private object SonyCommandCoordinator {
 
         BatteryStore.save(app, state, targetId)
         SingleBudAnc.onRefreshed(app, state)
-        SonyPodsBatteryWidgetUpdater.syncReportedMode(app, AudioMode.fromListeningMode(state.listeningMode))
-        val batteryDataChanged = state.left != previous.left ||
-            state.right != previous.right ||
-            state.case != previous.case ||
-            state.leftCharging != previous.leftCharging ||
-            state.rightCharging != previous.rightCharging ||
-            state.caseCharging != previous.caseCharging
-        if (!command.postInteraction || batteryDataChanged) {
+        val modeSynced = SonyPodsBatteryWidgetUpdater.syncReportedMode(app, AudioMode.fromListeningMode(state.listeningMode))
+        if (shouldRedrawWidget(previous, state, command.automatic, command.a2dpTriggered, command.postInteraction, modeSynced)) {
             SonyPodsBatteryWidgetUpdater.updateAll(app)
         }
         if (!command.postInteraction) BatteryNotifier.show(app, state)
@@ -957,4 +951,28 @@ private object SonyCommandCoordinator {
 
     @Synchronized
     private fun currentAutomaticWorkGeneration(): Long = automaticWorkGeneration
+}
+
+internal fun shouldRedrawWidget(
+    previous: BatteryState,
+    current: BatteryState,
+    automatic: Boolean,
+    a2dpTriggered: Boolean,
+    postInteraction: Boolean,
+    modeSynced: Boolean
+): Boolean {
+    val changed = modeSynced ||
+        current.left != previous.left ||
+        current.right != previous.right ||
+        current.case != previous.case ||
+        current.leftCharging != previous.leftCharging ||
+        current.rightCharging != previous.rightCharging ||
+        current.caseCharging != previous.caseCharging ||
+        current.listeningMode != previous.listeningMode ||
+        current.ambientLevel != previous.ambientLevel ||
+        current.focusOnVoice != previous.focusOnVoice ||
+        current.status.startsWith("Updated") != previous.status.startsWith("Updated")
+    if (changed) return true
+    if (postInteraction) return false
+    return !automatic || a2dpTriggered
 }
