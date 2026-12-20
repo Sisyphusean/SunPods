@@ -1,11 +1,11 @@
 # SunPods
 
-An unofficial, free and open source companion app for the Sony WF-1000XM5, WF-1000XM6, WF-1000XM4, WF-C710N, WH-1000XM5, WH-1000XM6 and WH-1000XM4 on Android.
+An unofficial, free, source-available companion app for the Sony WF-1000XM5, WF-1000XM6, WF-1000XM4, WF-C710N, WH-1000XM5, WH-1000XM6 and WH-1000XM4 on Android.
 Not made by or affiliated with Sony.
 
 [![Build](https://github.com/Sisyphusean/SunPods/actions/workflows/android.yml/badge.svg)](https://github.com/Sisyphusean/SunPods/actions/workflows/android.yml)
 [![Latest release](https://img.shields.io/github/v/release/Sisyphusean/SunPods)](https://github.com/Sisyphusean/SunPods/releases/latest)
-[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/license-MITNC--1.0-blue.svg)](LICENSE)
 
 <p align="center">
   <img src="docs/home.png" alt="Home: the earbuds, noise control and battery for each earbud and the case" width="240">
@@ -96,5 +96,5 @@ The protocol work behind SunPods was checked against [Gadgetbridge](https://code
 (AGPL-3.0-or-later) and SonyBridge (MIT); no code from either is included. LE Audio switching relies
 on [Shizuku](https://github.com/RikkaApps/Shizuku). The earbud, headphone and case 3D models were built for this project.
 
-GPL-3.0 licensed; see [LICENSE](LICENSE). Sony, WF-1000XM5 and Sony's other product names are
+Licensed under MIT + NO CLAUDE (MITNC-1.0); see [LICENSE](LICENSE). Sony, WF-1000XM5 and Sony's other product names are
 trademarks of Sony Group Corporation, used here only to say what this software works with.

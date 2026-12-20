@@ -2596,7 +2596,7 @@ private fun HelpPage(onShareDiagnostics: () -> Unit, onOpenBluetoothSettings: ()
             }
         ),
         inset = 16.dp,
-        footer = "Free and open source under the GPL-3.0. No account, and nothing leaves your phone except the update check."
+        footer = "Source available under MIT + NO CLAUDE (MITNC-1.0). No account, and nothing leaves your phone except the update check."
     )
 }
 
