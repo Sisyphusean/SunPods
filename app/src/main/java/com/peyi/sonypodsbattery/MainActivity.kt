@@ -185,6 +185,7 @@ class MainActivity : ComponentActivity() {
         StartupLog.mark("resume")
         hasPermission = hasBluetoothPermission()
         vm.reloadCached()
+        if (SpokenNotificationStore.enabled(this)) NotificationBridge.syncConfigAsync(this)
         vm.checkUpdates()
         if (!onboarding && hasPermission) vm.refreshIfStale()
         StartupLog.mark("resume done")

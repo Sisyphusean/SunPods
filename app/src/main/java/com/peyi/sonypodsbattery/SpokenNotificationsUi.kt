@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
-import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,6 +17,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RecordVoiceOver
@@ -36,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -45,6 +46,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val INITIAL_APP_LIMIT = 20
@@ -64,14 +66,23 @@ internal fun SpokenNotificationsPage() {
     val enabled = remember(revision) { SpokenNotificationStore.enabled(context) }
     val mode = remember(revision) { SpokenNotificationStore.mode(context) }
     val allowedPackages = remember(revision) { SpokenNotificationStore.allowedPackages(context) }
-    val listenerGranted = remember(resumeTick) { SpokenNotificationStore.isListenerGranted(context) }
+    val helperInstalled = remember(resumeTick) { NotificationBridge.isHelperInstalled(context) }
+    val listenerGranted = remember(resumeTick, helperInstalled) {
+        helperInstalled && SpokenNotificationStore.isListenerGranted(context)
+    }
 
+    val scope = rememberCoroutineScope()
+    var helperBusy by remember { mutableStateOf(false) }
+    var helperError by remember { mutableStateOf<String?>(null) }
     var pickingMode by remember { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var showAllApps by rememberSaveable { mutableStateOf(false) }
     var apps by remember { mutableStateOf<List<LaunchableApp>?>(null) }
 
-    LaunchedEffect(enabled) {
+    LaunchedEffect(enabled, resumeTick, helperInstalled) {
+        if (helperInstalled && enabled) {
+            withContext(Dispatchers.IO) { NotificationBridge.syncConfig(context) }
+        }
         if (enabled && apps == null) {
             apps = withContext(Dispatchers.IO) {
                 loadLaunchableApps(context, allowedPackages)
@@ -84,22 +95,65 @@ internal fun SpokenNotificationsPage() {
             ToggleRow(Icons.Rounded.NotificationsActive, "Spoken Notifications", "", enabled) { on ->
                 SpokenNotificationStore.setEnabled(context, on)
             }
-            AnimatedVisibility(enabled && !listenerGranted, enter = revealIn(), exit = revealOut()) {
+            AnimatedVisibility(enabled && !helperInstalled, enter = revealIn(), exit = revealOut()) {
+                Column {
+                    RowDivider()
+                    NavRow(
+                        icon = Icons.Rounded.Download,
+                        title = if (helperBusy) "Downloading Helper..." else "Install Helper App",
+                        value = "Required",
+                        note = helperError ?: "Adds the optional SunPods Notifications helper"
+                    ) {
+                        if (helperBusy) return@NavRow
+                        buzz(Buzz.TICK)
+                        helperError = null
+                        if (!SelfUpdate.canInstall(context)) {
+                            SelfUpdate.openInstallPermission(context)
+                            return@NavRow
+                        }
+                        scope.launch {
+                            val url = Updates.helperApkUrl(context)
+                                ?: Updates.latest()?.helperApk
+                            if (url == null) {
+                                Updates.open(context, Updates.RELEASES_PAGE)
+                                return@launch
+                            }
+                            helperBusy = true
+                            val file = runCatching {
+                                SelfUpdate.download(context, url, "SunPods-Notifications.apk") {}
+                            }.getOrNull()
+                            helperBusy = false
+                            if (file == null) {
+                                helperError = "Couldn't download helper. Tap to retry."
+                                return@launch
+                            }
+                            if (!SelfUpdate.isGenuineHelper(context, file)) {
+                                file.delete()
+                                helperError = "Helper download didn't match this app's key."
+                                return@launch
+                            }
+                            runCatching { SelfUpdate.installHelper(context, file) }
+                                .onFailure { helperError = "Couldn't start install. Try again." }
+                        }
+                    }
+                }
+            }
+            AnimatedVisibility(enabled && helperInstalled && !listenerGranted, enter = revealIn(), exit = revealOut()) {
                 Column {
                     RowDivider()
                     NavRow(
                         icon = Icons.Rounded.VerifiedUser,
                         title = "Allow Notification Access",
                         value = "Required",
-                        note = "Turn on in Android Settings"
+                        note = "Turn on SunPods Notifications in Settings"
                     ) {
                         buzz(Buzz.TICK)
-                        openNotificationListenerSettings(context)
+                        NotificationBridge.openListenerSettings(context)
                     }
                 }
             }
         }
-        Footer("Reads alerts aloud on your Sony ${EarbudModel.active.noun}. Everything stays on this phone.")
+        Footer("Reads alerts aloud via the optional SunPods Notifications helper. Everything stays on this phone.")
     }
 
     AnimatedVisibility(enabled, enter = revealIn(), exit = revealOut()) {
@@ -219,12 +273,6 @@ private fun AppToggleRow(app: LaunchableApp, checked: Boolean, context: Context)
     ToggleRow(null, app.label, "", checked) { next ->
         SpokenNotificationStore.setPackageAllowed(context, app.packageName, next)
     }
-}
-
-private fun openNotificationListenerSettings(context: Context) {
-    val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
-        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    runCatching { context.startActivity(intent) }
 }
 
 private fun loadLaunchableApps(context: Context, initialAllowed: Set<String>): List<LaunchableApp> {

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Signature permission: only SunPods builds signed with the same key can talk to this helper. -->
+    <permission
+        android:name="com.peyi.sonypodsbattery.permission.NOTIFICATION_BRIDGE"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="com.peyi.sonypodsbattery.permission.NOTIFICATION_BRIDGE" />
+
+    <queries>
+        <package android:name="com.peyi.sonypodsbattery" />
+        <package android:name="com.peyi.sonypodsbattery.debug" />
+        <package android:name="com.peyi.sonypodsbattery.bench" />
+    </queries>
+
+    <application
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:label="@string/app_name"
+        android:supportsRtl="true">
+
+        <service
+            android:name=".NotificationReaderService"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <provider
+            android:name=".NotificationBridgeProvider"
+            android:authorities="com.peyi.sonypodsbattery.notifier.bridge"
+            android:exported="true"
+            android:permission="com.peyi.sonypodsbattery.permission.NOTIFICATION_BRIDGE" />
+    </application>
+</manifest>

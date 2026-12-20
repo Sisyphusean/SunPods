@@ -3,7 +3,6 @@ package com.peyi.sonypodsbattery
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.Notification
 import android.app.NotificationManager
-import android.content.ComponentName
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
@@ -12,7 +11,6 @@ import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.view.accessibility.AccessibilityManager
@@ -76,6 +74,7 @@ internal object SpokenNotificationStore {
                 .edit().putBoolean(KEY_ENABLED, on).apply()
         }
         if (!on) SpokenNotifications.shutdown()
+        NotificationBridge.syncConfigAsync(context)
         revision.update { it + 1 }
     }
 
@@ -107,21 +106,11 @@ internal object SpokenNotificationStore {
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .edit().putStringSet(KEY_PACKAGES, next).apply()
         }
+        NotificationBridge.syncConfigAsync(context)
         revision.update { it + 1 }
     }
 
-    fun isListenerGranted(context: Context): Boolean {
-        val flat = Settings.Secure.getString(
-            context.contentResolver,
-            "enabled_notification_listeners"
-        ).orEmpty()
-        if (flat.isBlank()) return false
-        return flat.split(':').any { token ->
-            val cn = ComponentName.unflattenFromString(token.trim())
-            cn?.packageName == context.packageName &&
-                cn.className == NotificationReaderService::class.java.name
-        }
-    }
+    fun isListenerGranted(context: Context): Boolean = NotificationBridge.isListenerGranted(context)
 }
 
 internal data class ChatMessageSnapshot(

@@ -101,13 +101,15 @@ jobs:
             echo "keyPassword=$KEY_PASSWORD"
           } > signing.properties
 
-      - name: Test and build the release APK
+      - name: Test and build the release APKs
         if: steps.version.outputs.new == 'true'
-        run: ./gradlew --no-daemon test assembleRelease
+        run: ./gradlew --no-daemon test assembleRelease :notifier:assembleRelease
 
-      - name: Name the APK
+      - name: Name the APKs
         if: steps.version.outputs.new == 'true'
-        run: cp app/build/outputs/apk/release/app-release.apk "SunPods-v${{ steps.version.outputs.version }}.apk"
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk "SunPods-v${{ steps.version.outputs.version }}.apk"
+          cp notifier/build/outputs/apk/release/notifier-release.apk "SunPods-Notifications-v${{ steps.version.outputs.version }}.apk"
 
       - name: Release notes from the changelog
         if: steps.version.outputs.new == 'true'
@@ -124,7 +126,9 @@ jobs:
           name: SunPods ${{ steps.version.outputs.version }}
           body_path: notes.md
           make_latest: true
-          files: SunPods-v${{ steps.version.outputs.version }}.apk
+          files: |
+            SunPods-v${{ steps.version.outputs.version }}.apk
+            SunPods-Notifications-v${{ steps.version.outputs.version }}.apk
 
       - name: Remove the signing key
         if: always()
