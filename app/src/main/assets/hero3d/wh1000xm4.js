@@ -1,6 +1,6 @@
 import { clampUnitRange } from './wh1000xm4/dimensions.js';
 import { CASE_COLORWAY_PRESETS, createCarryCaseModel } from './wh1000xm4/carryCase.js';
-import { COLORWAY_PRESETS, resolveColorwayKey } from './wh1000xm4/materials.js';
+import { FINISHES as CASE_FINISHES, HP_FINISHES, resolveColorwayKey } from './wh1000xm4/materials.js';
 import { createWh1000Xm4Model } from './wh1000xm4/model.js';
 
 function buildFinishes(THREE) {
@@ -11,28 +11,36 @@ function buildFinishes(THREE) {
   };
   const out = {};
   for (const key of ['black', 'silver', 'blue', 'white']) {
-    const p = COLORWAY_PRESETS[key];
-    const cp = CASE_COLORWAY_PRESETS[key];
+    const p = HP_FINISHES[key];
+    const cf = CASE_FINISHES[key];
     out[key] = {
-      shell: toLin(p.shellHex),
-      touchFace: toLin(p.touchFaceHex),
-      seam: toLin(p.seamHex),
-      leather: toLin(p.leatherHex),
-      leatherSheen: toLin(p.leatherSheenHex),
-      slider: toLin(p.sliderHex),
-      hingeCut: toLin(p.hingeCutHex),
-      metalTrim: toLin(p.metalTrimHex),
-      button: toLin(p.buttonHex),
-      micGrille: toLin(p.micGrilleHex),
-      scrimTint: toLin(p.scrimTintHex),
-      brandingAccent: toLin(p.brandingAccentHex),
-      brandingEmissive: toLin(p.brandingEmissiveHex),
-      brandingEmissiveIntensity: [p.brandingEmissiveIntensity, p.brandingEmissiveIntensity, p.brandingEmissiveIntensity],
+      shell: p.shellLin.slice(),
+      touchFace: p.touchLin.slice(),
+      leather: p.leatherLin.slice(),
+      leatherSheen: toLin(p.leatherSheen),
+      slider: p.sliderLin.slice(),
+      hingeCut: p.foilLin.slice(),
+      metalTrim: p.jackRingLin.slice(),
+      jackRing: p.jackRingLin.slice(),
+      usbBezel: p.usbBezelLin.slice(),
+      button: p.buttonLin.slice(),
+      micGrille: p.micGrilleLin.slice(),
+      scrimTint: p.scrimLin.slice(),
+      scrimSheen: toLin(p.scrimSheen),
+      seam: p.seamLin.slice(),
+      pinhole: p.pinholeLin.slice(),
+      irBezel: p.irBezelLin.slice(),
+      irDie: p.irDieLin.slice(),
+      sideVentCollar: toLin(p.sideVentCollarHex),
+      brandingAccent: p.foilLin.slice(),
       nfc: toLin(p.nfcHex),
+      templeLabel: toLin(p.templeLabelHex),
       rimLabel: toLin(p.rimLabelHex),
-      caseSeam: toLin(cp.seamLipHex),
-      zipperTrim: toLin(cp.zipperTrimHex),
-      zipperTeeth: toLin(cp.zipperTeethHex),
+      zipperTrim: cf.caseZipperTrimLin.slice(),
+      zipperTape: cf.caseZipperTapeLin.slice(),
+      zipperTeeth: cf.caseZipperTeethTintLin.slice(),
+      caseCable: cf.caseCableLin.slice(),
+      caseAdapter: cf.caseAdapterLin.slice(),
     };
   }
   return out;
@@ -82,8 +90,12 @@ export function createWH1000XM4(ctx) {
   const headphoneModel = createWh1000Xm4Model('black', {
     decorateMaterial: decorateStudioMaterial,
     loader: ctx.loader,
+    renderer: ctx.renderer || null,
   });
-  const carryCaseModel = createCarryCaseModel('black', { decorateMaterial: decorateStudioMaterial });
+  const carryCaseModel = createCarryCaseModel('black', {
+    decorateMaterial: decorateStudioMaterial,
+    renderer: ctx.renderer || null,
+  });
 
   const centerNeutral = new THREE.Vector3(0, 0.975, 0);
   const centerFolded = new THREE.Vector3(0, 0.975, 0);
@@ -284,6 +296,7 @@ export function createWH1000XM4(ctx) {
 
   function setColorTarget(name) {
     const key = resolveColorwayKey(name);
+    headphoneModel.setColorTarget(key);
     if (key in CASE_COLORWAY_PRESETS) {
       carryCaseModel.setColorTarget(key);
     }

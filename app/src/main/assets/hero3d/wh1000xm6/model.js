@@ -1,6 +1,6 @@
-import * as THREE from "three";
-import { clampUnitRange } from "./dimensions.js";
-import { disposeObjectGeometries } from "./geometryUtils.js";
+import * as THREE from '../lib/three.module.min.js';
+import { HEADPHONE_DIMENSIONS } from "./dimensions.js";
+import { clampUnitRange, disposeObjectGeometries } from "./geometryUtils.js";
 import { createHeadphoneMaterials } from "./materials.js";
 import { createHeadbandAssembly } from "./headband.js";
 import { createSideAssembly } from "./hingeAssembly.js";
@@ -13,12 +13,11 @@ export function createWh1000Xm6Model(initialColorway = "black", options = {}) {
   modelAnchorGroup.name = "wh1000xm6Anchor";
   rootGroup.add(modelAnchorGroup);
 
+  const dims = HEADPHONE_DIMENSIONS;
   const materials = createHeadphoneMaterials(initialColorway, options);
-  const { headbandAssembly, leftTipAnchor, rightTipAnchor, setFlex } =
-    createHeadbandAssembly(materials);
-
-  const leftSide = createSideAssembly(1, leftTipAnchor, materials);
-  const rightSide = createSideAssembly(-1, rightTipAnchor, materials);
+  const { headbandAssembly, leftTipAnchor, rightTipAnchor, setFlex } = createHeadbandAssembly(materials, dims);
+  const leftSide = createSideAssembly(1, leftTipAnchor, materials, dims);
+  const rightSide = createSideAssembly(-1, rightTipAnchor, materials, dims);
 
   modelAnchorGroup.add(headbandAssembly, leftSide.sideAssembly, rightSide.sideAssembly);
 
@@ -27,50 +26,23 @@ export function createWh1000Xm6Model(initialColorway = "black", options = {}) {
   modelAnchorGroup.position.y = -neutralBoundingBox.min.y;
   rootGroup.updateMatrixWorld(true);
 
-  function applyLinearColors(finishObj) {
-    materials.applyLinearColors(finishObj);
-  }
-
-  function setSliderExtension(extensionRatio) {
-    leftSide.setExtension(extensionRatio);
-    rightSide.setExtension(extensionRatio);
-  }
-
-  function setEarcupSwivel(swivelRatio) {
-    leftSide.setSwivel(swivelRatio);
-    rightSide.setSwivel(swivelRatio);
-  }
-
-  function setFold(foldRatio) {
-    leftSide.setFold(foldRatio);
-    rightSide.setFold(foldRatio);
-  }
-
-  function setHeadbandFlex(flexRatio) {
-    const clampedFlex = clampUnitRange(flexRatio);
-    const updatedAnchors = setFlex(clampedFlex);
-    leftSide.updateTipAnchor(updatedAnchors.leftTipAnchor);
-    rightSide.updateTipAnchor(updatedAnchors.rightTipAnchor);
-  }
-
-  function dispose() {
-    disposeObjectGeometries(rootGroup);
-    materials.dispose();
-  }
-
   return {
     rootGroup,
     materials,
-    applyLinearColors,
-    setSliderExtension,
-    setEarcupSwivel,
-    setFold,
-    setHeadbandFlex,
-    dispose,
-    parts: {
-      headbandAssembly,
-      leftSide,
-      rightSide,
+    setColorTarget: (name) => materials.applyColorwayTarget(name),
+    applyLinearColors: (f) => materials.applyLinearColors(f),
+    setSliderExtension: (v) => { leftSide.setExtension(v); rightSide.setExtension(v); },
+    setEarcupSwivel: (v) => { leftSide.setSwivel(v); rightSide.setSwivel(v); },
+    setFold: (v) => { leftSide.setFold(v); rightSide.setFold(v); },
+    setHeadbandFlex: (v) => {
+      const updated = setFlex(clampUnitRange(v));
+      leftSide.updateTipAnchor(updated.leftTipAnchor);
+      rightSide.updateTipAnchor(updated.rightTipAnchor);
     },
+    dispose: () => {
+      disposeObjectGeometries(rootGroup);
+      materials.dispose();
+    },
+    parts: { headbandAssembly, leftSide, rightSide },
   };
 }

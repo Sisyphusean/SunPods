@@ -1,19 +1,153 @@
-import * as THREE from "three";
+import * as THREE from '../lib/three.module.min.js';
+
+/**
+ * Sony WH-1000XM4 procedural PBR textures & vector branding decals (V2 5/5 parity, mobile-lean <= 512px).
+ * - Seamless 512x512 Sobel tangent-space normal + roughness maps
+ * - Pebble-grain Soft-Fit leatherette + organic polar earpad compression wrinkle normal map (alpha height)
+ * - Satin soft-touch resin shell micro-bead grain + 512x256 directional brushed steel
+ * - 512x512 woven cross-hatch acoustic scrim + 512x256 micro-perforated NC mic grille + 256x64 USB-C tongue
+ * - Deterministic vector Clarendon-serif SONY wordmark (512x128) & Retina AA WH-1000XM4 band (512x96)
+ * - Safe DataTexture fallbacks in Node / headless test environments
+ */
+
+function clamp01(v) {
+  return v < 0 ? 0 : v > 1 ? 1 : v;
+}
+
+function smoothstep(edge0, edge1, x) {
+  const t = clamp01((x - edge0) / (edge1 - edge0));
+  return t * t * (3 - 2 * t);
+}
+
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function next() {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function periodicHash2D(ix, iy, period, seed) {
+  const x = ((ix % period) + period) % period;
+  const y = ((iy % period) + period) % period;
+  let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(seed, 1442695041)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+function periodicValueNoise(u, v, periodX, periodY, seed) {
+  const x = u * periodX;
+  const y = v * periodY;
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  const fx = x - ix;
+  const fy = y - iy;
+  const sx = fx * fx * (3 - 2 * fx);
+  const sy = fy * fy * (3 - 2 * fy);
+  const x0 = ((ix % periodX) + periodX) % periodX;
+  const x1 = (x0 + 1) % periodX;
+  const y0 = ((iy % periodY) + periodY) % periodY;
+  const y1 = (y0 + 1) % periodY;
+  const n00 = periodicHash2D(x0, y0, 65521, seed);
+  const n10 = periodicHash2D(x1, y0, 65521, seed);
+  const n01 = periodicHash2D(x0, y1, 65521, seed);
+  const n11 = periodicHash2D(x1, y1, 65521, seed);
+  const nx0 = n00 + (n10 - n00) * sx;
+  const nx1 = n01 + (n11 - n01) * sx;
+  return nx0 + (nx1 - nx0) * sy;
+}
+
+export function buildSobelNormalData(heightFloat, w, h, strength = 2.0, wrap = true) {
+  const out = new Uint8ClampedArray(w * h * 4);
+  const sample = (x, y) => {
+    const ix = wrap ? ((x % w) + w) % w : Math.max(0, Math.min(w - 1, x));
+    const iy = wrap ? ((y % h) + h) % h : Math.max(0, Math.min(h - 1, y));
+    return heightFloat[iy * w + ix];
+  };
+  for (let y = 0; y < h; y += 1) {
+    for (let x = 0; x < w; x += 1) {
+      const tl = sample(x - 1, y - 1);
+      const t = sample(x, y - 1);
+      const tr = sample(x + 1, y - 1);
+      const l = sample(x - 1, y);
+      const r = sample(x + 1, y);
+      const bl = sample(x - 1, y + 1);
+      const b = sample(x, y + 1);
+      const br = sample(x + 1, y + 1);
+      const dx = (tr + 2 * r + br - (tl + 2 * l + bl)) * strength;
+      const dy = (bl + 2 * b + br - (tl + 2 * t + tr)) * strength;
+      const nx = -dx;
+      const ny = dy;
+      const nz = 1.0;
+      const invLen = 1.0 / Math.hypot(nx, ny, nz);
+      const idx = (y * w + x) * 4;
+      out[idx] = Math.round((nx * invLen * 0.5 + 0.5) * 255);
+      out[idx + 1] = Math.round((ny * invLen * 0.5 + 0.5) * 255);
+      out[idx + 2] = Math.round((nz * invLen * 0.5 + 0.5) * 255);
+      out[idx + 3] = 255;
+    }
+  }
+  return out;
+}
+
+function makeFallbackDataTexture(r, g, b, a = 255, colorSpace = THREE.NoColorSpace) {
+  const tex = new THREE.DataTexture(new Uint8Array([r, g, b, a]), 1, 1);
+  tex.colorSpace = colorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function makeTextureFromPixels(w, h, pixels, colorSpace, repeat = null, maxAniso = 8) {
+  let tex;
+  if (typeof document !== 'undefined') {
+    const cv = document.createElement('canvas');
+    cv.width = w;
+    cv.height = h;
+    const ctx = cv.getContext('2d');
+    const img = ctx.createImageData(w, h);
+    img.data.set(pixels);
+    ctx.putImageData(img, 0, 0);
+    tex = new THREE.CanvasTexture(cv);
+  } else {
+    tex = new THREE.DataTexture(new Uint8Array(pixels), w, h, THREE.RGBAFormat);
+  }
+  tex.colorSpace = colorSpace;
+  if (repeat) {
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(repeat[0], repeat[1]);
+  } else {
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+  }
+  tex.anisotropy = maxAniso;
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function getAniso(rendererOrNum) {
+  if (typeof rendererOrNum === 'number') return Math.max(1, Math.min(8, rendererOrNum));
+  if (rendererOrNum?.capabilities?.getMaxAnisotropy) {
+    return Math.max(1, Math.min(8, rendererOrNum.capabilities.getMaxAnisotropy()));
+  }
+  return 8;
+}
 
 export function createConfiguredCanvasTexture(width, height, drawFn, options = {}) {
-  const { colorSpace = THREE.NoColorSpace, repeat = null, maxAnisotropy = 4 } = options;
-
-  if (typeof document === "undefined") {
-    const fallbackTex = new THREE.DataTexture(new Uint8Array([200, 200, 200, 255]), 1, 1);
-    fallbackTex.colorSpace = colorSpace;
-    fallbackTex.needsUpdate = true;
-    return fallbackTex;
+  const { colorSpace = THREE.NoColorSpace, repeat = null, maxAnisotropy = 8 } = options;
+  if (typeof document === 'undefined') {
+    return makeFallbackDataTexture(200, 200, 200, 255, colorSpace);
   }
-
-  const canvas = document.createElement("canvas");
+  const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
-  drawFn(canvas.getContext("2d"), width, height);
+  drawFn(canvas.getContext('2d'), width, height);
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = colorSpace;
@@ -21,286 +155,567 @@ export function createConfiguredCanvasTexture(width, height, drawFn, options = {
     texture.wrapS = THREE.RepeatWrapping;
     texture.wrapT = THREE.RepeatWrapping;
     texture.repeat.set(repeat[0], repeat[1]);
+  } else {
+    texture.wrapS = THREE.ClampToEdgeWrapping;
+    texture.wrapT = THREE.ClampToEdgeWrapping;
   }
   texture.anisotropy = maxAnisotropy;
+  texture.generateMipmaps = true;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
   return texture;
 }
 
-function forEachWeaveCell(size, pitch, fn) {
-  for (let gridY = 0; gridY < size; gridY += pitch) {
-    for (let gridX = 0; gridX < size; gridX += pitch) {
-      const odd = ((gridX / pitch + gridY / pitch) % 2) === 0;
-      fn(gridX, gridY, pitch, odd);
+export function createSoftTouchShellTextures(rendererOrAniso = 8) {
+  const maxAniso = getAniso(rendererOrAniso);
+  if (typeof document === 'undefined') {
+    const normalMap = makeFallbackDataTexture(128, 128, 255, 255);
+    const roughnessMap = makeFallbackDataTexture(152, 152, 152, 255);
+    const bumpMap = makeFallbackDataTexture(128, 128, 128, 255);
+    return { normalMap, roughnessMap, bumpMap, dispose() { normalMap.dispose(); roughnessMap.dispose(); bumpMap.dispose(); } };
+  }
+  const size = 512;
+  const height = new Float32Array(size * size);
+  const rough = new Uint8ClampedArray(size * size * 4);
+  const bump = new Uint8ClampedArray(size * size * 4);
+
+  for (let y = 0; y < size; y += 1) {
+    const v = y / size;
+    for (let x = 0; x < size; x += 1) {
+      const u = x / size;
+      const micro = periodicHash2D(x, y, size, 17);
+      const bead = periodicValueNoise(u, v, 128, 128, 31);
+      const fine = periodicValueNoise(u, v, 64, 64, 53);
+      const soft = periodicValueNoise(u, v, 24, 24, 79);
+      const h = 0.28 * micro + 0.30 * bead + 0.26 * fine + 0.16 * soft;
+      height[y * size + x] = h;
+
+      const idx = (y * size + x) * 4;
+      const bByte = Math.round(clamp01(0.24 + h * 0.52) * 255);
+      bump[idx] = bump[idx + 1] = bump[idx + 2] = bByte;
+      bump[idx + 3] = 255;
+
+      const rByte = Math.round(clamp01(0.54 + (1.0 - h) * 0.12) * 255);
+      rough[idx] = rough[idx + 1] = rough[idx + 2] = rByte;
+      rough[idx + 3] = 255;
     }
   }
+  const normalData = buildSobelNormalData(height, size, size, 1.35, true);
+  const normalMap = makeTextureFromPixels(size, size, normalData, THREE.NoColorSpace, [5, 5], maxAniso);
+  const roughnessMap = makeTextureFromPixels(size, size, rough, THREE.NoColorSpace, [5, 5], maxAniso);
+  const bumpMap = makeTextureFromPixels(size, size, bump, THREE.NoColorSpace, [5, 5], maxAniso);
+  return {
+    normalMap,
+    roughnessMap,
+    bumpMap,
+    dispose() {
+      normalMap.dispose();
+      roughnessMap.dispose();
+      bumpMap.dispose();
+    },
+  };
 }
 
-function forEachFeltFleck(size, count, fn) {
-  for (let fleckIndex = 0; fleckIndex < count; fleckIndex += 1) {
-    const seedA = Math.sin(fleckIndex * 12.9898) * 43758.5453;
-    const seedB = Math.sin(fleckIndex * 78.233) * 19341.1234;
-    const cellX = (seedA - Math.floor(seedA)) * size;
-    const cellY = (seedB - Math.floor(seedB)) * size;
-    const fleckWidth = 1 + (fleckIndex % 3);
-    fn(fleckIndex, cellX, cellY, fleckWidth);
+export function createLeatheretteTextures(rendererOrAniso = 8) {
+  const maxAniso = getAniso(rendererOrAniso);
+  if (typeof document === 'undefined') {
+    const normalMap = makeFallbackDataTexture(128, 128, 255, 255);
+    const roughnessMap = makeFallbackDataTexture(184, 184, 184, 255);
+    const bumpMap = makeFallbackDataTexture(128, 128, 128, 255);
+    return { normalMap, roughnessMap, bumpMap, dispose() { normalMap.dispose(); roughnessMap.dispose(); bumpMap.dispose(); } };
   }
-}
+  const size = 512;
+  const height = new Float32Array(size * size);
+  const rough = new Uint8ClampedArray(size * size * 4);
+  const bump = new Uint8ClampedArray(size * size * 4);
 
-function createLeatherNoiseValue(pixelX, pixelY, gridCells) {
-  const cellX = Math.floor((pixelX / 256) * gridCells);
-  const cellY = Math.floor((pixelY / 256) * gridCells);
-  let minDistSq = 99;
-  let secondMinDistSq = 99;
+  const rng = mulberry32(0x57483401);
+  const makeGrid = (cells) => {
+    const px = new Float32Array(cells * cells);
+    const py = new Float32Array(cells * cells);
+    for (let i = 0; i < cells * cells; i += 1) {
+      px[i] = 0.14 + rng() * 0.72;
+      py[i] = 0.14 + rng() * 0.72;
+    }
+    return { cells, px, py };
+  };
+  const gA = makeGrid(46);
+  const gB = makeGrid(88);
 
-  for (let offsetY = -1; offsetY <= 1; offsetY += 1) {
-    for (let offsetX = -1; offsetX <= 1; offsetX += 1) {
-      const neighborX = (cellX + offsetX + gridCells) % gridCells;
-      const neighborY = (cellY + offsetY + gridCells) % gridCells;
-      const hashX = Math.sin(neighborX * 127.1 + neighborY * 311.7) * 43758.5453;
-      const hashY = Math.sin(neighborX * 269.5 + neighborY * 183.3) * 43758.5453;
-      const jitterX = neighborX + (hashX - Math.floor(hashX));
-      const jitterY = neighborY + (hashY - Math.floor(hashY));
-
-      const sampleU = ((pixelX / 256) * gridCells) - jitterX + (cellX + offsetX - neighborX);
-      const sampleV = ((pixelY / 256) * gridCells) - jitterY + (cellY + offsetY - neighborY);
-      const distSq = sampleU * sampleU + sampleV * sampleV;
-
-      if (distSq < minDistSq) {
-        secondMinDistSq = minDistSq;
-        minDistSq = distSq;
-      } else if (distSq < secondMinDistSq) {
-        secondMinDistSq = distSq;
+  const worleyEdge = (u, v, grid) => {
+    const gx = u * grid.cells;
+    const gy = v * grid.cells;
+    const cx = Math.floor(gx);
+    const cy = Math.floor(gy);
+    let d1 = 99;
+    let d2 = 99;
+    for (let oy = -1; oy <= 1; oy += 1) {
+      const ny = ((cy + oy) % grid.cells + grid.cells) % grid.cells;
+      for (let ox = -1; ox <= 1; ox += 1) {
+        const nx = ((cx + ox) % grid.cells + grid.cells) % grid.cells;
+        const ci = ny * grid.cells + nx;
+        const dx = gx - (cx + ox + grid.px[ci]);
+        const dy = gy - (cy + oy + grid.py[ci]);
+        const d2v = dx * dx + dy * dy;
+        if (d2v < d1) {
+          d2 = d1;
+          d1 = d2v;
+        } else if (d2v < d2) {
+          d2 = d2v;
+        }
       }
     }
-  }
-  return Math.min(1, Math.sqrt(secondMinDistSq) - Math.sqrt(minDistSq));
-}
+    return clamp01((Math.sqrt(d2) - Math.sqrt(d1)) * 2.15);
+  };
 
-export function createLeatheretteGrainTextures(maxAnisotropy = 4) {
-  if (typeof document === "undefined") {
-    const fallbackTex = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1);
-    fallbackTex.colorSpace = THREE.NoColorSpace;
-    fallbackTex.needsUpdate = true;
-    return { bumpTexture: fallbackTex, roughnessTexture: fallbackTex };
-  }
+  for (let y = 0; y < size; y += 1) {
+    const v = y / size;
+    for (let x = 0; x < size; x += 1) {
+      const u = x / size;
+      const edgeA = worleyEdge(u, v, gA);
+      const edgeB = worleyEdge(u + 0.19, v + 0.37, gB);
+      const pebbleA = Math.pow(edgeA, 0.38);
+      const pebbleB = Math.pow(edgeB, 0.45);
+      const creaseWave = periodicValueNoise(u + Math.sin(v * Math.PI * 2) * 0.025, v, 14, 34, 223);
+      const fineMicro = periodicValueNoise(u, v, 128, 128, 197);
+      const h = clamp01(0.55 * pebbleA + 0.25 * pebbleB + 0.08 * creaseWave + 0.12 * fineMicro);
+      height[y * size + x] = h;
 
-  const textureSize = 256;
-  const bumpCanvas = document.createElement("canvas");
-  const roughnessCanvas = document.createElement("canvas");
-  bumpCanvas.width = roughnessCanvas.width = textureSize;
-  bumpCanvas.height = roughnessCanvas.height = textureSize;
+      const idx = (y * size + x) * 4;
+      const bByte = Math.round(clamp01(0.28 + h * 0.62) * 255);
+      bump[idx] = bump[idx + 1] = bump[idx + 2] = bByte;
+      bump[idx + 3] = 255;
 
-  const bumpContext = bumpCanvas.getContext("2d");
-  const roughnessContext = roughnessCanvas.getContext("2d");
-  const bumpImageData = bumpContext.createImageData(textureSize, textureSize);
-  const roughnessImageData = roughnessContext.createImageData(textureSize, textureSize);
-
-  for (let pixelY = 0; pixelY < textureSize; pixelY += 1) {
-    for (let pixelX = 0; pixelX < textureSize; pixelX += 1) {
-      const poreEdge = createLeatherNoiseValue(pixelX, pixelY, 22);
-      const microPore = createLeatherNoiseValue(pixelX + 41, pixelY + 17, 46);
-      const combinedGrain = 0.65 * Math.min(1, poreEdge * 2.4) + 0.35 * Math.min(1, microPore * 2.2);
-
-      const bumpByte = Math.max(0, Math.min(255, Math.round(92 + combinedGrain * 155)));
-      const roughnessByte = Math.max(0, Math.min(255, Math.round(170 + (1 - combinedGrain) * 72)));
-      const byteIndex = (pixelY * textureSize + pixelX) * 4;
-
-      bumpImageData.data[byteIndex] = bumpByte;
-      bumpImageData.data[byteIndex + 1] = bumpByte;
-      bumpImageData.data[byteIndex + 2] = bumpByte;
-      bumpImageData.data[byteIndex + 3] = 255;
-
-      roughnessImageData.data[byteIndex] = roughnessByte;
-      roughnessImageData.data[byteIndex + 1] = roughnessByte;
-      roughnessImageData.data[byteIndex + 2] = roughnessByte;
-      roughnessImageData.data[byteIndex + 3] = 255;
+      const rByte = Math.round(clamp01(0.64 + (1.0 - pebbleA * 0.72 - pebbleB * 0.28) * 0.18) * 255);
+      rough[idx] = rough[idx + 1] = rough[idx + 2] = rByte;
+      rough[idx + 3] = 255;
     }
   }
-
-  bumpContext.putImageData(bumpImageData, 0, 0);
-  roughnessContext.putImageData(roughnessImageData, 0, 0);
-
-  const bumpTexture = new THREE.CanvasTexture(bumpCanvas);
-  const roughnessTexture = new THREE.CanvasTexture(roughnessCanvas);
-  for (const scalarTexture of [bumpTexture, roughnessTexture]) {
-    scalarTexture.colorSpace = THREE.NoColorSpace;
-    scalarTexture.wrapS = THREE.RepeatWrapping;
-    scalarTexture.wrapT = THREE.RepeatWrapping;
-    scalarTexture.repeat.set(8, 8);
-    scalarTexture.anisotropy = maxAnisotropy;
-  }
-  return { bumpTexture, roughnessTexture };
+  const normalData = buildSobelNormalData(height, size, size, 1.85, true);
+  const normalMap = makeTextureFromPixels(size, size, normalData, THREE.NoColorSpace, [4, 4], maxAniso);
+  const roughnessMap = makeTextureFromPixels(size, size, rough, THREE.NoColorSpace, [4, 4], maxAniso);
+  const bumpMap = makeTextureFromPixels(size, size, bump, THREE.NoColorSpace, [4, 4], maxAniso);
+  return {
+    normalMap,
+    roughnessMap,
+    bumpMap,
+    dispose() {
+      normalMap.dispose();
+      roughnessMap.dispose();
+      bumpMap.dispose();
+    },
+  };
 }
 
-export function createAcousticMeshTextures(maxAnisotropy = 4) {
-  if (typeof document === "undefined") {
-    const col = new THREE.DataTexture(new Uint8Array([200, 200, 200, 255]), 1, 1);
-    const bmp = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1);
-    col.colorSpace = THREE.SRGBColorSpace;
-    bmp.colorSpace = THREE.NoColorSpace;
-    col.needsUpdate = bmp.needsUpdate = true;
-    return { colorTexture: col, bumpTexture: bmp };
+export function createEarpadWrinkleNormalMap(rendererOrAniso = 8) {
+  const maxAniso = getAniso(rendererOrAniso);
+  if (typeof document === 'undefined') {
+    return makeFallbackDataTexture(128, 128, 255, 132);
+  }
+  const size = 512;
+  const height = new Float32Array(size * size);
+
+  const rng = mulberry32(0x57483499);
+  const folds = [];
+  for (let i = 0; i < 34; i += 1) {
+    let baseAng = rng() * Math.PI * 2 - Math.PI;
+    if (i < 16) {
+      const pole = i % 2 === 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
+      baseAng = pole + (rng() - 0.5) * 1.15;
+    }
+    folds.push({
+      ang: baseAng,
+      width: 0.032 + rng() * 0.078,
+      depth: (0.28 + rng() * 0.72) * (rng() > 0.25 ? 1.0 : 0.45),
+      bend: (rng() - 0.5) * 0.35,
+      rPeak: 0.44 + rng() * 0.14,
+      rSpan: 0.14 + rng() * 0.14,
+    });
   }
 
-  const textureSize = 256;
-  const colorCanvas = document.createElement("canvas");
-  const bumpCanvas = document.createElement("canvas");
-  colorCanvas.width = bumpCanvas.width = textureSize;
-  colorCanvas.height = bumpCanvas.height = textureSize;
+  for (let y = 0; y < size; y += 1) {
+    const v = (y / (size - 1)) * 2 - 1;
+    for (let x = 0; x < size; x += 1) {
+      const u = (x / (size - 1)) * 2 - 1;
+      const r = Math.hypot(u, v);
+      const ang = Math.atan2(v, u);
+      const angNorm = (ang + Math.PI) / (Math.PI * 2);
 
-  const colorContext = colorCanvas.getContext("2d");
-  const bumpContext = bumpCanvas.getContext("2d");
-  const colorImageData = colorContext.createImageData(textureSize, textureSize);
-  const bumpImageData = bumpContext.createImageData(textureSize, textureSize);
+      const env = smoothstep(0.26, 0.42, r) * (1.0 - smoothstep(0.58, 0.88, r));
+      const hideWarp = (periodicValueNoise(angNorm, r, 10, 6, 41) - 0.5) * 0.18
+        + (periodicValueNoise(angNorm, r, 21, 10, 73) - 0.5) * 0.09;
 
-  for (let pixelY = 0; pixelY < textureSize; pixelY += 1) {
-    for (let pixelX = 0; pixelX < textureSize; pixelX += 1) {
-      const weaveHeight =
-        0.5 + 0.25 * Math.sin((pixelX / 2.5) * Math.PI * 2) + 0.25 * Math.sin((pixelY / 2.5) * Math.PI * 2);
-      const uNorm = (pixelX / (textureSize - 1)) * 2 - 1;
-      const vNorm = (pixelY / (textureSize - 1)) * 2 - 1;
+      let crease = 0;
+      if (env > 0.001) {
+        for (let fi = 0; fi < folds.length; fi += 1) {
+          const f = folds[fi];
+          let da = ang - (f.ang + f.bend * (r - f.rPeak));
+          while (da > Math.PI) da -= Math.PI * 2;
+          while (da < -Math.PI) da += Math.PI * 2;
+          const t = da / f.width;
+          if (Math.abs(t) > 2.6) continue;
+          const rEnv = Math.exp(-Math.pow((r - f.rPeak) / f.rSpan, 2));
+          const profile = -Math.exp(-t * t * 1.9) + 0.34 * Math.exp(-Math.pow(Math.abs(t) - 1.15, 2) * 1.6);
+          crease += profile * rEnv * f.depth;
+        }
+      }
+      const fine = (periodicValueNoise(angNorm, r, 46, 18, 97) - 0.5) * 0.12 * env;
+      height[y * size + x] = clamp01(0.52 + (crease * 0.24 + hideWarp * 0.22 + fine) * env);
+    }
+  }
+  const normalData = buildSobelNormalData(height, size, size, 3.6, false);
+  for (let i = 0; i < size * size; i += 1) {
+    normalData[i * 4 + 3] = Math.round(height[i] * 255);
+  }
+  return makeTextureFromPixels(size, size, normalData, THREE.NoColorSpace, null, maxAniso);
+}
+
+export function createBrushedMetalTextures(rendererOrAniso = 8) {
+  const maxAniso = getAniso(rendererOrAniso);
+  if (typeof document === 'undefined') {
+    const normalMap = makeFallbackDataTexture(128, 128, 255, 255);
+    const roughnessMap = makeFallbackDataTexture(102, 102, 102, 255);
+    return { normalMap, roughnessMap, dispose() { normalMap.dispose(); roughnessMap.dispose(); } };
+  }
+  const w = 512;
+  const h = 256;
+  const height = new Float32Array(w * h);
+  const rough = new Uint8ClampedArray(w * h * 4);
+
+  for (let y = 0; y < h; y += 1) {
+    const v = y / h;
+    for (let x = 0; x < w; x += 1) {
+      const u = x / w;
+      const lineBase = periodicHash2D(0, y, h, 101);
+      const lineFine = periodicValueNoise(u, v, 5, 128, 113);
+      const lineMed = periodicValueNoise(u, v, 3, 64, 131);
+      const drift = periodicValueNoise(u, v, 2, 24, 149);
+      const s = 0.38 * lineBase + 0.34 * lineFine + 0.20 * lineMed + 0.08 * drift;
+      height[y * w + x] = s;
+
+      const rByte = Math.round(clamp01(0.33 + (1.0 - s) * 0.14) * 255);
+      const idx = (y * w + x) * 4;
+      rough[idx] = rough[idx + 1] = rough[idx + 2] = rByte;
+      rough[idx + 3] = 255;
+    }
+  }
+  const normalData = buildSobelNormalData(height, w, h, 1.55, true);
+  const normalMap = makeTextureFromPixels(w, h, normalData, THREE.NoColorSpace, [1, 2], maxAniso);
+  const roughnessMap = makeTextureFromPixels(w, h, rough, THREE.NoColorSpace, [1, 2], maxAniso);
+  return {
+    normalMap,
+    roughnessMap,
+    dispose() {
+      normalMap.dispose();
+      roughnessMap.dispose();
+    },
+  };
+}
+
+export function createAcousticScrimTextures(rendererOrAniso = 8) {
+  const maxAniso = getAniso(rendererOrAniso);
+  if (typeof document === 'undefined') {
+    const colorTexture = makeFallbackDataTexture(180, 180, 184, 255, THREE.SRGBColorSpace);
+    const normalMap = makeFallbackDataTexture(128, 128, 255, 255);
+    const roughnessMap = makeFallbackDataTexture(238, 238, 238, 255);
+    return { colorTexture, normalMap, roughnessMap, dispose() { colorTexture.dispose(); normalMap.dispose(); roughnessMap.dispose(); } };
+  }
+  const size = 512;
+  const height = new Float32Array(size * size);
+  const col = new Uint8ClampedArray(size * size * 4);
+  const rough = new Uint8ClampedArray(size * size * 4);
+
+  const cells = 72;
+  for (let y = 0; y < size; y += 1) {
+    const v = y / size;
+    const vNorm = v * 2 - 1;
+    const gy = v * cells;
+    const cy = Math.floor(gy);
+    const fy = gy - cy;
+
+    for (let x = 0; x < size; x += 1) {
+      const u = x / size;
+      const uNorm = u * 2 - 1;
       const rNorm = Math.hypot(uNorm, vNorm);
-      // Subtle darker circular central driver shadow ring so the angled driver baffle reads naturally like S_01.
-      const driverRing = Math.exp(-Math.pow((rNorm - 0.44) / 0.10, 2));
-      const domeShade = (1.0 - 0.12 * Math.min(1, rNorm * rNorm)) * (1.0 - 0.20 * driverRing);
-      const threadShade = Math.max(
-        0,
-        Math.min(255, Math.round((155 + weaveHeight * 50) * domeShade)),
-      );
-      const bumpShade = Math.round(108 + weaveHeight * 96);
-      const byteIndex = (pixelY * textureSize + pixelX) * 4;
+      const gx = u * cells;
+      const cx = Math.floor(gx);
+      const fx = gx - cx;
 
-      colorImageData.data[byteIndex] = threadShade;
-      colorImageData.data[byteIndex + 1] = threadShade;
-      colorImageData.data[byteIndex + 2] = Math.min(255, threadShade + 4);
-      colorImageData.data[byteIndex + 3] = 255;
+      const warpOnTop = ((cx + cy) & 1) === 0;
+      const across = warpOnTop ? fx : fy;
+      const along = warpOnTop ? fy : fx;
+      const yarnCrown = Math.sin(across * Math.PI) * (0.45 + 0.55 * Math.sin(along * Math.PI));
+      const weave = clamp01(0.18 + yarnCrown * 0.78 + (periodicHash2D(x, y, size, 307) - 0.5) * 0.06);
+      height[y * size + x] = weave;
 
-      bumpImageData.data[byteIndex] = bumpShade;
-      bumpImageData.data[byteIndex + 1] = bumpShade;
-      bumpImageData.data[byteIndex + 2] = bumpShade;
-      bumpImageData.data[byteIndex + 3] = 255;
+      const driverRing = Math.exp(-Math.pow((rNorm - 0.44) / 0.14, 2));
+      const centerCone = smoothstep(0.0, 0.36, rNorm);
+      const outerVig = 1.0 - 0.48 * smoothstep(0.42, 0.96, rNorm);
+      const baffleShade = (0.95 + 0.05 * centerCone) * (1.0 - 0.08 * driverRing) * outerVig;
+
+      const threadVal = (0.58 + weave * 0.42) * baffleShade;
+      const idx = (y * size + x) * 4;
+      const cByte = Math.round(clamp01(threadVal) * 255);
+      col[idx] = cByte;
+      col[idx + 1] = cByte;
+      col[idx + 2] = Math.min(255, cByte + 2);
+      col[idx + 3] = 255;
+
+      const rByte = Math.round(clamp01(0.86 + (1.0 - weave) * 0.12) * 255);
+      rough[idx] = rough[idx + 1] = rough[idx + 2] = rByte;
+      rough[idx + 3] = 255;
     }
   }
+  const normalData = buildSobelNormalData(height, size, size, 2.75, true);
+  const colorTexture = makeTextureFromPixels(size, size, col, THREE.SRGBColorSpace, null, maxAniso);
+  const normalMap = makeTextureFromPixels(size, size, normalData, THREE.NoColorSpace, null, maxAniso);
+  const roughnessMap = makeTextureFromPixels(size, size, rough, THREE.NoColorSpace, null, maxAniso);
+  return {
+    colorTexture,
+    normalMap,
+    roughnessMap,
+    dispose() {
+      colorTexture.dispose();
+      normalMap.dispose();
+      roughnessMap.dispose();
+    },
+  };
+}
 
-  colorContext.putImageData(colorImageData, 0, 0);
-  bumpContext.putImageData(bumpImageData, 0, 0);
-
-  const colorTexture = new THREE.CanvasTexture(colorCanvas);
-  const bumpTexture = new THREE.CanvasTexture(bumpCanvas);
-  colorTexture.colorSpace = THREE.SRGBColorSpace;
-  bumpTexture.colorSpace = THREE.NoColorSpace;
-
-  for (const fabricTexture of [colorTexture, bumpTexture]) {
-    fabricTexture.wrapS = THREE.RepeatWrapping;
-    fabricTexture.wrapT = THREE.RepeatWrapping;
-    fabricTexture.repeat.set(12, 16);
-    fabricTexture.anisotropy = maxAnisotropy;
+export function createMicGrilleTextures(rendererOrAniso = 8) {
+  const maxAniso = getAniso(rendererOrAniso);
+  if (typeof document === 'undefined') {
+    const colorMap = makeFallbackDataTexture(40, 40, 42, 255, THREE.SRGBColorSpace);
+    const normalMap = makeFallbackDataTexture(128, 128, 255, 255);
+    const roughnessMap = makeFallbackDataTexture(150, 150, 150, 255);
+    return { colorMap, normalMap, roughnessMap, dispose() { colorMap.dispose(); normalMap.dispose(); roughnessMap.dispose(); } };
   }
-  return { colorTexture, bumpTexture };
+  const w = 512;
+  const h = 256;
+  const height = new Float32Array(w * h);
+  const col = new Uint8ClampedArray(w * h * 4);
+  const rough = new Uint8ClampedArray(w * h * 4);
+
+  const cols = 14;
+  const rows = 6;
+  for (let y = 0; y < h; y += 1) {
+    const v = (y + 0.5) / h;
+    for (let x = 0; x < w; x += 1) {
+      const u = (x + 0.5) / w;
+      const gy = v * rows;
+      const row = Math.floor(gy);
+      const stagger = (row & 1) * 0.5;
+      const gx = u * cols + stagger;
+      const fx = gx - Math.floor(gx) - 0.5;
+      const fy = gy - row - 0.5;
+      const d = Math.hypot(fx * 0.96, fy * 0.96);
+      const hole = 1.0 - smoothstep(0.23, 0.33, d);
+      const chamfer = smoothstep(0.25, 0.35, d) * (1.0 - smoothstep(0.35, 0.45, d));
+      const hv = clamp01(0.86 + chamfer * 0.13 - hole * 0.82);
+      height[y * w + x] = hv;
+
+      const idx = (y * w + x) * 4;
+      const cByte = Math.round(clamp01(hole > 0.5 ? 0.025 : (0.86 + chamfer * 0.14)) * 255);
+      col[idx] = col[idx + 1] = col[idx + 2] = cByte;
+      col[idx + 3] = 255;
+
+      const rByte = Math.round(clamp01(hole > 0.5 ? 0.98 : 0.30) * 255);
+      rough[idx] = rough[idx + 1] = rough[idx + 2] = rByte;
+      rough[idx + 3] = 255;
+    }
+  }
+  const normalData = buildSobelNormalData(height, w, h, 2.8, true);
+  const colorMap = makeTextureFromPixels(w, h, col, THREE.SRGBColorSpace, null, maxAniso);
+  const normalMap = makeTextureFromPixels(w, h, normalData, THREE.NoColorSpace, null, maxAniso);
+  const roughnessMap = makeTextureFromPixels(w, h, rough, THREE.NoColorSpace, null, maxAniso);
+  return {
+    colorMap,
+    normalMap,
+    roughnessMap,
+    dispose() {
+      colorMap.dispose();
+      normalMap.dispose();
+      roughnessMap.dispose();
+    },
+  };
 }
 
-export function createWovenFabricScalarTextures() {
-  const bumpTexture = createConfiguredCanvasTexture(
-    256,
-    256,
-    (ctx, size) => {
-      ctx.fillStyle = "#7a7a7a";
-      ctx.fillRect(0, 0, size, size);
-      forEachWeaveCell(size, 6, (gx, gy, pitch, odd) => {
-        ctx.fillStyle = odd ? "#b4b4b4" : "#949494";
-        ctx.fillRect(gx + 1, gy + 1, pitch - 2, pitch - 2);
-      });
-    },
-    { colorSpace: THREE.NoColorSpace, repeat: [10, 10] },
-  );
-
-  const roughnessTexture = createConfiguredCanvasTexture(
-    256,
-    256,
-    (ctx, size) => {
-      ctx.fillStyle = "#e6e6e6";
-      ctx.fillRect(0, 0, size, size);
-      forEachWeaveCell(size, 6, (gx, gy, pitch, odd) => {
-        ctx.fillStyle = odd ? "#dadada" : "#efefef";
-        ctx.fillRect(gx + 1, gy + 1, pitch - 2, pitch - 2);
-      });
-    },
-    { colorSpace: THREE.NoColorSpace, repeat: [10, 10] },
-  );
-
-  return { bumpTexture, roughnessTexture };
+export function createUsbTongueTexture(rendererOrAniso = 8) {
+  const w = 256;
+  const h = 64;
+  const data = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y += 1) {
+    for (let x = 0; x < w; x += 1) {
+      const i = (y * w + x) * 4;
+      let r = 38;
+      let g = 38;
+      let b = 42;
+      if (y >= 4 && y <= 22 && x >= 20 && x <= w - 20) {
+        const slot = ((x - 20) / (w - 40)) * 12;
+        const frac = slot - Math.floor(slot);
+        if (frac > 0.25 && frac < 0.75) {
+          r = 200;
+          g = 164;
+          b = 96;
+        }
+      }
+      data[i] = r;
+      data[i + 1] = g;
+      data[i + 2] = b;
+      data[i + 3] = 255;
+    }
+  }
+  return makeTextureFromPixels(w, h, data, THREE.SRGBColorSpace, null, getAniso(rendererOrAniso));
 }
 
-export function createWovenFabricColorTexture(baseColorHex, threadColorHex) {
-  return createConfiguredCanvasTexture(
-    256,
-    256,
-    (ctx, size) => {
-      ctx.fillStyle = baseColorHex;
-      ctx.fillRect(0, 0, size, size);
-      forEachWeaveCell(size, 6, (gx, gy, pitch, odd) => {
-        ctx.fillStyle = threadColorHex;
-        ctx.globalAlpha = odd ? 0.30 : 0.14;
-        ctx.fillRect(gx + 1, gy + 1, odd ? pitch - 2 : 2, odd ? 2 : pitch - 2);
-      });
-      ctx.globalAlpha = 1;
-    },
-    { colorSpace: THREE.SRGBColorSpace, repeat: [10, 10] },
-  );
+function drawSonyGlyphS(ctx, x, y, w, h) {
+  const sx = (px) => x + px * w;
+  const sy = (py) => y + py * h;
+  ctx.beginPath();
+  ctx.moveTo(sx(0.89), sy(0.01));
+  ctx.lineTo(sx(0.89), sy(0.30));
+  ctx.lineTo(sx(0.75), sy(0.30));
+  ctx.bezierCurveTo(sx(0.72), sy(0.14), sx(0.61), sy(0.095), sx(0.46), sy(0.095));
+  ctx.bezierCurveTo(sx(0.31), sy(0.095), sx(0.22), sy(0.145), sx(0.22), sy(0.225));
+  ctx.bezierCurveTo(sx(0.22), sy(0.305), sx(0.30), sy(0.34), sx(0.47), sy(0.365));
+  ctx.lineTo(sx(0.58), sy(0.38));
+  ctx.bezierCurveTo(sx(0.83), sy(0.42), sx(0.95), sy(0.52), sx(0.95), sy(0.70));
+  ctx.bezierCurveTo(sx(0.95), sy(0.90), sx(0.76), sy(1.015), sx(0.49), sy(1.015));
+  ctx.bezierCurveTo(sx(0.35), sy(1.015), sx(0.23), sy(0.975), sx(0.175), sy(0.925));
+  ctx.lineTo(sx(0.175), sy(0.99));
+  ctx.lineTo(sx(0.045), sy(0.99));
+  ctx.lineTo(sx(0.045), sy(0.67));
+  ctx.lineTo(sx(0.19), sy(0.67));
+  ctx.bezierCurveTo(sx(0.22), sy(0.84), sx(0.35), sy(0.91), sx(0.51), sy(0.91));
+  ctx.bezierCurveTo(sx(0.67), sy(0.91), sx(0.77), sy(0.845), sx(0.77), sy(0.755));
+  ctx.bezierCurveTo(sx(0.77), sy(0.66), sx(0.68), sy(0.615), sx(0.50), sy(0.59));
+  ctx.lineTo(sx(0.38), sy(0.57));
+  ctx.bezierCurveTo(sx(0.15), sy(0.53), sx(0.04), sy(0.43), sx(0.04), sy(0.265));
+  ctx.bezierCurveTo(sx(0.04), sy(0.09), sx(0.22), sy(-0.015), sx(0.46), sy(-0.015));
+  ctx.bezierCurveTo(sx(0.59), sy(-0.015), sx(0.695), sy(0.02), sx(0.76), sy(0.075));
+  ctx.lineTo(sx(0.76), sy(0.01));
+  ctx.closePath();
+  ctx.fill();
 }
 
-export function createFeltScalarTexture() {
-  return createConfiguredCanvasTexture(
-    256,
-    256,
-    (ctx, size) => {
-      ctx.fillStyle = "#808080";
-      ctx.fillRect(0, 0, size, size);
-      forEachFeltFleck(size, 2200, (idx, cx, cy, fw) => {
-        ctx.fillStyle = idx % 2 === 0 ? "#9d9d9d" : "#676767";
-        ctx.fillRect(cx, cy, fw, 1);
-      });
-    },
-    { colorSpace: THREE.NoColorSpace, repeat: [5, 5] },
-  );
+function drawSonyGlyphO(ctx, x, y, w, h) {
+  const cx = x + w * 0.5;
+  const cy = y + h * 0.5;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, w * 0.5, h * 0.515, 0, 0, Math.PI * 2, false);
+  ctx.ellipse(cx, cy, w * 0.255, h * 0.39, 0, 0, Math.PI * 2, true);
+  ctx.fill('evenodd');
 }
 
-export function createFeltColorTexture(baseColorHex, fiberColorHex) {
-  return createConfiguredCanvasTexture(
-    256,
-    256,
-    (ctx, size) => {
-      ctx.fillStyle = baseColorHex;
-      ctx.fillRect(0, 0, size, size);
-      forEachFeltFleck(size, 2200, (_idx, cx, cy, fw) => {
-        ctx.fillStyle = fiberColorHex;
-        ctx.globalAlpha = 0.25;
-        ctx.fillRect(cx, cy, fw, 1);
-      });
-      ctx.globalAlpha = 1;
-    },
-    { colorSpace: THREE.SRGBColorSpace, repeat: [5, 5] },
-  );
+function drawSonyGlyphN(ctx, x, y, w, h) {
+  const sx = (px) => x + px * w;
+  const sy = (py) => y + py * h;
+  ctx.beginPath();
+  ctx.moveTo(sx(0.0), sy(0.0));
+  ctx.lineTo(sx(0.312), sy(0.0));
+  ctx.lineTo(sx(0.803), sy(0.685));
+  ctx.lineTo(sx(0.803), sy(0.125));
+  ctx.lineTo(sx(0.678), sy(0.125));
+  ctx.lineTo(sx(0.678), sy(0.0));
+  ctx.lineTo(sx(1.0), sy(0.0));
+  ctx.lineTo(sx(1.0), sy(0.125));
+  ctx.lineTo(sx(0.909), sy(0.125));
+  ctx.lineTo(sx(0.909), sy(1.0));
+  ctx.lineTo(sx(0.755), sy(1.0));
+  ctx.lineTo(sx(0.216), sy(0.255));
+  ctx.lineTo(sx(0.216), sy(0.875));
+  ctx.lineTo(sx(0.346), sy(0.875));
+  ctx.lineTo(sx(0.346), sy(1.0));
+  ctx.lineTo(sx(0.0), sy(1.0));
+  ctx.lineTo(sx(0.0), sy(0.875));
+  ctx.lineTo(sx(0.101), sy(0.875));
+  ctx.lineTo(sx(0.101), sy(0.125));
+  ctx.lineTo(sx(0.0), sy(0.125));
+  ctx.closePath();
+  ctx.fill();
 }
 
-export function createHorizontalSonyWordmarkTexture(accentHexColor = "#ffffff") {
-  // WH-1000XM4 carries a tight-tracked bold serif SONY wordmark stamped onto the flared shoulder.
+function drawSonyGlyphY(ctx, x, y, w, h) {
+  const sx = (px) => x + px * w;
+  const sy = (py) => y + py * h;
+  ctx.beginPath();
+  ctx.moveTo(sx(0.0), sy(0.0));
+  ctx.lineTo(sx(0.415), sy(0.0));
+  ctx.lineTo(sx(0.415), sy(0.125));
+  ctx.lineTo(sx(0.32), sy(0.125));
+  ctx.lineTo(sx(0.535), sy(0.485));
+  ctx.lineTo(sx(0.73), sy(0.125));
+  ctx.lineTo(sx(0.625), sy(0.125));
+  ctx.lineTo(sx(0.625), sy(0.0));
+  ctx.lineTo(sx(1.0), sy(0.0));
+  ctx.lineTo(sx(1.0), sy(0.125));
+  ctx.lineTo(sx(0.89), sy(0.125));
+  ctx.lineTo(sx(0.605), sy(0.605));
+  ctx.lineTo(sx(0.605), sy(0.875));
+  ctx.lineTo(sx(0.755), sy(0.875));
+  ctx.lineTo(sx(0.755), sy(1.0));
+  ctx.lineTo(sx(0.245), sy(1.0));
+  ctx.lineTo(sx(0.245), sy(0.875));
+  ctx.lineTo(sx(0.395), sy(0.875));
+  ctx.lineTo(sx(0.395), sy(0.605));
+  ctx.lineTo(sx(0.105), sy(0.125));
+  ctx.lineTo(sx(0.0), sy(0.125));
+  ctx.closePath();
+  ctx.fill();
+}
+
+export function createHorizontalSonyWordmarkTexture(accentHexColor = '#ffffff') {
   return createConfiguredCanvasTexture(
     512,
-    192,
+    128,
+    (ctx, w, h) => {
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = typeof accentHexColor === 'number'
+        ? `#${accentHexColor.toString(16).padStart(6, '0')}`
+        : String(accentHexColor || '#ffffff');
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      const capH = h * 0.68;
+      const topY = (h - capH) * 0.5;
+      const wS = w * 0.195;
+      const wO = w * 0.225;
+      const wN = w * 0.212;
+      const wY = w * 0.215;
+      const gapSO = w * 0.036;
+      const gapON = w * 0.040;
+      const gapNY = w * 0.022;
+      const totalW = wS + gapSO + wO + gapON + wN + gapNY + wY;
+      let cursorX = (w - totalW) * 0.5;
+      drawSonyGlyphS(ctx, cursorX, topY, wS, capH);
+      cursorX += wS + gapSO;
+      drawSonyGlyphO(ctx, cursorX, topY, wO, capH);
+      cursorX += wO + gapON;
+      drawSonyGlyphN(ctx, cursorX, topY, wN, capH);
+      cursorX += wN + gapNY;
+      drawSonyGlyphY(ctx, cursorX, topY, wY, capH);
+    },
+    { colorSpace: THREE.SRGBColorSpace, maxAnisotropy: 8 },
+  );
+}
+
+export function createModelBandTextTexture(text = 'WH-1000XM4', accentHexColor = '#ffffff') {
+  return createConfiguredCanvasTexture(
+    512,
+    96,
     (ctx, w, h) => {
       ctx.clearRect(0, 0, w, h);
       ctx.fillStyle = accentHexColor;
-      ctx.font = '700 112px "Times New Roman", Georgia, serif';
-      ctx.textAlign = "left";
-      ctx.textBaseline = "middle";
-      const letters = ["S", "O", "N", "Y"];
-      const gap = 8;
-      const widths = letters.map((ch) => ctx.measureText(ch).width);
-      const totalWidth = widths.reduce((sum, val) => sum + val, 0) + gap * (letters.length - 1);
-      let cursorX = (w - totalWidth) / 2;
-      for (let i = 0; i < letters.length; i += 1) {
-        ctx.fillText(letters[i], cursorX, h / 2 + 2);
+      ctx.font = '600 46px "Helvetica Neue", "Inter", "Segoe UI", Arial, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      const chars = [...String(text)];
+      const gap = 46 * 0.03;
+      const widths = chars.map((ch) => ctx.measureText(ch).width);
+      const totalW = widths.reduce((sum, val) => sum + val, 0) + gap * Math.max(0, chars.length - 1);
+      let cursorX = (w - totalW) * 0.5;
+      for (let i = 0; i < chars.length; i += 1) {
+        ctx.fillText(chars[i], cursorX, h * 0.52);
         cursorX += widths[i] + gap;
       }
     },
@@ -308,67 +723,21 @@ export function createHorizontalSonyWordmarkTexture(accentHexColor = "#ffffff") 
   );
 }
 
-export function createModelBandTextTexture(text = "WH-1000XM4", accentHexColor = "#ffffff") {
+export function createNfcBadgeTexture(strokeColor = '#ffffff') {
   return createConfiguredCanvasTexture(
-    512,
-    96,
-    (ctx, w, h) => {
-      ctx.clearRect(0, 0, w, h);
-      ctx.fillStyle = accentHexColor;
-      ctx.font = '700 44px -apple-system, BlinkMacSystemFont, "Inter", "Helvetica Neue", sans-serif';
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(text, w / 2, h / 2 + 1);
-    },
-    { colorSpace: THREE.SRGBColorSpace },
-  );
-}
-
-export function createHeadbandBadgeTexture(channelLetter = "R", badgeColor = "#7a2226") {
-  return createConfiguredCanvasTexture(
-    128,
-    128,
-    (ctx, size) => {
-      ctx.clearRect(0, 0, size, size);
-      ctx.beginPath();
-      ctx.arc(size / 2, size / 2, size * 0.44, 0, Math.PI * 2);
-      ctx.fillStyle = badgeColor;
-      ctx.fill();
-
-      if (channelLetter === "L") {
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = "#6b7280";
-        ctx.stroke();
-      }
-
-      ctx.fillStyle = channelLetter === "L" ? "#16171b" : "#f8fafc";
-      ctx.font = '800 66px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(channelLetter, size / 2, size / 2 + 2);
-    },
-    { colorSpace: THREE.SRGBColorSpace },
-  );
-}
-
-export function createNfcBadgeTexture(strokeColor = "#ffffff") {
-  // Official clean rounded-rectangle NFC Forum N-mark (no )) radio waves, symmetric/un-mirrored).
-  return createConfiguredCanvasTexture(
-    512,
-    512,
+    256,
+    256,
     (ctx, size) => {
       ctx.clearRect(0, 0, size, size);
       ctx.strokeStyle = strokeColor;
-      ctx.lineWidth = 34;
-      ctx.lineCap = "round";
-      ctx.lineJoin = "round";
-
-      // Rounded outer capsule border
-      const left = 112;
-      const top = 64;
+      ctx.lineWidth = 17;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      const left = 56;
+      const top = 32;
       const width = size - left * 2;
       const height = size - top * 2;
-      const radius = 58;
+      const radius = 29;
       ctx.beginPath();
       ctx.moveTo(left + radius, top);
       ctx.lineTo(left + width - radius, top);
@@ -382,47 +751,64 @@ export function createNfcBadgeTexture(strokeColor = "#ffffff") {
       ctx.closePath();
       ctx.stroke();
 
-      // Continuous clean central N-mark ribbon inside rounded frame
-      ctx.lineWidth = 34;
       ctx.beginPath();
-      ctx.moveTo(192, 368);
-      ctx.lineTo(192, 144);
-      ctx.lineTo(320, 368);
-      ctx.lineTo(320, 144);
+      ctx.moveTo(96, 184);
+      ctx.lineTo(96, 72);
+      ctx.lineTo(160, 184);
+      ctx.lineTo(160, 72);
       ctx.stroke();
     },
     { colorSpace: THREE.SRGBColorSpace, maxAnisotropy: 8 },
   );
 }
 
-export function createRimLabelTexture(labelType = "custom", labelHexColor = "#ffffff") {
+export function createRimLabelTexture(labelType = 'custom', labelHexColor = '#ffffff') {
   return createConfiguredCanvasTexture(
-    256,
-    80,
+    512,
+    160,
     (ctx, w, h) => {
       ctx.clearRect(0, 0, w, h);
       ctx.strokeStyle = labelHexColor;
       ctx.fillStyle = labelHexColor;
-
-      if (labelType === "power") {
-        const cx = w / 2;
-        const cy = h / 2;
-        ctx.lineWidth = 5;
-        ctx.lineCap = "round";
+      if (labelType === 'power') {
+        const cx = w * 0.5;
+        const cy = h * 0.5;
+        ctx.lineWidth = 18;
+        ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.arc(cx, cy + 3, 18, -Math.PI * 0.28, Math.PI * 1.28, false);
+        ctx.arc(cx, cy + 8, 46, -Math.PI * 0.28, Math.PI * 1.28, false);
         ctx.stroke();
         ctx.beginPath();
-        ctx.moveTo(cx, cy - 18);
-        ctx.lineTo(cx, cy + 2);
+        ctx.moveTo(cx, cy - 48);
+        ctx.lineTo(cx, cy + 6);
         ctx.stroke();
       } else {
-        ctx.font = '700 38px -apple-system, BlinkMacSystemFont, "Inter", "Helvetica Neue", sans-serif';
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText("CUSTOM", w / 2, h / 2 + 1);
+        ctx.font = '700 84px "Helvetica Neue", "Inter", "Segoe UI", Arial, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('CUSTOM', w * 0.5, h * 0.52);
       }
     },
-    { colorSpace: THREE.SRGBColorSpace },
+    { colorSpace: THREE.SRGBColorSpace, maxAnisotropy: 8 },
+  );
+}
+
+export function createHeadbandBadgeTexture(channelLetter = 'R', badgeColor = '#8f3430', fgColor = '#f4f0ea') {
+  return createConfiguredCanvasTexture(
+    256,
+    256,
+    (ctx, size) => {
+      ctx.clearRect(0, 0, size, size);
+      ctx.beginPath();
+      ctx.arc(size * 0.5, size * 0.5, size * 0.44, 0, Math.PI * 2);
+      ctx.fillStyle = badgeColor;
+      ctx.fill();
+      ctx.fillStyle = fgColor;
+      ctx.font = '600 132px "Helvetica Neue", "Inter", Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(channelLetter, size * 0.5, size * 0.53);
+    },
+    { colorSpace: THREE.SRGBColorSpace, maxAnisotropy: 8 },
   );
 }

@@ -18,6 +18,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from './lib/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from './lib/addons/loaders/DRACOLoader.js';
+import { XM5_V2_FINISHES, XM5_V2_LIGHTING, createXm5V2Enhancer } from './xm5_v2_materials.js';
 
 const params = new URLSearchParams(location.search);
 const DEBUG = params.has('debug');
@@ -38,36 +39,11 @@ const makeFinishCopy = (FINISHES, KEYS, fallback = 'black') => (name, from) => {
 };
 
 // ---------------------------------------------------------------------------------------------
-// Finishes. Linear RGB, as in Blender. Black is the approved Blender material set, unchanged.
-// Platinum Silver and Smoky Pink are solved from Sony's official product shots of all three
-// colours (one shoot, same light): body albedo = (Sony value - our specular) / our irradiance,
-// measured on the face, ear tip and case front in this page's own renders (calib_colors.py).
-// The same solve gives the approved black face 0.158/0.170/0.166 against its 0.150/0.162/0.178.
-// Silver needs a little more than albedo 1 to reach Sony's brightness; it is capped at 1.0.
-// Grille and logo metals take Sony's colour-to-black ratios (case logo: silver reads darker gold,
-// pink lighter rose than black's); badges follow Sony (grey L, red R).
+// Finishes (WF-1000XM5 V2 5/5). Numeric triple dicts from xm5_v2_materials.js for crossfade.
 const FINISHES = {
-  black: {
-    gloss: [0.008, 0.009, 0.010], satin: [0.150, 0.162, 0.178], hair: [0.120, 0.130, 0.140],
-    grille: [0.8388, 0.491, 0.314], logo: [0.6795, 0.4851, 0.305],
-    tip: [0.075, 0.077, 0.080], badge: [0.13, 0.135, 0.14], badgeR: [0.13, 0.135, 0.14], badgeL: [0.85, 0.86, 0.87],
-    caseShell: [0.0169, 0.0223, 0.0271], caseInner: [0.012, 0.013, 0.015],
-    caseLogo: [1.0, 0.62, 0.36], caseLogoEm: [0.6795, 0.4851, 0.305], led: [0.07, 0.07, 0.072],
-  },
-  silver: {   // Platinum Silver, colour code 0x03
-    gloss: [0.881, 0.900, 0.862], satin: [0.979, 1.000, 0.958], hair: [0.979, 1.000, 0.958],
-    grille: [0.852, 0.756, 0.373], logo: [0.792, 0.703, 0.347],
-    tip: [0.310, 0.328, 0.292], badge: [0.50, 0.50, 0.50], badgeR: [0.55, 0.06, 0.055], badgeL: [0.85, 0.86, 0.87],
-    caseShell: [0.971, 1.000, 0.937], caseInner: [0.874, 0.900, 0.843],
-    caseLogo: [0.67, 0.45, 0.13], caseLogoEm: [0.455, 0.35, 0.11], led: [0.10, 0.10, 0.10],
-  },
-  pink: {     // Smoky Pink, colour code 0x06
-    gloss: [0.780, 0.645, 0.644], satin: [0.867, 0.717, 0.715], hair: [0.867, 0.717, 0.715],
-    grille: [0.972, 0.665, 0.476], logo: [0.904, 0.618, 0.443],
-    tip: [0.230, 0.190, 0.190], badge: [0.50, 0.50, 0.50], badgeR: [0.55, 0.06, 0.055], badgeL: [0.85, 0.86, 0.87],
-    caseShell: [0.828, 0.685, 0.690], caseInner: [0.745, 0.617, 0.621],
-    caseLogo: [1.0, 0.75, 0.42], caseLogoEm: [0.79, 0.59, 0.35], led: [0.10, 0.10, 0.10],
-  },
+  black: { ...XM5_V2_FINISHES.black },
+  silver: { ...XM5_V2_FINISHES.silver },
+  pink: { ...XM5_V2_FINISHES.pink },
 };
 const COLOR_KEYS = Object.keys(FINISHES.black);
 
@@ -215,13 +191,198 @@ function resize() {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Lighting: the Blender world + rim light as an environment map (diffuse and glossy), and the
-// three diffuse-only area lights as spherical harmonics (a light probe adds no reflections).
+// Lighting: V2 5/5 studio rig — lazy-cached cosine-feathered PMREM softbox ribbons + subtle
+// neutral negative-fill flags (strictly within PMREMGenerator's far=100 plane, alpha-feathered
+// so zero black corner borders ever appear), paired with neutral daylight directional lights
+// and per-device/per-finish exposure (uACESExposure) for zero washed-out grey, zero clipped
+// highlights, and zero dark void crush across all 7 models on light & dark app themes.
+const ACES_U = { uACESExposure: { value: 1.05 } };
+const envCache = new Map();
+
+function createSoftboxAlphaTexture(mode = 'softbox', powerX = 0.85, powerY = 0.85) {
+  const s = 256;
+  const cv = document.createElement('canvas');
+  cv.width = s;
+  cv.height = s;
+  const ctx = cv.getContext('2d');
+  const img = ctx.createImageData(s, s);
+  const d = img.data;
+  for (let y = 0; y < s; y++) {
+    const ny = ((y + 0.5) / s) * 2 - 1;
+    const cy = Math.pow(Math.max(0, Math.cos(Math.min(1, Math.abs(ny)) * Math.PI * 0.5)), powerY);
+    for (let x = 0; x < s; x++) {
+      const nx = ((x + 0.5) / s) * 2 - 1;
+      const cx = Math.pow(Math.max(0, Math.cos(Math.min(1, Math.abs(nx)) * Math.PI * 0.5)), powerX);
+      const a = mode === 'ribbon'
+        ? Math.pow(cx, powerX) * Math.pow(cy, powerY)
+        : Math.pow(cx * cy, powerX);
+      const i = (y * s + x) * 4;
+      // RGB strictly white; feather strictly in alpha so zero black corner borders bleed onto env dome.
+      d[i] = d[i + 1] = d[i + 2] = 255;
+      d[i + 3] = Math.round(Math.max(0, Math.min(1, a)) * 255);
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+const ENV_PROFILES = {
+  // Exact V2 5/5 WH-1000XM5 panel rig (positions strictly within far=100; neutral warm-white daylight)
+  wh5: {
+    bg: 0x5c5a57, blur: 0.04,
+    softPow: [0.85, 0.85], ribbonPow: [0.75, 1.85],
+    panels: [
+      { pos: [-16, 68, 22], rot: [Math.PI / 2, 0, 0], scale: [148, 118, 1], color: 0xfbfbfa, intensity: 1.24, kind: 'softbox' },
+      { pos: [-66, 26, 38], rot: [0, Math.PI * 0.34, 0], scale: [72, 90, 1], color: 0xf9f8f6, intensity: 1.66, kind: 'softbox' },
+      { pos: [68, 24, 14], rot: [0, -Math.PI * 0.46, 0], scale: [80, 76, 1], color: 0xfaf7f2, intensity: 1.44, kind: 'softbox' },
+      { pos: [0, 30, -76], rot: [0, 0, 0], scale: [148, 80, 1], color: 0xf7f7f6, intensity: 1.68, kind: 'softbox' },
+      { pos: [0, -24, 56], rot: [-Math.PI * 0.30, 0, 0], scale: [138, 70, 1], color: 0xf5f5f3, intensity: 1.34, kind: 'softbox' },
+      { pos: [0, -56, 0], rot: [-Math.PI / 2, 0, 0], scale: [180, 180, 1], color: 0x7a7a78, intensity: 0.74, kind: 'solid' },
+      { pos: [-54, 20, -28], rot: [0, Math.PI * 0.62, 0], scale: [13, 84, 1], color: 0xfefefe, intensity: 1.98, kind: 'ribbon' },
+      { pos: [54, 18, -32], rot: [0, -Math.PI * 0.62, 0], scale: [13, 84, 1], color: 0xfdfcfa, intensity: 1.92, kind: 'ribbon' },
+      { pos: [0, 22, -64], rot: [Math.PI * 0.08, 0, 0], scale: [118, 12, 1], color: 0xfdfdfd, intensity: 1.72, kind: 'ribbon' },
+      { pos: [0, 36, 58], rot: [-Math.PI * 0.16, 0, 0], scale: [108, 12, 1], color: 0xfefefe, intensity: 1.56, kind: 'ribbon' },
+      { pos: [-70, -8, -42], rot: [0, Math.PI * 0.66, 0], scale: [58, 48, 1], color: 0x1c1c1d, intensity: 1.0, kind: 'solid' },
+      { pos: [70, -10, -40], rot: [0, -Math.PI * 0.68, 0], scale: [58, 48, 1], color: 0x1c1c1d, intensity: 1.0, kind: 'solid' },
+    ],
+  },
+  // Balanced zero-mean V2 softbox ribbons + subtle neutral negative-fill flags (average irradiance
+  // preserved at exact V2 dome luminance while giving scarf hinges, collars & metals crisp catchlights)
+  wh: {
+    bg: 0x585857, blur: 0.04,
+    softPow: [0.85, 0.85], ribbonPow: [0.9, 1.8],
+    panels: [
+      { pos: [-16, 68, 22], rot: [Math.PI / 2, 0, 0], scale: [125, 96, 1], color: 0xfcfaf6, intensity: 0.72, kind: 'softbox' },
+      { pos: [-66, 26, 38], rot: [0, Math.PI * 0.34, 0], scale: [64, 78, 1], color: 0xfaf9f7, intensity: 0.80, kind: 'softbox' },
+      { pos: [68, 24, 14], rot: [0, -Math.PI * 0.46, 0], scale: [68, 70, 1], color: 0xfaf9f6, intensity: 0.68, kind: 'softbox' },
+      { pos: [0, 30, -74], rot: [0, 0, 0], scale: [124, 68, 1], color: 0xf7f7f6, intensity: 0.74, kind: 'softbox' },
+      { pos: [0, -56, 0], rot: [-Math.PI / 2, 0, 0], scale: [160, 160, 1], color: 0x3f3f3f, intensity: 1.0, kind: 'softbox' },
+      { pos: [-54, 22, -30], rot: [0, Math.PI * 0.62, 0], scale: [16, 82, 1], color: 0xfefefe, intensity: 1.12, kind: 'ribbon' },
+      { pos: [54, 20, -34], rot: [0, -Math.PI * 0.62, 0], scale: [16, 82, 1], color: 0xfcfaf6, intensity: 1.08, kind: 'ribbon' },
+      { pos: [0, 24, -64], rot: [Math.PI * 0.08, 0, 0], scale: [110, 13, 1], color: 0xfdfdfd, intensity: 0.96, kind: 'ribbon' },
+      { pos: [0, 38, 58], rot: [-Math.PI * 0.16, 0, 0], scale: [100, 13, 1], color: 0xfdfdfd, intensity: 0.90, kind: 'ribbon' },
+      { pos: [58, 10, -50], rot: [0, -Math.PI * 0.72, 0], scale: [56, 60, 1], color: 0x262627, intensity: 1.0, kind: 'softbox' },
+      { pos: [-60, -12, 42], rot: [0, Math.PI * 0.30, 0], scale: [52, 52, 1], color: 0x2e2e2f, intensity: 1.0, kind: 'softbox' },
+    ],
+  },
+  wf6: {
+    bg: 0x464648, blur: 0.035,
+    softPow: [0.95, 0.95], ribbonPow: [1.0, 1.9],
+    panels: [
+      { pos: [-26, 56, 16], rot: [Math.PI / 2, 0, 0], scale: [92, 68, 1], color: 0xfcfaf6, intensity: 0.62, kind: 'softbox' },
+      { pos: [-56, 32, 48], rot: [0, Math.PI * 0.30, 0], scale: [50, 68, 1], color: 0xfaf9f7, intensity: 0.68, kind: 'softbox' },
+      { pos: [62, 21, 18], rot: [0, -Math.PI * 0.44, 0], scale: [52, 56, 1], color: 0xf8f7f5, intensity: 0.54, kind: 'softbox' },
+      { pos: [0, 32, -70], rot: [0.18, 0, 0], scale: [98, 52, 1], color: 0xf7f7f6, intensity: 0.58, kind: 'softbox' },
+      { pos: [0, -56, 0], rot: [-Math.PI / 2, 0, 0], scale: [160, 160, 1], color: 0x2e2e30, intensity: 1.0, kind: 'softbox' },
+      { pos: [-49, 18, -33], rot: [0, Math.PI * 0.62, 0], scale: [10, 78, 1], color: 0xffffff, intensity: 1.15, kind: 'ribbon' },
+      { pos: [49, 18, -33], rot: [0, -Math.PI * 0.62, 0], scale: [10, 78, 1], color: 0xffffff, intensity: 1.08, kind: 'ribbon' },
+      { pos: [0, 21, -66], rot: [Math.PI * 0.06, 0, 0], scale: [102, 10, 1], color: 0xffffff, intensity: 1.22, kind: 'ribbon' },
+      { pos: [-11, 37, 60], rot: [-Math.PI * 0.16, 0, 0], scale: [94, 10, 1], color: 0xfefefe, intensity: 0.90, kind: 'ribbon' },
+      { pos: [-70, 12, 12], rot: [0, Math.PI * 0.56, 0], scale: [56, 84, 1], color: 0x1a1a1c, intensity: 1.0, kind: 'softbox' },
+      { pos: [70, 12, 12], rot: [0, -Math.PI * 0.56, 0], scale: [56, 84, 1], color: 0x1a1a1c, intensity: 1.0, kind: 'softbox' },
+    ],
+  },
+  xm5: {
+    bg: 0x525251, blur: 0.04,
+    softPow: [1.35, 1.35], ribbonPow: [1.15, 2.1],
+    panels: [
+      { pos: [-16, 66, 22], rot: [Math.PI / 2, 0, 0], scale: [120, 92, 1], color: 0xfbfbfa, intensity: 0.66, kind: 'softbox' },
+      { pos: [-64, 26, 38], rot: [0, Math.PI * 0.34, 0], scale: [64, 78, 1], color: 0xf9f8f6, intensity: 0.74, kind: 'softbox' },
+      { pos: [66, 24, 14], rot: [0, -Math.PI * 0.46, 0], scale: [68, 66, 1], color: 0xfaf7f2, intensity: 0.62, kind: 'softbox' },
+      { pos: [0, 30, -72], rot: [0, 0, 0], scale: [120, 68, 1], color: 0xf7f7f6, intensity: 0.66, kind: 'softbox' },
+      { pos: [0, -56, 0], rot: [-Math.PI / 2, 0, 0], scale: [160, 160, 1], color: 0x3b3b3a, intensity: 1.0, kind: 'softbox' },
+      // Broad feathered ribbons keep glossy XM5 collar liquid without clipping highlights.
+      { pos: [-56, 22, -28], rot: [0, Math.PI * 0.62, 0], scale: [26, 82, 1], color: 0xfefefe, intensity: 0.88, kind: 'ribbon' },
+      { pos: [56, 20, -32], rot: [0, -Math.PI * 0.62, 0], scale: [26, 82, 1], color: 0xfdfcfa, intensity: 0.86, kind: 'ribbon' },
+      { pos: [0, 24, -64], rot: [Math.PI * 0.08, 0, 0], scale: [112, 24, 1], color: 0xfdfdfd, intensity: 0.82, kind: 'ribbon' },
+      { pos: [0, 36, 58], rot: [-Math.PI * 0.16, 0, 0], scale: [100, 24, 1], color: 0xfefefe, intensity: 0.78, kind: 'ribbon' },
+      { pos: [-70, 10, -24], rot: [0, Math.PI * 0.56, 0], scale: [54, 68, 1], color: 0x262626, intensity: 1.0, kind: 'softbox' },
+      { pos: [70, 11, -26], rot: [0, -Math.PI * 0.58, 0], scale: [54, 68, 1], color: 0x2a2a2a, intensity: 1.0, kind: 'softbox' },
+    ],
+  },
+  xm4: {
+    bg: 0x7c7c7a, blur: 0.04,
+    softPow: [1.1, 1.1], ribbonPow: [1.1, 1.8],
+    panels: [
+      { pos: [-16, 66, 22], rot: [Math.PI / 2, 0, 0], scale: [120, 92, 1], color: 0xfcfbfa, intensity: 0.72, kind: 'softbox' },
+      { pos: [-64, 26, 38], rot: [0, Math.PI * 0.34, 0], scale: [68, 80, 1], color: 0xfaf9f7, intensity: 0.80, kind: 'softbox' },
+      { pos: [66, 24, 14], rot: [0, -Math.PI * 0.46, 0], scale: [72, 68, 1], color: 0xfaf7f2, intensity: 0.74, kind: 'softbox' },
+      { pos: [0, 30, -72], rot: [0, 0, 0], scale: [124, 68, 1], color: 0xf7f6f4, intensity: 0.78, kind: 'softbox' },
+      { pos: [0, -56, 0], rot: [-Math.PI / 2, 0, 0], scale: [160, 160, 1], color: 0x565654, intensity: 1.0, kind: 'softbox' },
+      { pos: [-54, 20, -28], rot: [0, Math.PI * 0.62, 0], scale: [22, 82, 1], color: 0xfefefe, intensity: 0.90, kind: 'ribbon' },
+      { pos: [54, 18, -32], rot: [0, -Math.PI * 0.62, 0], scale: [22, 82, 1], color: 0xfdfcfa, intensity: 0.88, kind: 'ribbon' },
+      { pos: [0, 22, -64], rot: [Math.PI * 0.08, 0, 0], scale: [110, 16, 1], color: 0xfdfdfd, intensity: 0.86, kind: 'ribbon' },
+      { pos: [0, 36, 58], rot: [-Math.PI * 0.16, 0, 0], scale: [100, 16, 1], color: 0xfefefe, intensity: 0.82, kind: 'ribbon' },
+      { pos: [56, -6, 48], rot: [0, -Math.PI * 0.28, 0], scale: [48, 54, 1], color: 0x343435, intensity: 1.0, kind: 'softbox' },
+      { pos: [-62, 4, -52], rot: [0, Math.PI * 0.74, 0], scale: [50, 56, 1], color: 0x343435, intensity: 1.0, kind: 'softbox' },
+    ],
+  },
+  c710n: {
+    bg: 0x565656, blur: 0.035,
+    softPow: [1.35, 1.35], ribbonPow: [1.2, 1.75],
+    panels: [
+      { pos: [-44, 64, 18], rot: [Math.PI / 2, 0, 0], scale: [120, 90, 1], color: 0xf9f9f8, intensity: 0.62, kind: 'softbox' },
+      { pos: [-64, 26, 38], rot: [0, Math.PI * 0.34, 0], scale: [64, 78, 1], color: 0xf9f9f8, intensity: 0.74, kind: 'softbox' },
+      { pos: [66, 24, 14], rot: [0, -Math.PI * 0.46, 0], scale: [68, 66, 1], color: 0xf8f8f8, intensity: 0.62, kind: 'softbox' },
+      { pos: [0, 30, -72], rot: [0, 0, 0], scale: [120, 68, 1], color: 0xf7f7f7, intensity: 0.66, kind: 'softbox' },
+      { pos: [0, -56, 0], rot: [-Math.PI / 2, 0, 0], scale: [160, 160, 1], color: 0x3d3d3d, intensity: 1.0, kind: 'softbox' },
+      // Broad silky ribbons keep Glass Blue reflections continuous (zero pin-sharp oval glare dots).
+      { pos: [-52, 26, -26], rot: [0, Math.PI * 0.62, 0], scale: [34, 86, 1], color: 0xf8f8f8, intensity: 0.92, kind: 'ribbon' },
+      { pos: [52, 22, -30], rot: [0, -Math.PI * 0.62, 0], scale: [34, 86, 1], color: 0xf8f8f8, intensity: 0.88, kind: 'ribbon' },
+      { pos: [0, 38, -68], rot: [Math.PI * 0.14, 0, 0], scale: [116, 28, 1], color: 0xf6f6f6, intensity: 0.86, kind: 'ribbon' },
+      { pos: [0, 48, 60], rot: [-Math.PI * 0.28, 0, 0], scale: [112, 28, 1], color: 0xf7f7f7, intensity: 0.84, kind: 'ribbon' },
+      { pos: [-74, 8, -22], rot: [0, Math.PI * 0.62, 0], scale: [56, 72, 1], color: 0x262626, intensity: 1.0, kind: 'softbox' },
+      { pos: [74, 6, -28], rot: [0, -Math.PI * 0.64, 0], scale: [56, 72, 1], color: 0x282828, intensity: 1.0, kind: 'softbox' },
+    ],
+  },
+};
+
+function getStudioEnv(profileName) {
+  const key = ENV_PROFILES[profileName] ? profileName : 'wh';
+  if (envCache.has(key)) return envCache.get(key);
+  const spec = ENV_PROFILES[key];
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envScene = new THREE.Scene();
+  envScene.background = new THREE.Color(spec.bg);
+  const softTex = createSoftboxAlphaTexture('softbox', spec.softPow[0], spec.softPow[1]);
+  const ribbonTex = createSoftboxAlphaTexture('ribbon', spec.ribbonPow[0], spec.ribbonPow[1]);
+  const planeGeo = new THREE.PlaneGeometry(1, 1);
+  const envMats = [];
+  for (const p of spec.panels) {
+    const tex = p.kind === 'softbox' ? softTex : p.kind === 'ribbon' ? ribbonTex : null;
+    const mat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(p.color).multiplyScalar(p.intensity),
+      map: tex,
+      transparent: Boolean(tex),
+      depthWrite: !tex,
+      side: THREE.DoubleSide,
+    });
+    envMats.push(mat);
+    const mesh = new THREE.Mesh(planeGeo, mat);
+    mesh.position.set(...p.pos);
+    mesh.rotation.set(...p.rot);
+    mesh.scale.set(...p.scale);
+    envScene.add(mesh);
+  }
+  const rt = pmrem.fromScene(envScene, spec.blur, 0.1, 100);
+  planeGeo.dispose();
+  softTex.dispose();
+  ribbonTex.dispose();
+  envMats.forEach((m) => m.dispose());
+  pmrem.dispose();
+  envCache.set(key, rt.texture);
+  return rt.texture;
+}
+
+// Legacy Blender world/probe helpers kept available for ?debug inspection / fallback.
 function v3(a) { return { x: a[0], y: a[1], z: a[2] }; }
 function sub(a, b) { return { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z }; }
 function dot(a, b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 function norm(a) { const l = Math.hypot(a.x, a.y, a.z); return { x: a.x / l, y: a.y / l, z: a.z / l }; }
-function blenderEulerDir(r) {   // local -Z rotated by a Blender XYZ euler (degrees): Rz Ry Rx v
+function blenderEulerDir(r) {
   let x = 0, y = 0, z = -1;
   const [ax, ay, az] = r.map(rad);
   let c = Math.cos(ax), s = Math.sin(ax); [y, z] = [c * y - s * z, s * y + c * z];
@@ -231,14 +392,14 @@ function blenderEulerDir(r) {   // local -Z rotated by a Blender XYZ euler (degr
 }
 function makeDisk(loc, dir, size, power) {
   const r = size / 2;
-  return { c: v3(loc), n: dir, r, L: power / (4 * Math.PI * r * r) };   // Cycles: L = P / (4A)
+  return { c: v3(loc), n: dir, r, L: power / (4 * Math.PI * r * r) };
 }
 const TGT = v3(HERO.target);
 function diskRadiance(d, disks) {
   let L = 0;
   for (const k of disks) {
     const den = dot(d, k.n);
-    if (den >= 0) continue;                       // single sided, emits along n
+    if (den >= 0) continue;
     const t = dot(sub(k.c, TGT), k.n) / den;
     if (t <= 0) continue;
     const p = { x: TGT.x + d.x * t - k.c.x, y: TGT.y + d.y * t - k.c.y, z: TGT.z + d.z * t - k.c.z };
@@ -246,54 +407,17 @@ function diskRadiance(d, disks) {
   }
   return L;
 }
-const CAMFWD = norm(sub(v3(HERO.target), v3(HERO.cam)));
-function worldRadiance(d) {
-  // ColorRamp on direction Z, mixed towards 0.4 around the camera's forward direction
-  const t = clamp01((d.z + 1) / 2);
-  const stops = [[0, 0.18], [0.5, 0.03], [0.62, 0.35], [1, 0.55]];
-  let v = stops[stops.length - 1][1];
-  for (let i = 0; i < stops.length - 1; i++) {
-    const [t0, v0] = stops[i], [t1, v1] = stops[i + 1];
-    if (t <= t1) { v = v0 + (v1 - v0) * clamp01((t - t0) / (t1 - t0)); break; }
-  }
-  const f = clamp01((dot(d, CAMFWD) - 0.78) / (0.95 - 0.78));
-  return (v + (0.4 - v) * f) * HERO.world;
-}
-// three.js equirect texel -> Blender direction
 function texelDir(u, v) {
   const phi = (u - 0.5) * 2 * Math.PI, th = (v - 0.5) * Math.PI;
   const x = Math.cos(th) * Math.cos(phi), y = Math.sin(th), z = Math.cos(th) * Math.sin(phi);
   return { x, y: -z, z: y };
 }
-function buildEnvironment() {
-  // the world only: the rim light is evaluated analytically in the materials (see RIM_GLSL)
-  const W = 512, H = 256;
-  const data = new Uint16Array(W * H * 4);
-  for (let j = 0; j < H; j++) {
-    for (let i = 0; i < W; i++) {
-      const L = worldRadiance(texelDir((i + 0.5) / W, (j + 0.5) / H));
-      const h = THREE.DataUtils.toHalfFloat(L), o = (j * W + i) * 4;
-      data[o] = data[o + 1] = data[o + 2] = h; data[o + 3] = 15360;   // 1.0
-    }
-  }
-  const tex = new THREE.DataTexture(data, W, H, THREE.RGBAFormat, THREE.HalfFloatType);
-  tex.mapping = THREE.EquirectangularReflectionMapping;
-  tex.magFilter = tex.minFilter = THREE.LinearFilter;
-  tex.generateMipmaps = false;
-  tex.needsUpdate = true;
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  const env = pmrem.fromEquirectangular(tex).texture;
-  pmrem.dispose(); tex.dispose();
-  return env;
-}
-// buildDiffuseProbe() output for HERO.diffuseLights (three.js SH basis, white light). Kept as
-// numbers so the phone skips the integration; rerun the function if the lights ever change.
 const DIFFUSE_SH = [0.640997, 0.540961, 0.447641, -0.010888, -0.211384, 0.308576, -0.019135, -0.10906, 0.006165];
 function diffuseProbe() {
   if (DEBUG && params.has('rebuildProbe')) return buildDiffuseProbe();
   const sh = new THREE.SphericalHarmonics3();
   DIFFUSE_SH.forEach((v, k) => sh.coefficients[k].setScalar(v));
-  return new THREE.LightProbe(sh, 1);
+  return new THREE.LightProbe(sh, 0);
 }
 function buildDiffuseProbe() {
   const disks = HERO.diffuseLights.map((l) => makeDisk(l.loc, blenderEulerDir(l.rot), l.size, l.power));
@@ -318,7 +442,7 @@ function buildDiffuseProbe() {
     }
   }
   for (let k = 0; k < 9; k++) sh.coefficients[k].setScalar(acc[k]);
-  return new THREE.LightProbe(sh, 1);
+  return new THREE.LightProbe(sh, 0);
 }
 
 // The rim light (LGT_Rim_App, a 4 unit disk, visible to diffuse and glossy rays) as an analytic
@@ -420,6 +544,7 @@ vec3 bumpNormal(vec3 pos, vec3 N, float h, float dist) {   // Cycles Bump node
 }
 `;
 const ACES_PARS = /* glsl */`
+uniform float uACESExposure;
 vec3 whRRTAndODTFit(vec3 v) {
   vec3 a = v * (v + 0.0245786) - 0.000090537;
   vec3 b = v * (0.983729 * v + 0.4329510) + 0.238081;
@@ -436,7 +561,7 @@ vec3 whACESFilmic(vec3 color) {
     vec3(-0.53108, 1.10813, -0.07276),
     vec3(-0.07367, -0.00605, 1.07602)
   );
-  color *= 1.05 / 0.6;
+  color *= uACESExposure / 0.6;
   color = ACESInputMat * color;
   color = whRRTAndODTFit(color);
   color = ACESOutputMat * color;
@@ -453,11 +578,19 @@ function patched(mat, key, uniforms = {}, frag = { after: {} }, opts = {}) {
   const useRim = opts.rim !== false;
   const useAces = !!opts.aces;
   const isBasic = !!opts.basic;
-  mat.userData.uniforms = uniforms;
-  mat.customProgramCacheKey = () => key;
-  mat.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, uniforms);
+  const prevCompile = mat.onBeforeCompile && mat.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile
+    ? mat.onBeforeCompile : null;
+  const hasCustomKey = mat.customProgramCacheKey && mat.customProgramCacheKey !== THREE.Material.prototype.customProgramCacheKey;
+  const prevKey = hasCustomKey ? (mat.customProgramCacheKey() || '') : '';
+  if (uniforms && Object.keys(uniforms).length) {
+    mat.userData.uniforms = mat.userData.uniforms ? { ...mat.userData.uniforms, ...uniforms } : uniforms;
+  }
+  mat.customProgramCacheKey = () => (prevKey ? `${prevKey}|${key}` : key);
+  mat.onBeforeCompile = (shader, shaderRenderer) => {
+    if (prevCompile) prevCompile.call(mat, shader, shaderRenderer);
+    if (uniforms) Object.assign(shader.uniforms, uniforms);
     if (useRim) Object.assign(shader.uniforms, RIM_U);
+    if (useAces) shader.uniforms.uACESExposure = ACES_U.uACESExposure;
     if (useVertex) patchVertex(shader);
     const ao = useVertex && !!mat.userData.ao;
     if (ao) {
@@ -482,167 +615,20 @@ function patched(mat, key, uniforms = {}, frag = { after: {} }, opts = {}) {
   return mat;
 }
 
-function makeShell(maskTex) {
-  const mat = new THREE.MeshPhysicalMaterial({
-    color: 0xffffff, roughness: 0.06, metalness: 0, clearcoat: 0.2, clearcoatRoughness: 0.04,
-    sheen: 1, sheenColor: new THREE.Color(0, 0, 0), sheenRoughness: 0.8, ior: 1.5,
-  });
-  const u = {
-    uMask: { value: maskTex },
-    uGloss: { value: new THREE.Color() }, uSatin: { value: new THREE.Color() }, uHair: { value: new THREE.Color() },
-  };
-  return patched(mat, 'sunpods-shell', u, {
-    pars: /* glsl */`
-uniform sampler2D uMask;
-uniform vec3 uGloss, uSatin, uHair;
-float sFace, sHair, sH, sRough, sF0, sCC, sSheen;
-`,
-    after: {
-      color_fragment: /* glsl */`
-{
-  // MAT_Bud_Shell: face mask projected in object space, gated by the normal; hairline at its rim
-  vec3 bp = bl(vObjPos);
-  vec3 bn = normalize(bl(vObjN));
-  vec2 muv = vec2((dot(bp, vec3(0.9781, -0.2079, 0.0)) + 0.9898) / 2.2888,
-                  (dot(bp, vec3(-0.0504, -0.2372, 0.9701)) + 1.1368) / 2.2888);
-  float R = texture2D(uMask, muv).r;
-  float na = dot(bn, vec3(-0.2017, -0.9489, -0.2425));
-  float nb = dot(bn, vec3(-0.1169, -0.9739, 0.1948));
-  float m4 = aaStep(0.12, na);
-  float m5 = aaStep(0.33, nb);
-  float m6 = 1.0 - aaStep(-0.5, bp.z);
-  sFace = R * max(m5, m6);
-  float ridge = max(1.0 - abs(nb - 0.33) / 0.012, 0.0) * R;
-  sH = max(m4 * m5, ridge);
-  sHair = 0.5 * sH;
-  diffuseColor.rgb = mix(mix(uGloss, uSatin, sFace), uHair, sHair);
-  sRough = mix(mix(0.06, 0.5, sFace), 0.25, sHair);
-  sF0 = mix(mix(0.04, 0.048, sFace), 0.04, sHair);
-  sCC = mix(mix(0.2, 0.0, sFace), 0.0, sHair);
-  sSheen = mix(mix(0.0, 0.4, sFace), 0.0, sHair);
-}`,
-      roughnessmap_fragment: 'roughnessFactor = sRough;',
-      metalnessmap_fragment: 'metalnessFactor = 0.0;',
-      normal_fragment_maps: 'normal = bumpNormal(-vViewPosition, normal, sH, 0.003);',
-      clearcoat_normal_fragment_maps: 'clearcoatNormal = normal;',
-      lights_physical_fragment: /* glsl */`
-material.specularColor = vec3(sF0);
-material.specularF90 = 1.0;
-#ifdef USE_CLEARCOAT
-material.clearcoat = sCC;
-#endif
-#ifdef USE_SHEEN
-material.sheenColor = vec3(sSheen * ${SHEEN_K.toFixed(3)});
-#endif`,
-    },
-  });
-}
-
-function makeGrille() {
-  const mat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.32, metalness: 0.7 });
-  const u = { uCopper: { value: new THREE.Color() } };
-  return patched(mat, 'sunpods-grille', u, {
-    pars: 'uniform vec3 uCopper;\nfloat gDark;\n',
-    after: {
-      color_fragment: /* glsl */`
-{
-  // MAT_Bud_Grille: rings of holes every 0.031, hole radius 0.0111, flush copper disc
-  vec3 bp = bl(vObjPos);
-  float r = length(bp.xy);
-  float k = floor(r / 0.031 + 0.5);
-  float n = max(floor(k * 6.2832 + 0.5), 1.0);
-  float j = floor(atan(bp.y, bp.x) * n / 6.2832 + 0.5);
-  float th = j * 6.2832 / n;
-  float d = length(bp.xy - k * 0.031 * vec2(cos(th), sin(th)));
-  float dc = r + (r < 0.0155 ? 0.0 : 9.0);
-  float dm = min(d, dc);
-  float w = max(fwidth(r), 1e-5) * 0.8;
-  float hole = (1.0 - smoothstep(0.0111 - w, 0.0111 + w, dm)) * (1.0 - aaStep(0.2064, r));
-  float gap = aaStep(0.2316, r);
-  gDark = max(hole, gap);
-  diffuseColor.rgb = mix(uCopper, vec3(0.006, 0.005, 0.004), gDark);
-}`,
-      roughnessmap_fragment: 'roughnessFactor = mix(0.32, 0.9, gDark);',
-      metalnessmap_fragment: 'metalnessFactor = mix(0.7, 0.0, gDark);',
-    },
-  });
-}
-
-function makeTipMesh() {
-  const mat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.35, metalness: 1 });
-  return patched(mat, 'sunpods-tipmesh', {}, {
-    pars: 'float tDark;\n',
-    after: {
-      color_fragment: /* glsl */`
-{
-  // MAT_Bud_TipMesh: square mesh, 0.03 pitch, in the ear tip bore
-  vec2 g = bl(vObjPos).xy / 0.03;
-  vec2 f = abs(fract(g) - 0.5);
-  float w = max(fwidth(g.x), 1e-5) * 0.75;
-  tDark = (1.0 - smoothstep(0.3 - w, 0.3 + w, f.x)) * (1.0 - smoothstep(0.3 - w, 0.3 + w, f.y));
-  diffuseColor.rgb = mix(vec3(0.32, 0.33, 0.34), vec3(0.005), tDark);
-}`,
-      roughnessmap_fragment: 'roughnessFactor = mix(0.35, 0.5, tDark);',
-      metalnessmap_fragment: 'metalnessFactor = 1.0 - tDark;',
-    },
-  });
-}
-
-// Blender "Specular" s -> three.js specularIntensity (F0 = 0.08 s; three's base F0 is 0.04)
-const spec = (s) => 2 * s;
-// Principled v1 clearcoat is weighted 0.25 in Cycles
-const coat = (c) => 0.25 * c;
-
-function buildMaterials(maskTex) {
-  const P = (o) => new THREE.MeshPhysicalMaterial(o);
-  const M = {
-    MAT_Bud_Shell: makeShell(maskTex),
-    MAT_Bud_Grille: makeGrille(),
-    MAT_Bud_TipMesh: makeTipMesh(),
-    MAT_Bud_Tip: P({ roughness: 0.95, specularIntensity: spec(0.2) }),
-    MAT_Bud_Badge: P({ roughness: 0.35 }),
-    MAT_Bud_BadgeR: P({ roughness: 0.35 }),   // the right bud's badge disc (red on Sony's silver and pink)
-    MAT_Bud_BadgeL: P({ roughness: 0.4 }),
-    MAT_Bud_Contact: P({ color: lin([0.305, 0.2159, 0.0802]), metalness: 1, roughness: 0.25 }),
-    MAT_Bud_Dimple: P({ color: lin([0.006, 0.006, 0.007]), roughness: 0.35 }),
-    MAT_Bud_Logo: P({ metalness: 0.3, roughness: 0.35, emissiveIntensity: 1 }),
-    MAT_Bud_Nozzle: P({ color: lin([0.008, 0.009, 0.010]), roughness: 0.06, clearcoat: coat(0.8), clearcoatRoughness: 0.03 }),
-    MAT_Bud_Seam: P({ color: lin([0.004, 0.004, 0.004]), roughness: 0.3 }),
-    MAT_Bud_Sensor: P({ color: lin([0.03, 0.03, 0.035]), roughness: 0.03, clearcoat: coat(1), clearcoatRoughness: 0.03 }),
-    MAT_Bud_Socket: P({ color: lin([0.004, 0.004, 0.004]), roughness: 0.5 }),
-    MAT_Case_Shell: P({ roughness: 0.66, specularIntensity: spec(0.38), sheen: 1, sheenRoughness: 0.8,
-      sheenColor: new THREE.Color(0.2 * SHEEN_K, 0.2 * SHEEN_K, 0.2 * SHEEN_K), clearcoat: coat(0.12), clearcoatRoughness: 0.45 }),
-    MAT_Case_Inner: P({ roughness: 0.5, specularIntensity: spec(0.35) }),
-    MAT_Case_LED: P({ roughness: 0.3 }),
-    MAT_Case_Logo: P({ metalness: 0.9, roughness: 0.25, emissiveIntensity: 1 }),
-    MAT_Case_Port: P({ color: lin([0.006, 0.006, 0.007]), roughness: 0.35 }),
-    MAT_Case_PortTongue: P({ color: lin([0.02, 0.02, 0.02]), roughness: 0.3 }),
-  };
-  for (const k of ['MAT_Bud_Shell', 'MAT_Bud_Tip', 'MAT_Bud_Nozzle']) M[k].userData.ao = true;
-  for (const [k, m] of Object.entries(M)) {
-    m.name = k;
-    // plain materials still get the rim light; they share programs (three adds its own defines)
-    if (!m.userData.uniforms) patched(m, m.userData.ao ? 'sunpods-plain-ao' : 'sunpods-plain');
-  }
-  return M;
-}
-
 let MATS = null;
+let xm5Enhancer = null;
 let finish = Object.fromEntries(COLOR_KEYS.map((k) => [k, FINISHES.black[k].slice()]));
-function applyFinish(f) {
-  const set = (c, a) => c.setRGB(a[0], a[1], a[2]);
-  const su = MATS.MAT_Bud_Shell.userData.uniforms;
-  set(su.uGloss.value, f.gloss); set(su.uSatin.value, f.satin); set(su.uHair.value, f.hair);
-  set(MATS.MAT_Bud_Grille.userData.uniforms.uCopper.value, f.grille);
-  set(MATS.MAT_Bud_Logo.color, f.logo); set(MATS.MAT_Bud_Logo.emissive, f.logo);
-  set(MATS.MAT_Bud_Tip.color, f.tip);
-  set(MATS.MAT_Bud_Badge.color, f.badge);
-  set(MATS.MAT_Bud_BadgeR.color, f.badgeR);
-  set(MATS.MAT_Bud_BadgeL.color, f.badgeL);
-  set(MATS.MAT_Case_Shell.color, f.caseShell);
-  set(MATS.MAT_Case_Inner.color, f.caseInner);
-  set(MATS.MAT_Case_Logo.color, f.caseLogo); set(MATS.MAT_Case_Logo.emissive, f.caseLogoEm);
-  set(MATS.MAT_Case_LED.color, f.led);
+function ensureXm5Enhancer() {
+  if (!xm5Enhancer) {
+    xm5Enhancer = createXm5V2Enhancer({ THREE, patched });
+    MATS = xm5Enhancer.MATERIALS;
+    xm5Enhancer.setColorTarget(state.device === 'xm5' ? state.color : 'black');
+    xm5Enhancer.applyFinish(finish, state.device === 'xm5' ? state.color : 'black');
+  }
+  return xm5Enhancer;
+}
+function applyFinish(f, colorName) {
+  if (xm5Enhancer) xm5Enhancer.applyFinish(f, colorName);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -715,12 +701,11 @@ function useOurMaterials(root) {
     const m = MATS[name];
     if (m) { o.material.dispose(); o.material = m; }
     const col = o.geometry.getAttribute('color');
-    if (col) {
-      // baked occlusion arrives as COLOR_0; kept as 1 - AO so a mesh without it reads as open
+    if (col && !o.geometry.getAttribute('aOcc')) {
+      // baked occlusion arrives as COLOR_0; derive aOcc while preserving COLOR_0 cleanly
       const occ = new Float32Array(col.count);
       for (let i = 0; i < col.count; i++) occ[i] = 1 - col.getX(i);
       o.geometry.setAttribute('aOcc', new THREE.BufferAttribute(occ, 1));
-      o.geometry.deleteAttribute('color');
     }
   });
 }
@@ -736,7 +721,9 @@ function wrapPivot(node) {
 let budsPromise = null, casePromise = null;
 function loadBuds() {
   budsPromise = budsPromise || loadGltf('./buds.glb').then((g) => {
+    const enh = ensureXm5Enhancer();
     useOurMaterials(g.scene);
+    enh.enhanceBuds(g.scene);
     buds.root.add(g.scene);
     buds.source = { L: g.scene.getObjectByName('EMPTY_BudL'), R: g.scene.getObjectByName('EMPTY_BudR') };
     buds.restL = { pos: buds.source.L.position.clone() };
@@ -756,7 +743,11 @@ function loadBuds() {
 }
 function loadCase() {
   casePromise = casePromise || Promise.all([loadGltf(DEBUG && params.get('caseUrl') ? params.get('caseUrl') : './case.glb'), loadBuds()]).then(([g]) => {
+    const enh = ensureXm5Enhancer();
     useOurMaterials(g.scene);
+    // Keep case root axis-aligned when enhanceCase measures SM_Case_USB bounds.
+    g.scene.updateMatrixWorld(true);
+    enh.enhanceCase(g.scene);
     kase.spin.add(g.scene);
     kase.lid = g.scene.getObjectByName('EMPTY_Lid');
     for (const side of ['L', 'R']) {
@@ -770,27 +761,139 @@ function loadCase() {
   return casePromise;
 }
 
-// Studio 3-point directional lighting used exclusively when state.device === 'wh1000xm5'
-// (xm5 and c710n keep intensities at 0 and remain 100% visually unchanged).
-const whStudioLights = {
-  key: new THREE.DirectionalLight(0xfff6eb, 0),
-  fill: new THREE.DirectionalLight(0xd4e2ff, 0),
-  rim: new THREE.DirectionalLight(0xeef3ff, 0),
-  rim2: new THREE.DirectionalLight(0xeef3ff, 0),
+// Neutral daylight V2 studio light rig driven by syncDeviceLighting(dev, color).
+// Zero shadow maps keep mobile WebView frame times fast and alpha backgrounds spotless.
+const studioLights = {
+  hemi: new THREE.HemisphereLight(0xfcfbf9, 0x8a8884, 0),
+  ambient: new THREE.AmbientLight(0xf9f8f6, 0),
+  key: new THREE.DirectionalLight(0xfffdf9, 0),
+  fill: new THREE.DirectionalLight(0xf9f8f6, 0),
+  sideFill: new THREE.DirectionalLight(0xf9f8f6, 0),
+  lowBounce: new THREE.DirectionalLight(0xf6f6f4, 0),
+  rearFill: new THREE.DirectionalLight(0xf7f6f4, 0),
+  rim: new THREE.DirectionalLight(0xfdfcfb, 0),
 };
-whStudioLights.key.position.set(2.4, 5.4, 4.2);
-whStudioLights.fill.position.set(-3.8, 2.5, 2.8);
-whStudioLights.rim.position.set(-1.6, 3.2, -4.0);
-whStudioLights.rim2.position.set(3.2, 2.2, -3.5);
+const LIGHTING_KEYS = ['exposure', 'env', 'hemi', 'ambient', 'key', 'fill', 'sideFill', 'lowBounce', 'rearFill', 'rim', 'probe'];
+const DEVICE_LIGHTING = {
+  xm5: {
+    envProfile: 'xm5',
+    colors: { key: 0xfffdf9, fill: 0xf9f8f6, sideFill: 0xf9f8f6, lowBounce: 0xf6f6f4, rearFill: 0xf7f6f4, rim: 0xfdfcfb },
+    dirs: { key: [110, 320, 145], fill: [-220, 120, 190], sideFill: [300, 120, 100], lowBounce: [0, -160, 240], rearFill: [-130, 85, -240], rim: [-80, 190, -240] },
+    finishes: {
+      black:  { hemi: 0, ambient: 0, sideFill: 0, probe: 0, ...XM5_V2_LIGHTING.black },
+      silver: { hemi: 0, ambient: 0, sideFill: 0, probe: 0, ...XM5_V2_LIGHTING.silver },
+      pink:   { hemi: 0, ambient: 0, sideFill: 0, probe: 0, ...XM5_V2_LIGHTING.pink },
+    },
+  },
+  wf1000xm6: {
+    envProfile: 'wf6',
+    colors: { key: 0xfdfcfb, fill: 0xf9f8f6, sideFill: 0xf9f8f6, lowBounce: 0xf6f6f4, rearFill: 0xf7f6f4, rim: 0xffffff },
+    dirs: { key: [110, 320, 145], fill: [-220, 120, 190], sideFill: [300, 120, 100], lowBounce: [0, -160, 240], rearFill: [-130, 85, -240], rim: [-80, 190, -240] },
+    finishes: {
+      black:  { exposure: 1.04, env: 1.86, hemi: 0, ambient: 0, key: 3.40, fill: 2.15, sideFill: 0, lowBounce: 2.10, rearFill: 2.45, rim: 2.55, probe: 0 },
+      silver: { exposure: 0.96, env: 1.38, hemi: 0, ambient: 0, key: 2.12, fill: 1.92, sideFill: 0, lowBounce: 1.82, rearFill: 2.18, rim: 1.95, probe: 0 },
+    },
+  },
+  wf1000xm4: {
+    envProfile: 'xm4',
+    colors: { key: 0xfffdf9, fill: 0xf9f8f6, sideFill: 0xf9f8f6, lowBounce: 0xf6f6f4, rearFill: 0xf7f6f4, rim: 0xfdfcfb },
+    dirs: { key: [110, 320, 145], fill: [-220, 120, 190], sideFill: [300, 120, 100], lowBounce: [0, -160, 240], rearFill: [-130, 85, -240], rim: [-80, 190, -240] },
+    finishes: {
+      black:  { exposure: 1.22, env: 1.56, hemi: 0, ambient: 0.92, key: 2.02, fill: 2.22, sideFill: 0, lowBounce: 1.92, rearFill: 2.22, rim: 1.04, probe: 0 },
+      silver: { exposure: 0.95, env: 1.22, hemi: 0, ambient: 0.14, key: 1.40, fill: 1.78, sideFill: 0, lowBounce: 1.66, rearFill: 1.80, rim: 0.90, probe: 0 },
+    },
+  },
+  c710n: {
+    envProfile: 'c710n',
+    colors: { key: 0xfffefd, fill: 0xfafafa, sideFill: 0xfafafa, lowBounce: 0xf6f6f5, rearFill: 0xf8f8f7, rim: 0xffffff },
+    dirs: { key: [110, 315, 145], fill: [-220, 120, 190], sideFill: [300, 120, 100], lowBounce: [0, -160, 240], rearFill: [-130, 85, -240], rim: [-80, 190, -240] },
+    dirsByFinish: {
+      // Shift specular highlights slightly right on Glass Blue so reflections clear S in SONY cleanly.
+      blue: { key: [215, 315, 105], rim: [240, 165, -240] },
+    },
+    finishes: {
+      black: { exposure: 1.12, env: 1.32, hemi: 0, ambient: 0, key: 2.35, fill: 1.95, sideFill: 0, lowBounce: 1.90, rearFill: 2.15, rim: 1.45, probe: 0 },
+      white: { exposure: 0.97, env: 1.06, hemi: 0, ambient: 0, key: 2.02, fill: 1.58, sideFill: 0, lowBounce: 1.50, rearFill: 1.84, rim: 1.15, probe: 0 },
+      pink:  { exposure: 0.96, env: 1.08, hemi: 0, ambient: 0, key: 1.96, fill: 1.56, sideFill: 0, lowBounce: 1.50, rearFill: 1.82, rim: 1.20, probe: 0 },
+      blue:  { exposure: 1.00, env: 1.20, hemi: 0, ambient: 0, key: 1.56, fill: 1.60, sideFill: 0, lowBounce: 1.56, rearFill: 1.84, rim: 0.90, probe: 0 },
+    },
+  },
+  wh1000xm6: {
+    envProfile: 'wh',
+    colors: { key: 0xfffdf9, fill: 0xf9f8f6, sideFill: 0xf9f8f6, lowBounce: 0xf6f6f4, rearFill: 0xf7f6f4, rim: 0xfdfcfb },
+    dirs: { key: [220, 480, 260], fill: [-340, 200, 280], sideFill: [420, 150, 120], lowBounce: [0, -240, 340], rearFill: [-220, 160, -380], rim: [-140, 320, -380] },
+    finishes: {
+      black:  { exposure: 1.18, env: 1.38, hemi: 0, ambient: 0, key: 2.65, fill: 2.45, sideFill: 1.15, lowBounce: 2.20, rearFill: 2.55, rim: 1.75, probe: 0 },
+      silver: { exposure: 0.91, env: 1.04, hemi: 0, ambient: 0, key: 1.90, fill: 1.84, sideFill: 1.85, lowBounce: 1.74, rearFill: 1.98, rim: 1.20, probe: 0 },
+      blue:   { exposure: 1.12, env: 1.32, hemi: 0, ambient: 0, key: 2.55, fill: 2.38, sideFill: 1.35, lowBounce: 2.15, rearFill: 2.48, rim: 1.72, probe: 0 },
+      pink:   { exposure: 0.92, env: 1.02, hemi: 0, ambient: 0, key: 1.92, fill: 1.88, sideFill: 1.25, lowBounce: 1.76, rearFill: 2.10, rim: 1.34, probe: 0 },
+    },
+  },
+  wh1000xm5: {
+    envProfile: 'wh5',
+    colors: { key: 0xfffaf2, fill: 0xfbf8f2, sideFill: 0xfaf8f4, lowBounce: 0xf8f5f0, rearFill: 0xf9f6f0, rim: 0xfdfcfb },
+    dirs: { key: [3.4, 7.2, 4.2], fill: [-5.0, 2.8, 4.2], sideFill: [6.0, 2.2, 1.4], lowBounce: [0, -3.5, 5.2], rearFill: [-3.0, 2.4, -5.8], rim: [-2.0, 4.8, -5.6] },
+    finishes: {
+      black:  { exposure: 1.01, env: 1.22, hemi: 0, ambient: 0, key: 2.38, fill: 1.90, sideFill: 1.35, lowBounce: 1.72, rearFill: 2.02, rim: 1.34, probe: 0 },
+      silver: { exposure: 0.85, env: 0.96, hemi: 0, ambient: 0, key: 1.62, fill: 1.68, sideFill: 1.35, lowBounce: 1.54, rearFill: 1.76, rim: 1.08, probe: 0 },
+      blue:   { exposure: 1.05, env: 1.22, hemi: 0, ambient: 0, key: 2.36, fill: 2.02, sideFill: 1.35, lowBounce: 1.90, rearFill: 2.22, rim: 1.40, probe: 0 },
+      pink:   { exposure: 0.80, env: 0.98, hemi: 0, ambient: 0, key: 1.62, fill: 1.72, sideFill: 1.35, lowBounce: 1.68, rearFill: 2.60, rim: 1.34, probe: 0 },
+    },
+  },
+  wh1000xm4: {
+    envProfile: 'wh',
+    colors: { key: 0xfffdf9, fill: 0xf9f8f6, sideFill: 0xf9f8f6, lowBounce: 0xf6f6f4, rearFill: 0xf7f6f4, rim: 0xfdfcfb },
+    dirs: { key: [2.4, 5.6, 3.2], fill: [-4.2, 2.4, 3.4], sideFill: [4.8, 1.8, 1.0], lowBounce: [0, -2.5, 4.2], rearFill: [-2.4, 1.8, -4.6], rim: [-1.6, 3.6, -4.4] },
+    finishes: {
+      black:  { exposure: 1.44, env: 1.54, hemi: 0, ambient: 0, key: 3.30, fill: 2.75, sideFill: 1.75, lowBounce: 2.45, rearFill: 2.85, rim: 2.00, probe: 0 },
+      silver: { exposure: 1.00, env: 1.22, hemi: 0, ambient: 0, key: 2.00, fill: 2.34, sideFill: 1.25, lowBounce: 2.10, rearFill: 2.48, rim: 1.46, probe: 0 },
+      blue:   { exposure: 1.44, env: 1.50, hemi: 0, ambient: 0, key: 3.15, fill: 2.65, sideFill: 1.60, lowBounce: 2.35, rearFill: 2.75, rim: 1.92, probe: 0 },
+      white:  { exposure: 0.90, env: 1.05, hemi: 0, ambient: 0, key: 1.82, fill: 2.08, sideFill: 1.15, lowBounce: 1.92, rearFill: 2.22, rim: 1.36, probe: 0 },
+    },
+  },
+};
+
 let sceneProbe = null;
-function syncDeviceLighting(dev) {
-  const isWh = dev === 'wh1000xm4' || dev === 'wh1000xm5' || dev === 'wh1000xm6';
-  whStudioLights.key.intensity = isWh ? 1.95 : 0;
-  whStudioLights.fill.intensity = isWh ? 1.05 : 0;
-  whStudioLights.rim.intensity = isWh ? 1.55 : 0;
-  whStudioLights.rim2.intensity = isWh ? 0.95 : 0;
-  if (sceneProbe) sceneProbe.intensity = isWh ? 0.22 : 1.0;
-  scene.environmentIntensity = isWh ? 0.58 : 1.0;
+let activeEnvProfile = null;
+let currentLighting = { ...DEVICE_LIGHTING.xm5.finishes.black };
+function lightingPresetFor(dev, color) {
+  const cfg = DEVICE_LIGHTING[dev] || DEVICE_LIGHTING.xm5;
+  return cfg.finishes[color] || cfg.finishes.black;
+}
+function applyLightingValues(vals) {
+  ACES_U.uACESExposure.value = vals.exposure;
+  scene.environmentIntensity = vals.env;
+  studioLights.hemi.intensity = vals.hemi;
+  studioLights.ambient.intensity = vals.ambient;
+  studioLights.key.intensity = vals.key;
+  studioLights.fill.intensity = vals.fill;
+  studioLights.sideFill.intensity = vals.sideFill;
+  studioLights.lowBounce.intensity = vals.lowBounce;
+  studioLights.rearFill.intensity = vals.rearFill;
+  studioLights.rim.intensity = vals.rim;
+  if (sceneProbe) sceneProbe.intensity = vals.probe;
+}
+function syncDeviceLighting(dev, color = state.color) {
+  const id = DEVICE_LIGHTING[dev] ? dev : 'xm5';
+  const cfg = DEVICE_LIGHTING[id];
+  if (activeEnvProfile !== cfg.envProfile) {
+    activeEnvProfile = cfg.envProfile;
+    scene.environment = getStudioEnv(cfg.envProfile);
+  }
+  const fDirs = (cfg.dirsByFinish && cfg.dirsByFinish[color]) || null;
+  for (const k of ['key', 'fill', 'sideFill', 'lowBounce', 'rearFill', 'rim']) {
+    studioLights[k].color.setHex(cfg.colors[k]);
+    const p = (fDirs && fDirs[k]) || cfg.dirs[k];
+    studioLights[k].position.set(p[0], p[1], p[2]);
+  }
+  currentLighting = { ...lightingPresetFor(id, color) };
+  applyLightingValues(currentLighting);
+}
+function lerpLighting(from, to, t) {
+  const out = {};
+  for (const k of LIGHTING_KEYS) out[k] = from[k] + (to[k] - from[k]) * t;
+  currentLighting = out;
+  applyLightingValues(out);
 }
 
 const modPoseState = {
@@ -948,19 +1051,24 @@ function setColor(name, instant) {
   if (deviceTarget !== 'xm5') { setColorMod(deviceTarget, name, instant); return; }
   if (!FINISHES[name]) return;
   state.color = name;
-  if (!MATS) return;
+  if (!xm5Enhancer) return;
   if (colorAnim) anims.delete(colorAnim);
+  xm5Enhancer.setColorTarget(name);
   const from = Object.fromEntries(COLOR_KEYS.map((k) => [k, finish[k].slice()]));
   const to = FINISHES[name];
-  if (instant) {
+  const lFrom = { ...currentLighting }, lTo = lightingPresetFor('xm5', name);
+  if (instant || state.device !== 'xm5') {
     finish = Object.fromEntries(COLOR_KEYS.map((k) => [k, to[k].slice()]));
-    applyFinish(finish); requestRender(); return;
+    applyFinish(finish, name);
+    if (state.device === 'xm5') syncDeviceLighting('xm5', name);
+    requestRender(); return;
   }
   const t0 = performance.now(), dur = 380;
   colorAnim = (now) => {
     const t = smooth(clamp01((now - t0) / dur));
     for (const k of COLOR_KEYS) for (let i = 0; i < 3; i++) finish[k][i] = from[k][i] + (to[k][i] - from[k][i]) * t;
-    applyFinish(finish);
+    applyFinish(finish, name);
+    if (state.device === 'xm5') lerpLighting(lFrom, lTo, t);
     return t < 1;
   };
   anims.add(colorAnim); requestRender();
@@ -1161,15 +1269,19 @@ function setColorMod(id, name, instant) {
   // Swap canvas textures once per finish change rather than regenerating textures per frame.
   if (typeof m.setColorTarget === 'function') m.setColorTarget(name);
   const from = m.finishCopy(null, slot.finish), to = m.FINISHES[name];
+  const lFrom = { ...currentLighting }, lTo = lightingPresetFor(id, name);
   if (instant || state.device !== id) {
     slot.finish = m.finishCopy(name);
-    m.applyFinish(slot.finish); requestRender(); return;
+    m.applyFinish(slot.finish);
+    if (state.device === id) syncDeviceLighting(id, name);
+    requestRender(); return;
   }
   const t0 = performance.now(), dur = 380;
   slot.colorAnim = (now) => {
     const t = smooth(clamp01((now - t0) / dur));
     for (const k of m.KEYS) for (let i = 0; i < 3; i++) slot.finish[k][i] = from[k][i] + (to[k][i] - from[k][i]) * t;
     m.applyFinish(slot.finish);
+    if (state.device === id) lerpLighting(lFrom, lTo, t);
     return t < 1;
   };
   anims.add(slot.colorAnim); requestRender();
@@ -1230,7 +1342,7 @@ async function snapTo(d, c, progress, isCentered) {
   state.model = p > 0.0005 ? 'case' : 'buds';
   state.lid = 0;
   centered = !!isCentered;
-  syncDeviceLighting(want);
+  syncDeviceLighting(want, colorName);
   setColor(colorName, true);
   applyPose();
   if (centered) recenter(); else { shift.x = shift.y = 0; fitCamera(viewW || 1, viewH || 1); }
@@ -1269,7 +1381,7 @@ function setDevice(d, fadeMs) {
       deviceFading = false;
       canvas.style.transitionDuration = '';
       canvas.style.opacity = '1';
-      syncDeviceLighting(want);
+      syncDeviceLighting(want, state.color);
       requestRender();
       flushPendingCaseAction(want);
       return;
@@ -1280,7 +1392,7 @@ function setDevice(d, fadeMs) {
     setTimeout(() => {
       if (token !== deviceToken) return;
       state.device = want; state.angle = 0; stopMotion();
-      syncDeviceLighting(want);
+      syncDeviceLighting(want, state.color);
       applyPose();
       if (centered) recenter();
       requestRender();
@@ -1426,22 +1538,19 @@ window.sunpods = api;
 const T0 = performance.now();
 const mark = (what) => { if (DEBUG) console.log('hero3d', what, Math.round(performance.now() - T0), 'ms'); };
 async function start() {
-  const maskTex = await new THREE.TextureLoader().loadAsync('./face_mask.png');
-  maskTex.colorSpace = THREE.NoColorSpace;          // Non-Color in Blender
-  maskTex.wrapS = maskTex.wrapT = THREE.RepeatWrapping;
-  maskTex.anisotropy = 4;
   updateRim();
-  MATS = buildMaterials(maskTex);
-  if (state.device !== 'xm5') applyFinish(finish);   // the XM5 materials keep their black finish ready
+  if (state.device === 'xm5') ensureXm5Enhancer();
   setColor(state.color, true);
   const first = state.device !== 'xm5' ? loadMod(state.device)
     : (state.model === 'case' || (!legacyLidMode && state.caseProgress > 0.0005)) ? loadCase() : loadBuds();   // decodes in the worker meanwhile
-  scene.environment = buildEnvironment();
-  mark('environment');
   sceneProbe = diffuseProbe(); scene.add(sceneProbe); if (DEBUG) api._probe = sceneProbe;
-  scene.add(whStudioLights.key, whStudioLights.fill, whStudioLights.rim, whStudioLights.rim2);
-  syncDeviceLighting(state.device);
-  mark('light probe');
+  scene.add(
+    studioLights.hemi, studioLights.ambient,
+    studioLights.key, studioLights.fill, studioLights.sideFill,
+    studioLights.lowBounce, studioLights.rearFill, studioLights.rim,
+  );
+  syncDeviceLighting(state.device, state.color);
+  mark('environment & lights');
   await first;
   mark('model');
   new ResizeObserver(resize).observe(canvas);
@@ -1499,7 +1608,7 @@ if (DEBUG) {
     await (dev !== 'xm5' ? loadMod(dev) : wantCase ? loadCase() : loadBuds());
     stopMotion(); anims.clear(); cancelCaseAnim();
     deviceToken++; deviceTarget = state.device = dev;
-    syncDeviceLighting(dev);
+    syncDeviceLighting(dev, color);
     setColor(color, true);
     if (typeof caseProgress === 'number') {
       legacyLidMode = false;
@@ -1514,6 +1623,7 @@ if (DEBUG) {
     state.angle = angle;
     renderer.setPixelRatio(1);
     renderer.setSize(w, h, false);
+    if (!centered) { shift.x = 0; shift.y = 0; }
     fitCamera(w, h);
     applyPose();
     renderer.render(scene, camera);
@@ -1528,11 +1638,11 @@ if (DEBUG) {
     if (id === 'xm5') {
       if (load) await Promise.all([loadCase(), loadBuds()]);
       return { THREE, scene, camera, renderer, canvas, kase, buds, LID_OPEN, MATS, state, applyPose, fitCamera, resize, stopMotion, anims, setColor, syncDeviceLighting,
-        setDeviceNow: (d) => { deviceToken++; deviceTarget = state.device = d; syncDeviceLighting(d); } };
+        setDeviceNow: (d) => { deviceToken++; deviceTarget = state.device = d; syncDeviceLighting(d, state.color); } };
     }
     if (load) await loadMod(id);
     return { THREE, scene, camera, renderer, canvas, M: mods[id] && mods[id].m, C7: mods[id] && mods[id].m, state, applyPose, fitCamera, resize, stopMotion, anims, setColor, syncDeviceLighting,
-      setDeviceNow: (d) => { deviceToken++; deviceTarget = state.device = d; syncDeviceLighting(d); } };
+      setDeviceNow: (d) => { deviceToken++; deviceTarget = state.device = d; syncDeviceLighting(d, state.color); } };
   };
   api.debugFinishMod = (id, name, f) => { if (mods[id] && mods[id].m) mods[id].m.FINISHES[name] = f; };
   // rebuild a device with trial shape values (tools only)

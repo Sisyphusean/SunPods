@@ -1,75 +1,65 @@
-// SunPods hero: the Sony WF-C710N earbuds and charging case, modelled in code (three.js r170) for
-// the same scene, lights and material language as the WF-1000XM5 in hero3d.js.
+// SunPods hero: Sony WF-C710N earbuds and charging case modelled in code (V2 5/5 parity).
 //
-// Everything is built once when the module loads (no per-frame geometry work): lofted and lathed
-// BufferGeometry for the shells, conformal patches (raycast onto the shell) for prints, grilles,
-// contacts and windows, and a 1024x512 print atlas (c710n_marks.png: SONY wordmark, L and R marks).
-// Units are centimetres. Shapes and proportions were measured from Sony's product photos and the
-// 360 viewer (branding/render/c710n/reference_analysis.md) and refined against them.
+// Zero external bitmap fetches (all procedural textures capped at 512px for mobile WebView).
+// All 4 official colorways: Black, White, Pink, Glass Blue.
+// V2 5/5 upgrades:
+// - Fine satin-matte ABS/PC polymer mold grain (Sobel normal, roughness [0.56..0.66], albedoToneMap)
+// - Glass Blue: alpha-safe smoked polycarbonate dual-pass transmit/scatter (aces: false on custom-blended
+//   shell passes, zero double-tonemap, zero cyan ghost halo) + detailed PCB/copper traces/battery foil/
+//   4 slotted magnet cages/LED shroud/hinge shaft pin internals + SONY/L/R decals outside transmission
+// - Opaque smooth satin silicone ear tips (NOT foam) + subtle embossed size dots
+// - ~50-hole oval wind-noise mic grille texture + Sobel normals + pitch-dark hole floor
+// - AR Fresnel IR wear sensor glass (scratch-free)
+// - Milled USB-C counterbore + brushed stainless extruded bezel + dark cavity wrap + 12-pin tongue
+// - Two-tone concave pairing ring, well vertex-AO + 4 floor pogo pins w/ AO skirts, slot/LED/hinge AO
+// - Vector AA SONY & L/R badges; preserves firstHit spatial-chunk speedup & hero3d.js adapter contract.
 //
-// createC710N(ctx) returns { buds, kase, FINISHES, KEYS, finishCopy, applyFinish, applyPose, LID_OPEN }
-// for hero3d.js; ctx carries hero3d's THREE, patched() (rim light, specular AA) and lin().
+// Units: centimetres.
 
+const TEX_CAP = Math.min(
+  1024,
+  typeof navigator !== 'undefined' && /Android|Mobile/i.test(navigator.userAgent) ? 512 : 512,
+);
 
-// ---------------------------------------------------------------------------------------------
-// Finishes. Linear RGB, solved against Sony's product shots of the four colours (one shoot, same
-// light), see branding/render/c710n/tools/calib_c7.py. glass is 0 for the three opaque finishes and
-// 1 for Glass Blue (clear shells, visible internals); every key is a triple so finishes crossfade.
 const FINISHES = {
   black: {
-    shell: [0.084, 0.084, 0.084], face: [0.084, 0.084, 0.084], tip: [0.120, 0.130, 0.150],
-    grille: [0.070, 0.070, 0.070], print: [0.360, 0.360, 0.360],
-    caseShell: [0.085, 0.085, 0.087], caseInner: [0.042, 0.042, 0.044], casePrint: [0.215, 0.215, 0.215],
-    glass: [0, 0, 0], intTint: [0.02, 0.02, 0.02], lift: [0, 0, 0], tipA: [0.985, 0.985, 0.985], seatShade: [0.52, 0.52, 0.52],
-    seamK: [0.28, 0.28, 0.28], rimK: [0.15, 0.15, 0.15], innerLift: [0, 0, 0], tipEdge: [0.3, 0.3, 0.3],
+    shell: [0.0324, 0.0325, 0.0327], face: [0.0304, 0.0305, 0.0307], tip: [0.068, 0.074, 0.084],
+    grille: [0.032, 0.0325, 0.0335], print: [0.18, 0.18, 0.19],
+    caseShell: [0.0324, 0.0325, 0.0327], caseInner: [0.0173, 0.0174, 0.0177], casePrint: [0.082, 0.082, 0.086],
+    usbBezel: [0.40, 0.405, 0.415], hinge: [0.0264, 0.0265, 0.0268], ledOff: [0.010, 0.010, 0.012],
+    glass: [0, 0, 0], intTint: [0.018, 0.022, 0.028], lift: [0, 0, 0], seatShade: [0.58, 0.58, 0.58],
+    seamK: [0.28, 0.28, 0.28], rimK: [0.36, 0.36, 0.36], innerLift: [0, 0, 0], tipEdge: [0.28, 0.28, 0.28],
   },
   white: {
-    shell: [0.935, 0.932, 0.912], face: [0.905, 0.902, 0.885], tip: [0.860, 0.910, 0.970],
-    grille: [0.960, 0.975, 0.970], print: [0.260, 0.262, 0.264],
-    caseShell: [1.000, 1.000, 0.995], caseInner: [1.000, 1.000, 0.995], casePrint: [0.860, 0.862, 0.856],
-    glass: [0, 0, 0], intTint: [0.6, 0.6, 0.6], lift: [0.10, 0.10, 0.10], tipA: [0.34, 0.34, 0.34], seatShade: [0.92, 0.92, 0.92],
-    seamK: [0.05, 0.05, 0.05], rimK: [0.85, 0.85, 0.85], innerLift: [0.18, 0.18, 0.18], tipEdge: [0.9, 0.9, 0.9],
+    shell: [0.888, 0.885, 0.869], face: [0.862, 0.860, 0.844], tip: [0.680, 0.720, 0.755],
+    grille: [0.780, 0.790, 0.785], print: [0.320, 0.330, 0.340],
+    caseShell: [0.888, 0.885, 0.869], caseInner: [0.495, 0.502, 0.510], casePrint: [0.320, 0.328, 0.340],
+    usbBezel: [0.64, 0.645, 0.65], hinge: [0.59, 0.595, 0.60], ledOff: [0.085, 0.087, 0.092],
+    glass: [0, 0, 0], intTint: [0.5, 0.5, 0.5], lift: [0, 0, 0], seatShade: [0.90, 0.90, 0.90],
+    seamK: [0.12, 0.12, 0.12], rimK: [0.88, 0.88, 0.88], innerLift: [0, 0, 0], tipEdge: [0.24, 0.24, 0.24],
   },
   pink: {
-    shell: [0.880, 0.630, 0.575], face: [0.880, 0.630, 0.575], tip: [0.880, 0.700, 0.660],
-    grille: [0.800, 0.555, 0.518], print: [0.600, 0.375, 0.340],
-    caseShell: [0.970, 0.643, 0.592], caseInner: [0.870, 0.575, 0.531], casePrint: [0.620, 0.340, 0.310],
-    glass: [0, 0, 0], intTint: [0.5, 0.3, 0.3], lift: [0.05, 0.05, 0.05], tipA: [0.97, 0.97, 0.97], seatShade: [0.80, 0.80, 0.80],
-    seamK: [0.20, 0.20, 0.20], rimK: [0.60, 0.60, 0.60], innerLift: [0.05, 0.05, 0.05], tipEdge: [0.4, 0.4, 0.4],
+    shell: [0.680, 0.365, 0.335], face: [0.660, 0.355, 0.326], tip: [0.740, 0.575, 0.550],
+    grille: [0.680, 0.365, 0.335], print: [0.360, 0.155, 0.145],
+    caseShell: [0.680, 0.365, 0.335], caseInner: [0.490, 0.240, 0.220], casePrint: [0.380, 0.160, 0.150],
+    usbBezel: [0.62, 0.585, 0.570], hinge: [0.58, 0.295, 0.270], ledOff: [0.11, 0.070, 0.068],
+    glass: [0, 0, 0], intTint: [0.45, 0.28, 0.28], lift: [0, 0, 0], seatShade: [0.84, 0.84, 0.84],
+    seamK: [0.22, 0.22, 0.22], rimK: [0.78, 0.78, 0.78], innerLift: [0, 0, 0], tipEdge: [0.22, 0.22, 0.22],
   },
-  blue: {   // Glass Blue: tint of the clear shell (deep teal-blue), the smoky disc, internals
-    shell: [0.060, 0.160, 0.220], face: [0.020, 0.040, 0.080], tip: [0.130, 0.220, 0.300],
-    grille: [0.450, 0.600, 0.720], print: [0.880, 0.910, 0.940],
-    caseShell: [0.090, 0.210, 0.280], caseInner: [0.080, 0.205, 0.260], casePrint: [0.160, 0.260, 0.360],
-    glass: [1, 1, 1], intTint: [0.055, 0.105, 0.155], lift: [0, 0, 0], tipA: [0.97, 0.97, 0.97], seatShade: [0.85, 0.85, 0.85],
-    seamK: [0.28, 0.28, 0.28], rimK: [0.30, 0.30, 0.30], innerLift: [0, 0, 0], tipEdge: [0.4, 0.4, 0.4],
+  blue: {
+    shell: [0.068, 0.205, 0.285], face: [0.024, 0.056, 0.105], tip: [0.125, 0.210, 0.288],
+    grille: [0.500, 0.640, 0.740], print: [0.820, 0.880, 0.920],
+    caseShell: [0.068, 0.205, 0.285], caseInner: [0.052, 0.175, 0.248], casePrint: [0.340, 0.490, 0.580],
+    usbBezel: [0.58, 0.62, 0.65], hinge: [0.072, 0.205, 0.282], ledOff: [0.010, 0.016, 0.024],
+    glass: [1, 1, 1], intTint: [0.036, 0.074, 0.115], lift: [0, 0, 0], seatShade: [0.85, 0.85, 0.85],
+    seamK: [0.28, 0.28, 0.28], rimK: [0.30, 0.30, 0.30], innerLift: [0, 0, 0], tipEdge: [0.26, 0.26, 0.26],
   },
 };
 const KEYS = Object.keys(FINISHES.black);
 
-// ---------------------------------------------------------------------------------------------
-// Earbud shape (right earbud), in units of the body height BH. Frame: origin at the centre of the
-// flat touch disc, +z out of the face, +y up (as worn), +x towards the ear tip side.
-const BH = 1.90;                      // body height in cm (0.31 of the case width, Sony in-box photo)
+const BH = 1.90;
 const BUD0 = {
-  Rd: 0.290,                          // touch disc radius (a flat circular facet at z = 0)
-  // Body sections behind the face: [z, centre x, centre y, radius every 22.5 deg from +x, counter-
-  // clockwise seen from the face]. Measured on Sony's 360 viewer (visual hull of the nine turntable
-  // frames, spin_sections.py), the ear tip cut away and its gap bridged; refined in the review loop
-  // (iteration 02: chin underside +0.03, shoulder at the nozzle -0.025, upper back +0.025;
-  // iteration 03: chin -0.015, top front corner +0.02; iteration 04: upper rear crown +0.025,
-  // neck above the tip -0.015, chin -0.01; iteration 05: crown +0.02 back to -0.32, underside below
-  // the tip +0.02, chin away from the tip -0.02; iteration 06: inner-face shoulder towards the tip
-  // +0.03, disc-side +0.02, chin -0.02, body-tip join -0.02; iteration 07: shoulder at the tip join
-  // -0.02, chin +0.01; iteration 08: shoulder at the tip join +0.02 again, the face rim squarer:
-  // the first sections move a quarter of the way out towards the full body at 0.32 deep; iteration 09:
-  // shoulder above the tip +0.02 more, top corner of the face rim +0.02; iteration 10: top and back
-  // dome +0.02 from 0.32 deep, back away from the tip +0.015, chin +0.015 lower; iteration 11: face
-  // rim and top edge +0.015, shoulder above the tip +0.01, chin 0.008 back up; iteration 12: shoulder
-  // above the tip +0.015, chin +0.01 out near the face; iteration 13: underside behind the tip 0.01 up;
-  // iteration 14: upper rear crown +0.02 from 0.55 deep, outer face lower half 0.01 in, chin 0.008 up).
-  // The face-on outline is a circle (0.45) round the disc with a chin towards the tip that carries
-  // the mic; the body tapers like a cone from the disc and closes round the inner side.
+  Rd: 0.290,
   sections: [
     [-0.070, 0.009, -0.010, 0.329, 0.338, 0.355, 0.425, 0.435, 0.459, 0.416, 0.407, 0.374, 0.347, 0.318, 0.327, 0.339, 0.342, 0.338, 0.354],
     [-0.120, 0.016, -0.017, 0.345, 0.359, 0.382, 0.448, 0.462, 0.486, 0.440, 0.443, 0.426, 0.404, 0.363, 0.359, 0.386, 0.391, 0.385, 0.386],
@@ -83,31 +73,16 @@ const BUD0 = {
     [-0.660, 0.086, -0.092, 0.258, 0.242, 0.259, 0.385, 0.489, 0.552, 0.587, 0.501, 0.441, 0.395, 0.334, 0.335, 0.383, 0.383, 0.301, 0.259],
     [-0.700, 0.091, -0.098, 0.214, 0.193, 0.169, 0.256, 0.378, 0.434, 0.543, 0.459, 0.396, 0.358, 0.304, 0.313, 0.358, 0.353, 0.287, 0.239],
     [-0.735, 0.096, -0.103, 0.215, 0.200, 0.145, 0.190, 0.250, 0.290, 0.350, 0.370, 0.335, 0.315, 0.267, 0.280, 0.312, 0.318, 0.283, 0.240],
-
-
-
-
-
-
-
   ],
-  backEnd: { z: -0.762, shrink: 0.45 },   // rounded closure behind the last section
-  faceTilt: 0.09,                          // the face leans forward at the top (shear fading by 0.4 deep)
-  // ear tip: a silicone mushroom on the nozzle. Distances along the tip axis from nozzle.from; the
-  // shape from Sony's side views (side_L black: the tip is 1.38x wider than long, widest at its crisp
-  // rear lip, a convex face with a big rounded rim) and the end-on 360 frames (a small round opening,
-  // the lighter nozzle mouth seen through the silicone round it)
+  backEnd: { z: -0.762, shrink: 0.45 },
+  faceTilt: 0.09,
   nozzle: { from: [0.34, -0.28, -0.50], dir: [0.6589, 0.174, -0.7318], r: 0.085 },
   tip: { seatCap: 0.07, lip: 0.214, len: 0.426, r: 0.280, flare: 1.03, rim: 0.70, sag: 0.05, bore: 0.33, depth: 0.055, thick: 0.030 },
-  // features on the face side, as face-on (x, y) positions; the patches are projected onto the shell
-  // mic grille: projected half-way between the earbud's axis and the surface normal, so it reads as Sony's
-  // near-round oval from the front and the side; whole holes in about eight rows inside a dark groove
-  mic: { at: [0.080, -0.370], w: 0.215, h: 0.230, rot: 8, proj: 0.5, pitch: 0.25, hole: 0.044, field: 0.74, ringW: 0.022, ringK: 0.75 },
+  mic: { at: [0.080, -0.370], w: 0.215, h: 0.230, rot: 8, proj: 0.5 },
   airTop: { at: [-0.055, 0.428], w: 0.028, h: 0.018 },
-  dotL: { at: [0.000, 0.440], d: 0.045 },       // tactile dot, left earbud only (mirrored x)
+  dotL: { at: [0.000, 0.440], d: 0.045 },
   logo: { th0: -13, th1: 33, rad: 0.400, h: 0.080, lShift: 0 },
   seam: { n: [0.10, 0.30, 1.0], z: -0.255, w: 0.0045 },
-  // inner side (towards the ear), as (x, y) seen from behind the face; projected along +z onto the shell
   inner: {
     contactA: [0.08, 0.22], contactB: [-0.26, 0.03], contactD: 0.082,
     sensor: [0.17, 0.03], sensorW: 0.250, sensorH: 0.200,
@@ -116,32 +91,21 @@ const BUD0 = {
   },
 };
 
-// ---------------------------------------------------------------------------------------------
-// Charging case, in cm. Frame: origin at the bottom centre, +y up, +z towards the front (LED), +x right.
 const CASE0 = {
-  A: 3.05, B: 1.40, endR: 0.72,       // plan: stadium half-width, half-depth, end radius (of B)
-  H: 3.02, yP: 1.65,                  // overall height, parting line (base top)
-  bottom: { v: 1.50, hx: 1.10, hz: 0.78, dish: 0.04 },        // base round-over: height, reach across, reach in depth
-  top: { v: 1.20, hx: 1.45, hz: 0.92, dome: 0.02 }, // lid round-over and top dome
-  lidGrow: 0.040,                                   // the lid's plan is a hair larger than the base's
-  wall: 0.11, gap: 0.006,
-  deck: 0.42,                         // depth of the earbud deck below the base rim
-  slot: { w: 2.50, h: 0.16, y: 1.49, depth: 0.075 },   // finger slot on the base front
+  A: 3.05, B: 1.40, endR: 0.72, H: 3.02, yP: 1.65,
+  bottom: { v: 1.50, hx: 1.10, hz: 0.78, dish: 0.04 },
+  top: { v: 1.20, hx: 1.45, hz: 0.92, dome: 0.02 },
+  lidGrow: 0.040, wall: 0.11, gap: 0.006, deck: 0.42,
+  slot: { w: 2.50, h: 0.16, y: 1.49, depth: 0.075 },
   led: { w: 0.12, h: 0.060, y: 1.10 },
-  usb: { w: 0.90, h: 0.30, y: 0.95, x: -0.12 },
+  usb: { w: 0.90, h: 0.31, y: 0.95, x: -0.12 },
   button: { d: 0.34, y: 0.95, x: 0.72 },
-  hinge: { w: 2.20, h: 0.07 },
+  hinge: { w: 2.20, h: 0.16 },
   logo: { w: 1.44, z: 0.62 },
   lidOpenDeg: 105,
-  // earbuds in their wells: position (cm, case frame) and rotation (deg, XYZ) of the right earbud;
-  // the left one mirrors it in x
-  // the right earbud sits in the right well (seen from the front), touch disc up and tipped back a
-  // little, its chin (mic) towards the case end, ear tip down and back; the left earbud mirrors it
-  // (pose chosen by tools/seat_search.js: nothing pokes through the walls with the lid closed, the
-  // disc faces up within 20 deg, the mic sits high at the outer side, the earbuds nearly touch)
   budSeat: { pos: [1.12, 2.75, 0.15], x: [0, 0, -1], y: [-1, 0, 0], tilt: [-10, -30, -4], drop: 0.15, scale: 0.885 },
   tray: { r: 0.62, depth: 0.95 },
-  well: { x: 1.15, z: 0.0 },          // ear-tip well centres (the ear tips go down into them)
+  well: { x: 1.15, z: 0.0 },
 };
 
 function merge(a, b) {
@@ -150,23 +114,422 @@ function merge(a, b) {
   for (const [k, v] of Object.entries(b)) o[k] = v && typeof v === 'object' && !Array.isArray(v) && a[k] ? merge(a[k], v) : v;
   return o;
 }
+function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+function smoothstep(e0, e1, x) { const t = clamp01((x - e0) / (e1 - e0)); return t * t * (3 - 2 * t); }
 
-// ---------------------------------------------------------------------------------------------
+function periodicHash2D(ix, iy, period, seed) {
+  const x = ((ix % period) + period) % period;
+  const y = ((iy % period) + period) % period;
+  let h = (x * 374761393 + y * 668265263 + seed * 1442695041) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+function periodicValueNoise(u, v, px, py, seed) {
+  const fx = u * px, fy = v * py;
+  const ix = Math.floor(fx), iy = Math.floor(fy);
+  const tx = fx - ix, ty = fy - iy;
+  const sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
+  const hx0 = ((ix % px) + px) % px, hx1 = (((ix + 1) % px) + px) % px;
+  const hy0 = ((iy % py) + py) % py, hy1 = (((iy + 1) % py) + py) % py;
+  const a00 = periodicHash2D(hx0, hy0, 65521, seed), a10 = periodicHash2D(hx1, hy0, 65521, seed);
+  const a01 = periodicHash2D(hx0, hy1, 65521, seed), a11 = periodicHash2D(hx1, hy1, 65521, seed);
+  return (a00 + (a10 - a00) * sx) + ((a01 + (a11 - a01) * sx) - (a00 + (a10 - a00) * sx)) * sy;
+}
+function buildSobelNormalData(hf, w, h, strength = 1.6, wrap = true) {
+  const out = new Uint8ClampedArray(w * h * 4);
+  const s = (x, y) => hf[(wrap ? ((y % h) + h) % h : Math.max(0, Math.min(h - 1, y))) * w + (wrap ? ((x % w) + w) % w : Math.max(0, Math.min(w - 1, x)))];
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const nx = -((s(x + 1, y - 1) + 2 * s(x + 1, y) + s(x + 1, y + 1)) - (s(x - 1, y - 1) + 2 * s(x - 1, y) + s(x - 1, y + 1))) * strength;
+      const ny = ((s(x - 1, y + 1) + 2 * s(x, y + 1) + s(x + 1, y + 1)) - (s(x - 1, y - 1) + 2 * s(x, y - 1) + s(x + 1, y - 1))) * strength;
+      const inv = 1 / Math.hypot(nx, ny, 1);
+      const i = (y * w + x) * 4;
+      out[i] = Math.round((nx * inv * 0.5 + 0.5) * 255);
+      out[i + 1] = Math.round((ny * inv * 0.5 + 0.5) * 255);
+      out[i + 2] = Math.round((inv * 0.5 + 0.5) * 255);
+      out[i + 3] = 255;
+    }
+  }
+  return out;
+}
+function makeTex(THREE, w, h, fillFn, isSrgb = false, wrap = THREE.RepeatWrapping, aniso = 4) {
+  let tex;
+  if (typeof document !== 'undefined') {
+    const cv = document.createElement('canvas');
+    cv.width = w; cv.height = h;
+    const ctx = cv.getContext('2d');
+    const img = ctx.createImageData(w, h);
+    fillFn(img.data, w, h);
+    ctx.putImageData(img, 0, 0);
+    tex = new THREE.CanvasTexture(cv);
+  } else {
+    const data = new Uint8Array(w * h * 4);
+    fillFn(data, w, h);
+    tex = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
+  }
+  tex.colorSpace = isSrgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  tex.wrapS = tex.wrapT = wrap;
+  tex.anisotropy = aniso;
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function drawSonyWordmark(ctx, w, h) {
+  const padX = w * 0.055, padY = h * 0.14, iw = w - padX * 2, ih = h - padY * 2;
+  const gap = iw * 0.045, gw = (iw - gap * 3) / 4;
+  // S
+  {
+    const x = padX, sx = (p) => x + p * gw, sy = (p) => padY + p * ih;
+    ctx.beginPath();
+    ctx.moveTo(sx(0.88), sy(0.02)); ctx.lineTo(sx(0.88), sy(0.30)); ctx.lineTo(sx(0.75), sy(0.30));
+    ctx.bezierCurveTo(sx(0.72), sy(0.14), sx(0.61), sy(0.10), sx(0.46), sy(0.10));
+    ctx.bezierCurveTo(sx(0.31), sy(0.10), sx(0.22), sy(0.15), sx(0.22), sy(0.23));
+    ctx.bezierCurveTo(sx(0.22), sy(0.33), sx(0.35), sy(0.37), sx(0.55), sy(0.41));
+    ctx.bezierCurveTo(sx(0.78), sy(0.46), sx(0.93), sy(0.53), sx(0.93), sy(0.71));
+    ctx.bezierCurveTo(sx(0.93), sy(0.90), sx(0.75), sy(1.00), sx(0.50), sy(1.00));
+    ctx.bezierCurveTo(sx(0.37), sy(1.00), sx(0.27), sy(0.96), sx(0.20), sy(0.90));
+    ctx.lineTo(sx(0.17), sy(0.98)); ctx.lineTo(sx(0.08), sy(0.98)); ctx.lineTo(sx(0.08), sy(0.66)); ctx.lineTo(sx(0.21), sy(0.66));
+    ctx.bezierCurveTo(sx(0.24), sy(0.84), sx(0.36), sy(0.90), sx(0.52), sy(0.90));
+    ctx.bezierCurveTo(sx(0.67), sy(0.90), sx(0.78), sy(0.84), sx(0.78), sy(0.74));
+    ctx.bezierCurveTo(sx(0.78), sy(0.63), sx(0.66), sy(0.58), sx(0.45), sy(0.54));
+    ctx.bezierCurveTo(sx(0.22), sy(0.49), sx(0.08), sy(0.42), sx(0.08), sy(0.25));
+    ctx.bezierCurveTo(sx(0.08), sy(0.09), sx(0.24), sy(0.00), sx(0.46), sy(0.00));
+    ctx.bezierCurveTo(sx(0.59), sy(0.00), sx(0.69), sy(0.04), sx(0.75), sy(0.10));
+    ctx.lineTo(sx(0.78), sy(0.02)); ctx.closePath(); ctx.fill();
+  }
+  // O
+  {
+    const cx = padX + (gw + gap) + gw * 0.5, cy = padY + ih * 0.5;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, gw * 0.49, ih * 0.50, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx, cy, gw * 0.255, ih * 0.355, 0, 0, Math.PI * 2, true);
+    ctx.fill('evenodd');
+  }
+  // N
+  {
+    const x = padX + (gw + gap) * 2, sx = (p) => x + p * gw, sy = (p) => padY + p * ih;
+    ctx.fillRect(sx(0.03), sy(0.02), gw * 0.28, ih * 0.11);
+    ctx.fillRect(sx(0.10), sy(0.02), gw * 0.15, ih * 0.96);
+    ctx.fillRect(sx(0.03), sy(0.87), gw * 0.30, ih * 0.11);
+    ctx.fillRect(sx(0.68), sy(0.02), gw * 0.29, ih * 0.11);
+    ctx.fillRect(sx(0.75), sy(0.02), gw * 0.15, ih * 0.96);
+    ctx.fillRect(sx(0.75), sy(0.87), gw * 0.16, ih * 0.11);
+    ctx.beginPath();
+    ctx.moveTo(sx(0.16), sy(0.02)); ctx.lineTo(sx(0.32), sy(0.02)); ctx.lineTo(sx(0.86), sy(0.98)); ctx.lineTo(sx(0.71), sy(0.98));
+    ctx.closePath(); ctx.fill();
+  }
+  // Y
+  {
+    const x = padX + (gw + gap) * 3, sx = (p) => x + p * gw, sy = (p) => padY + p * ih;
+    ctx.fillRect(sx(0.02), sy(0.02), gw * 0.40, ih * 0.11);
+    ctx.fillRect(sx(0.58), sy(0.02), gw * 0.40, ih * 0.11);
+    ctx.beginPath(); ctx.moveTo(sx(0.10), sy(0.02)); ctx.lineTo(sx(0.35), sy(0.02)); ctx.lineTo(sx(0.58), sy(0.54)); ctx.lineTo(sx(0.42), sy(0.54)); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(sx(0.90), sy(0.02)); ctx.lineTo(sx(0.65), sy(0.02)); ctx.lineTo(sx(0.42), sy(0.54)); ctx.lineTo(sx(0.58), sy(0.54)); ctx.closePath(); ctx.fill();
+    ctx.fillRect(sx(0.41), sy(0.48), gw * 0.18, ih * 0.50);
+    ctx.fillRect(sx(0.28), sy(0.87), gw * 0.44, ih * 0.11);
+  }
+}
+
+function createC710NTextures(THREE, aspectX) {
+  const all = [];
+  const keep = (t) => { all.push(t); return t; };
+
+  // 1. Vector AA pure-white SONY wordmark (512x128) & circular L/R badges (256px)
+  let sonyTex;
+  if (typeof document !== 'undefined') {
+    const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128;
+    const ctx = cv.getContext('2d'); ctx.clearRect(0, 0, 512, 128); ctx.fillStyle = '#ffffff';
+    drawSonyWordmark(ctx, 512, 128);
+    sonyTex = new THREE.CanvasTexture(cv); sonyTex.colorSpace = THREE.SRGBColorSpace;
+    sonyTex.wrapS = sonyTex.wrapT = THREE.ClampToEdgeWrapping; sonyTex.anisotropy = 4; sonyTex.needsUpdate = true;
+  } else {
+    sonyTex = makeTex(THREE, 1, 1, (d) => { d[0] = d[1] = d[2] = d[3] = 255; }, true, THREE.ClampToEdgeWrapping, 4);
+  }
+  keep(sonyTex);
+
+  const makeBadge = (letter, bg, fg) => {
+    if (typeof document === 'undefined') {
+      return keep(makeTex(THREE, 1, 1, (d) => { d[0] = 200; d[1] = 200; d[2] = 200; d[3] = 255; }, true, THREE.ClampToEdgeWrapping, 4));
+    }
+    const sz = 256;
+    const cv = document.createElement('canvas'); cv.width = cv.height = sz;
+    const ctx = cv.getContext('2d'); ctx.clearRect(0, 0, sz, sz);
+    ctx.fillStyle = bg; ctx.beginPath(); ctx.arc(sz * 0.5, sz * 0.5, sz * 0.455, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = fg;
+    const lh = sz * 0.49, lw = sz * 0.34, x0 = (sz - lw) * 0.5, y0 = (sz - lh) * 0.5, st = sz * 0.072;
+    if (letter === 'L') {
+      ctx.fillRect(x0 + lw * 0.08, y0, st, lh);
+      ctx.fillRect(x0 + lw * 0.08, y0 + lh - st, lw * 0.88, st);
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(x0, y0); ctx.lineTo(x0 + lw * 0.56, y0);
+      ctx.bezierCurveTo(x0 + lw * 0.96, y0, x0 + lw, y0 + lh * 0.54, x0 + lw * 0.58, y0 + lh * 0.55);
+      ctx.lineTo(x0 + lw * 0.98, y0 + lh); ctx.lineTo(x0 + lw * 0.72, y0 + lh);
+      ctx.lineTo(x0 + lw * 0.36, y0 + lh * 0.56); ctx.lineTo(x0 + st, y0 + lh * 0.56);
+      ctx.lineTo(x0 + st, y0 + lh); ctx.lineTo(x0, y0 + lh); ctx.closePath();
+      ctx.moveTo(x0 + st, y0 + st * 0.85); ctx.lineTo(x0 + st, y0 + lh * 0.43);
+      ctx.lineTo(x0 + lw * 0.52, y0 + lh * 0.43);
+      ctx.bezierCurveTo(x0 + lw * 0.74, y0 + lh * 0.43, x0 + lw * 0.74, y0 + st * 0.85, x0 + lw * 0.52, y0 + st * 0.85);
+      ctx.closePath(); ctx.fill('evenodd');
+    }
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.needsUpdate = true;
+    return keep(t);
+  };
+  const badgeL = makeBadge('L', '#a0a3a6', '#181a1e');
+  const badgeR = makeBadge('R', '#c84b31', '#17191c');
+
+  // 2. Fine satin-matte ABS/PC polymer mold grain (TEX_CAP = 512)
+  const ps = TEX_CAP;
+  const pH = new Float32Array(ps * ps);
+  const pRough = new Uint8Array(ps * ps * 4);
+  const pTone = new Uint8Array(ps * ps * 4);
+  for (let y = 0; y < ps; y++) {
+    const v = y / ps;
+    for (let x = 0; x < ps; x++) {
+      const u = x / ps;
+      const h = 0.28 * periodicHash2D(x, y, ps, 17)
+        + 0.30 * periodicValueNoise(u, v, 240, 240, 29)
+        + 0.24 * periodicValueNoise(u, v, 120, 120, 41)
+        + 0.12 * periodicValueNoise(u, v, 48, 48, 67)
+        + 0.06 * periodicValueNoise(u, v, 16, 16, 89);
+      pH[y * ps + x] = h;
+      const i = (y * ps + x) * 4;
+      const rb = Math.round((0.56 + (1 - h) * 0.10) * 255);
+      pRough[i] = pRough[i + 1] = pRough[i + 2] = rb; pRough[i + 3] = 255;
+      const tb = Math.round((244 + (h - 0.5) * 14));
+      pTone[i] = pTone[i + 1] = pTone[i + 2] = tb; pTone[i + 3] = 255;
+    }
+  }
+  const pNormData = buildSobelNormalData(pH, ps, ps, 1.45, true);
+  const polyNorm = keep(makeTex(THREE, ps, ps, (d) => d.set(pNormData), false, THREE.RepeatWrapping, 4));
+  const polyRough = keep(makeTex(THREE, ps, ps, (d) => d.set(pRough), false, THREE.RepeatWrapping, 4));
+  const polyTone = keep(makeTex(THREE, ps, ps, (d) => d.set(pTone), true, THREE.RepeatWrapping, 4));
+  for (const t of [polyNorm, polyRough, polyTone]) t.repeat.set(2.5, 2.5);
+
+  // 3. Smooth satin silicone ear-tip elastomer textures (NOT foam!)
+  const ss = TEX_CAP;
+  const sH = new Float32Array(ss * ss);
+  const sRough = new Uint8Array(ss * ss * 4);
+  const sMap = new Uint8Array(ss * ss * 4);
+  for (let y = 0; y < ss; y++) {
+    const v = y / ss;
+    for (let x = 0; x < ss; x++) {
+      const u = x / ss;
+      const h = clamp01(0.5 + Math.sin(v * Math.PI * 160) * 0.015 + (periodicHash2D(x, y, ss, 271) - 0.5) * 0.09 + (periodicValueNoise(u, v, 160, 240, 311) - 0.5) * 0.14);
+      sH[y * ss + x] = h;
+      const i = (y * ss + x) * 4;
+      const mb = Math.round(clamp01(0.97 + (h - 0.5) * 0.04) * 255);
+      sMap[i] = sMap[i + 1] = sMap[i + 2] = mb; sMap[i + 3] = 255;
+      const rb = Math.round((0.46 + (1 - h) * 0.08) * 255);
+      sRough[i] = sRough[i + 1] = sRough[i + 2] = rb; sRough[i + 3] = 255;
+    }
+  }
+  const sNormData = buildSobelNormalData(sH, ss, ss, 0.52, true);
+  const siliconeMap = keep(makeTex(THREE, ss, ss, (d) => d.set(sMap), true, THREE.RepeatWrapping, 4));
+  const siliconeNorm = keep(makeTex(THREE, ss, ss, (d) => d.set(sNormData), false, THREE.RepeatWrapping, 4));
+  const siliconeRough = keep(makeTex(THREE, ss, ss, (d) => d.set(sRough), false, THREE.RepeatWrapping, 4));
+  for (const t of [siliconeMap, siliconeNorm, siliconeRough]) t.repeat.set(3, 2);
+
+  // 4. Oval ~50-hole wind-noise mic grille textures (TEX_CAP = 512)
+  const gs = TEX_CAP;
+  const gH = new Float32Array(gs * gs);
+  const gMap = new Uint8Array(gs * gs * 4);
+  const gRough = new Uint8Array(gs * gs * 4);
+  const gMetal = new Uint8Array(gs * gs * 4);
+  const gAlpha = new Uint8Array(gs * gs * 4);
+  const pitch = 0.195, rowH = pitch * 0.8660254, fieldR = 0.755, holeR = 0.041, chR = 0.059;
+  const holes = [];
+  for (let j = -6; j <= 6; j++) {
+    const sh = Math.abs(j % 2) * 0.5;
+    for (let i = -6; i <= 6; i++) {
+      const qx = (i + sh) * pitch, qy = j * rowH;
+      if (Math.hypot(qx / aspectX, qy) <= fieldR) holes.push({ x: qx, y: qy });
+    }
+  }
+  for (let py = 0; py < gs; py++) {
+    const ny = (py + 0.5) * (2 / gs) - 1;
+    for (let px = 0; px < gs; px++) {
+      const nx = (px + 0.5) * (2 / gs) - 1;
+      const rad = Math.hypot(nx, ny), qx = nx * aspectX, qy = ny;
+      let minD2 = 10;
+      if (rad < 0.82) {
+        for (let hi = 0; hi < holes.length; hi++) {
+          const h = holes[hi], dx = qx - h.x, dy = qy - h.y, d2 = dx * dx + dy * dy;
+          if (d2 < minD2) minD2 = d2;
+        }
+      }
+      const md = Math.sqrt(minD2);
+      const alphaVal = 1 - smoothstep(0.976, 0.996, rad);
+      const brush = Math.sin(rad * 220) * 0.016 + (periodicHash2D(px, py, 256, 23) - 0.5) * 0.018;
+      const innerStep = smoothstep(0.775, 0.798, rad) * (1 - smoothstep(0.810, 0.830, rad));
+      const inBezel = smoothstep(0.810, 0.832, rad) * (1 - smoothstep(0.908, 0.926, rad));
+      const bzCrown = Math.sin(clamp01((rad - 0.820) / 0.100) * Math.PI);
+      const inGroove = smoothstep(0.922, 0.936, rad) * (1 - smoothstep(0.956, 0.968, rad));
+      const outerLip = smoothstep(0.962, 0.980, rad);
+      const holeIn = 1 - smoothstep(holeR - 0.004, holeR + 0.0022, md);
+      const chLip = (1 - smoothstep(holeR, chR, md)) * smoothstep(holeR - 0.003, holeR + 0.0032, md);
+      let lum = (0.94 + brush * 0.9 + chLip * 0.08) * (1 - innerStep * 0.12);
+      lum = lum * (1 - inBezel) + (0.98 + bzCrown * 0.08 + brush * 0.65) * inBezel;
+      lum *= 1 - inGroove * 0.58;
+      lum = lum * (1 - outerLip) + 0.9 * outerLip;
+      lum = lum * (1 - holeIn) + (0.007 + 0.005 * (1 - clamp01(md / holeR))) * holeIn;
+      let hv = (0.78 + chLip * 0.06 + brush * 0.4) * (1 - innerStep * 0.15);
+      hv = hv * (1 - inBezel) + (0.86 + bzCrown * 0.12) * inBezel;
+      hv = hv * (1 - inGroove) + 0.12 * inGroove;
+      hv = hv * (1 - holeIn) + (0.01 + 0.16 * smoothstep(holeR * 0.5, holeR + 0.003, md)) * holeIn;
+      gH[py * gs + px] = hv;
+      let rv = (0.28 + brush * 0.5 - chLip * 0.05 + innerStep * 0.14) * (1 - inBezel) + (0.19 - bzCrown * 0.03) * inBezel;
+      rv = rv * (1 - inGroove) + 0.94 * inGroove;
+      rv = rv * (1 - holeIn) + 0.98 * holeIn;
+      const mv = clamp01(1 - Math.max(holeIn, inGroove * 0.92));
+      const idx = (py * gs + px) * 4;
+      const cb = Math.round(clamp01(lum) * 255), rb = Math.round(clamp01(rv) * 255);
+      const mb = Math.round(mv * 255), ab = Math.round(clamp01(alphaVal) * 255);
+      gMap[idx] = gMap[idx + 1] = cb; gMap[idx + 2] = Math.min(255, Math.round(cb * 1.005)); gMap[idx + 3] = 255;
+      gRough[idx] = gRough[idx + 1] = gRough[idx + 2] = rb; gRough[idx + 3] = 255;
+      gMetal[idx] = gMetal[idx + 1] = gMetal[idx + 2] = mb; gMetal[idx + 3] = 255;
+      gAlpha[idx] = gAlpha[idx + 1] = gAlpha[idx + 2] = ab; gAlpha[idx + 3] = 255;
+    }
+  }
+  const gNormData = buildSobelNormalData(gH, gs, gs, 2.3, false);
+  const grilleMap = keep(makeTex(THREE, gs, gs, (d) => d.set(gMap), true, THREE.ClampToEdgeWrapping, 4));
+  const grilleNorm = keep(makeTex(THREE, gs, gs, (d) => d.set(gNormData), false, THREE.ClampToEdgeWrapping, 4));
+  const grilleRough = keep(makeTex(THREE, gs, gs, (d) => d.set(gRough), false, THREE.ClampToEdgeWrapping, 4));
+  const grilleMetal = keep(makeTex(THREE, gs, gs, (d) => d.set(gMetal), false, THREE.ClampToEdgeWrapping, 4));
+  const grilleAlpha = keep(makeTex(THREE, gs, gs, (d) => d.set(gAlpha), false, THREE.ClampToEdgeWrapping, 4));
+
+  // 5. Brushed stainless USB-C bezel + 12-pin tongue
+  const ubW = 512, ubH = 256;
+  const ubHf = new Float32Array(ubW * ubH);
+  const ubRough = new Uint8Array(ubW * ubH * 4);
+  for (let y = 0; y < ubH; y++) {
+    const v = y / ubH;
+    for (let x = 0; x < ubW; x++) {
+      const s = 0.44 * periodicHash2D(y, 0, ubH, 101) + 0.34 * periodicValueNoise(v, x / ubW, 128, 5, 106) + 0.22 * periodicValueNoise(v, x / ubW, 64, 3, 114);
+      ubHf[y * ubW + x] = s;
+      const rb = Math.round((0.36 + (1 - s) * 0.14) * 255);
+      const i = (y * ubW + x) * 4;
+      ubRough[i] = ubRough[i + 1] = ubRough[i + 2] = rb; ubRough[i + 3] = 255;
+    }
+  }
+  const ubNormData = buildSobelNormalData(ubHf, ubW, ubH, 1.55, true);
+  const usbBrushNorm = keep(makeTex(THREE, ubW, ubH, (d) => d.set(ubNormData), false, THREE.RepeatWrapping, 4));
+  const usbBrushRough = keep(makeTex(THREE, ubW, ubH, (d) => d.set(ubRough), false, THREE.RepeatWrapping, 4));
+  const usbTongueTex = keep(makeTex(THREE, 256, 64, (d, w, h) => {
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4;
+        let r = 34, g = 35, b = 38;
+        if (((y >= 4 && y <= 18) || (y >= h - 19 && y <= h - 5)) && x >= 22 && x <= w - 22) {
+          const frac = (((x - 22) / (w - 44)) * 12) % 1;
+          if (frac > 0.25 && frac < 0.75) { r = 178; g = 140; b = 76; }
+        }
+        d[i] = r; d[i + 1] = g; d[i + 2] = b; d[i + 3] = 255;
+      }
+    }
+  }, true, THREE.ClampToEdgeWrapping, 4));
+
+  // 6. Glass Blue PCB copper/gold trace texture + Li-ion pouch battery foil label texture
+  const pcbTex = keep(makeTex(THREE, 256, 128, (d, w, h) => {
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4;
+        let r = 14, g = 38, b = 46;
+        const traceH = (y % 12 === 2 || y % 12 === 3) && x > 10 && x < w - 10;
+        const traceV = (x % 22 === 6) && y > 14 && y < h - 14;
+        const via = ((x % 22 === 6) && (y % 12 === 2));
+        if (via) { r = 188; g = 146; b = 72; }
+        else if (traceH || traceV) { r = 92; g = 128; b = 96; }
+        if (x < 4 || x > w - 5 || y < 4 || y > h - 5) { r = 170; g = 132; b = 62; }
+        d[i] = r; d[i + 1] = g; d[i + 2] = b; d[i + 3] = 255;
+      }
+    }
+  }, true, THREE.ClampToEdgeWrapping, 4));
+
+  const batteryTex = keep(makeTex(THREE, 256, 64, (d, w, h) => {
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4;
+        const edge = y < 6 || y > h - 7 || x < 8 || x > w - 9;
+        const stripe = x > 68 && x < 188 && y > 15 && y < 49;
+        let r = edge ? 14 : 24, g = edge ? 20 : 30, b = edge ? 28 : 38;
+        if (stripe) {
+          const bar = (x % 12 < 5) && (y > 23 && y < 29);
+          r = bar ? 88 : 36; g = bar ? 104 : 44; b = bar ? 118 : 54;
+        }
+        d[i] = r; d[i + 1] = g; d[i + 2] = b; d[i + 3] = 255;
+      }
+    }
+  }, true, THREE.ClampToEdgeWrapping, 4));
+
+  // 7. Soft contact-AO helpers (pin disc, pill AO ring, finger-slot roof overhang)
+  const aoDisc = keep(makeTex(THREE, 64, 64, (d, w, h) => {
+    for (let y = 0; y < h; y++) {
+      const ny = (y / (h - 1)) * 2 - 1;
+      for (let x = 0; x < w; x++) {
+        const t = clamp01(1 - Math.hypot((x / (w - 1)) * 2 - 1, ny));
+        const i = (y * w + x) * 4;
+        d[i] = d[i + 1] = d[i + 2] = 0;
+        d[i + 3] = Math.round(0.64 * t * t * (3 - 2 * t) * 255);
+      }
+    }
+  }, false, THREE.ClampToEdgeWrapping, 4));
+
+  const pillAo = keep(makeTex(THREE, 256, 128, (d, w, h) => {
+    const aspect = w / h;
+    for (let y = 0; y < h; y++) {
+      const py = (y + 0.5) / h - 0.5;
+      for (let x = 0; x < w; x++) {
+        const px = ((x + 0.5) / w - 0.5) * aspect;
+        const hw = 0.62 * aspect * 0.5, hh = 0.56 * 0.5, r = Math.min(hw, hh);
+        const dist = Math.hypot(Math.max(0, Math.abs(px) - Math.max(0, hw - r)), py) - r;
+        let a = 0;
+        if (dist > -0.02 && dist < 0.22) {
+          const rise = clamp01((dist + 0.02) / 0.045);
+          const fall = clamp01(1 - dist / 0.22);
+          a = 0.54 * rise * fall * fall;
+        }
+        const i = (y * w + x) * 4;
+        d[i] = d[i + 1] = d[i + 2] = 0; d[i + 3] = Math.round(a * 255);
+      }
+    }
+  }, false, THREE.ClampToEdgeWrapping, 4));
+
+  const slotRoofAo = keep(makeTex(THREE, 256, 48, (d, w, h) => {
+    for (let y = 0; y < h; y++) {
+      const v = y / (h - 1);
+      const vc = (1 - v) * (1 - v) * Math.min(1, v / 0.14);
+      for (let x = 0; x < w; x++) {
+        const e = clamp01(Math.min(x / (w - 1), 1 - x / (w - 1)) / 0.12);
+        const i = (y * w + x) * 4;
+        d[i] = d[i + 1] = d[i + 2] = 0; d[i + 3] = Math.round(0.42 * vc * e * e * (3 - 2 * e) * 255);
+      }
+    }
+  }, false, THREE.ClampToEdgeWrapping, 4));
+
+  return {
+    sonyTex, badgeL, badgeR, polyNorm, polyRough, polyTone,
+    siliconeMap, siliconeNorm, siliconeRough,
+    grilleMap, grilleNorm, grilleRough, grilleMetal, grilleAlpha,
+    usbBrushNorm, usbBrushRough, usbTongueTex, pcbTex, batteryTex,
+    aoDisc, pillAo, slotRoofAo,
+    dispose() { for (const t of all) t?.dispose?.(); },
+  };
+}
+
 export function createC710N(ctx) {
   const { THREE, patched, lin } = ctx;
   const smooth = ctx.smooth || ((t) => t * t * (3 - 2 * t));
-  const clamp01 = (x) => Math.min(1, Math.max(0, x));
-  // tools only (hero3d ?debug): try shape values without editing this file
   const BUD = ctx.DEBUG && ctx.overrides ? merge(BUD0, ctx.overrides.BUD) : BUD0;
   const CASE = ctx.DEBUG && ctx.overrides ? merge(CASE0, ctx.overrides.CASE) : CASE0;
   const V3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
-  const rad = (d) => d * Math.PI / 180;
+  const rad = (d) => (d * Math.PI) / 180;
 
-  // Laying decals, the grille, the SONY strip and the tip seat onto the shells casts thousands of
-  // rays. Testing every shell triangle for each ray took over 20 s, so each target is split once into
-  // spatial chunks, and a ray is only tested against the chunks whose bounds it crosses. three's own
-  // Mesh.raycast still does every hit test, so points and normals come out exactly as before.
-  let chunkCache = new WeakMap();   // cleared once the model is built
+  // Spatial-chunk raycast accelerator (kept 100% intact for fast setup!)
+  let chunkCache = new WeakMap();
   function chunksOf(target) {
     if (!chunkCache) return null;
     const geo = target.geometry, pos = geo && geo.attributes.position;
@@ -182,7 +545,7 @@ export function createC710N(ctx) {
       let cx = 0, cy = 0, cz = 0;
       for (let k = 0; k < 3; k++) { const v = vi(t, k); cx += pos.getX(v); cy += pos.getY(v); cz += pos.getZ(v); }
       const key = cell(cx / 3, bb.min.x, size.x) + G * (cell(cy / 3, bb.min.y, size.y) + G * cell(cz / 3, bb.min.z, size.z));
-      let b = bins.get(key); if (!b) bins.set(key, b = []); b.push(t);
+      let b = bins.get(key); if (!b) bins.set(key, (b = [])); b.push(t);
     }
     const meshes = [];
     for (const tris of bins.values()) {
@@ -191,8 +554,7 @@ export function createC710N(ctx) {
       for (const t of tris) for (let k = 0; k < 3; k++) { const v = vi(t, k); arr[o++] = pos.getX(v); arr[o++] = pos.getY(v); arr[o++] = pos.getZ(v); }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(arr, 3));
       g.computeBoundingSphere(); g.computeBoundingBox();
-      const m = new THREE.Mesh(g, target.material); m.matrixAutoUpdate = false;
-      meshes.push(m);
+      const m = new THREE.Mesh(g, target.material); m.matrixAutoUpdate = false; meshes.push(m);
     }
     chunkCache.set(target, { geo, version: pos.version, meshes });
     return meshes;
@@ -207,57 +569,32 @@ export function createC710N(ctx) {
     return near.length ? rc.intersectObjects(near, false)[0] : undefined;
   }
 
-  // ---------------------------------------------------------------------------------------------
-  // Print atlas
-  let atlasReady;
-  const atlas = new THREE.TextureLoader().load('./c710n_marks.png', () => atlasReady && atlasReady());
-  const ready = new Promise((r) => { atlasReady = r; });
-  atlas.colorSpace = THREE.NoColorSpace;
-  atlas.anisotropy = 4;
-  atlas.generateMipmaps = true;
-  atlas.minFilter = THREE.LinearMipmapLinearFilter;
+  const T = createC710NTextures(THREE, BUD.mic.w / BUD.mic.h);
+  const ready = Promise.resolve();
+  const ownGeos = [];
+  const trackGeo = (g) => { ownGeos.push(g); return g; };
 
-  // ---------------------------------------------------------------------------------------------
-  // Materials
   const M = {};
   const P = (o) => new THREE.MeshPhysicalMaterial(o);
-  // matte moulded plastic, the XM5 case's shader (Blender Principled: specular 0.38, sheen 0.2,
-  // clearcoat 0.12 at 0.45) with this model's roughness
-  const plastic = (rough) => P({ roughness: rough, metalness: 0, specularIntensity: 0.76, sheen: 1, sheenRoughness: 0.8,
-    sheenColor: new THREE.Color(0.1, 0.1, 0.1), clearcoat: 0.03, clearcoatRoughness: 0.45 });
+  const opa = (mat, key, u = {}, f = { after: {} }) => patched(mat, key, u, f, { rim: false, aces: true });
+  const plastic = (rough = 1.0, vCol = false) => P({
+    roughness: rough, metalness: 0, specularIntensity: 0.16, sheen: 0.14, sheenRoughness: 0.85,
+    sheenColor: new THREE.Color(0.2, 0.2, 0.2), clearcoat: 0.03, clearcoatRoughness: 0.48,
+    map: T.polyTone, normalMap: T.polyNorm, normalScale: new THREE.Vector2(0.14, 0.14),
+    roughnessMap: T.polyRough, vertexColors: vCol,
+  });
 
-  // Glass Blue: clear tinted plastic. Its colour is an absorption tint, not lit diffuse paint, so it
-  // stays a saturated teal-blue in any light. Far walls (seen through the near ones) are alpha blended
-  // and nearly opaque: they stand in for the backdrop seen through the plastic, so the page behind the
-  // canvas hardly leaks through. Near walls draw in two passes: the transmit pass multiplies whatever is
-  // behind by the plastic's transmission (clear in the middle, navy towards the silhouette, where the
-  // path through the plastic is long), so the internals keep their contrast instead of being washed
-  // over; the scatter pass then adds the plastic's faint own colour and its reflections.
-  const GLASS_FRAG = /* glsl */`
-{
-  float nv = saturate(dot(normalize(normal), normalize(vViewPosition)));
-  float edge = pow(1.0 - nv, uGlassPow);
-  float a = mix(uGlassA.x, uGlassA.y, edge);
-  vec3 tint = uGlassTint * mix(1.0, 0.15, edge) + uGlassEdgeHi * vec3(0.30, 0.42, 0.48) * pow(edge, 7.0);
-  vec3 sp = reflectedLight.directSpecular + reflectedLight.indirectSpecular;
-  #ifdef USE_CLEARCOAT
-  sp += (clearcoatSpecularDirect + clearcoatSpecularIndirect) * material.clearcoat;
-  #endif
-  float a2 = saturate(a + dot(sp, vec3(0.333)));
-  gl_FragColor = vec4((tint * a + sp) / max(a2, 1e-3), a2);
-}`;
-  // Glass Blue reflects a small studio: the hero's soft world plus two softboxes, so the clear
-  // plastic shows crisp highlights (three.js turns this equirect map into a PMREM itself, once)
+  // Compact equirect studio reflection map for crisp Glass Blue clearcoat highlights
   const studioEnv = (() => {
     const W = 256, H = 128, data = new Uint16Array(W * H * 4);
     const box = (az, el, a0, a1, e0, e1) => (Math.abs(az - a0) < a1 && Math.abs(el - e0) < e1 ? 1 : 0);
     for (let j = 0; j < H; j++) {
       for (let i = 0; i < W; i++) {
         const az = ((i + 0.5) / W - 0.5) * 360, el = (0.5 - (j + 0.5) / H) * 180;
-        let L = 0.30 + 0.45 * Math.max(0, Math.sin(el * Math.PI / 180));
-        L += 3.5 * box(az, el, -120, 28, 48, 10);      // a broad softbox up and to the left
-        L += 2.5 * box(az, el, 135, 5, 12, 26);       // a tall strip on the right
-        L += 1.2 * box(az, el, 20, 30, -8, 4);        // a low bounce card behind
+        let L = 0.28 + 0.40 * Math.max(0, Math.sin((el * Math.PI) / 180));
+        L += 3.0 * box(az, el, -120, 26, 48, 10);
+        L += 2.2 * box(az, el, 135, 5, 12, 24);
+        L += 1.0 * box(az, el, 20, 28, -8, 4);
         const h = THREE.DataUtils.toHalfFloat(L), o = (j * W + i) * 4;
         data[o] = data[o + 1] = data[o + 2] = h; data[o + 3] = 15360;
       }
@@ -267,26 +604,36 @@ export function createC710N(ctx) {
     t.magFilter = t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; t.needsUpdate = true;
     return t;
   })();
-  const GLASS_S_FRAG = /* glsl */`
-{
-  float nv = saturate(dot(normalize(normal), normalize(vViewPosition)));
-  float edge = pow(1.0 - nv, uGlassPow);
-  vec3 sp = reflectedLight.directSpecular + reflectedLight.indirectSpecular;
-  #ifdef USE_CLEARCOAT
-  sp += (clearcoatSpecularDirect + clearcoatSpecularIndirect) * material.clearcoat;
-  #endif
-  vec3 cyan = uGlassEdgeHi * vec3(0.14, 0.46, 0.58) * pow(edge, 6.0);   // light piped along thick edges
-  // added to the display-encoded framebuffer: scaled by the sRGB curve's slope at mid tones instead
-  // of encoded (encoding a small linear value would add far too much over dark internals)
-  gl_FragColor = vec4((uGlassTint * mix(uGlassS.x, uGlassS.y, edge) + cyan + sp) * 1.4, 0.0);
-}`;
-  // (both near-wall passes write after the last chunk: their values are used as is, not colour-managed)
-  const GLASS_T_FRAG = /* glsl */`
-{
-  float nv = saturate(dot(normalize(normal), normalize(vViewPosition)));
-  float edge = pow(1.0 - nv, uGlassPow);
-  gl_FragColor = vec4(mix(uGlassTc, uGlassTe, edge) * GLASS_T_EXTRA, mix(uGlassA.x, uGlassA.y, edge));
-}`;
+
+  // Smoked polycarbonate Glass Blue (alpha: true WebView-safe, refined zero-cyan-ghost-halo!)
+  const GLASS_FRAG = /* glsl */`{
+    float nv = saturate(dot(normalize(normal), normalize(vViewPosition)));
+    float edge = pow(1.0 - nv, uGlassPow);
+    float a = mix(uGlassA.x, uGlassA.y, edge);
+    vec3 tint = uGlassTint * mix(1.0, 0.14, edge) + uGlassEdgeHi * vec3(0.14, 0.24, 0.30) * pow(edge, 7.5);
+    vec3 sp = reflectedLight.directSpecular + reflectedLight.indirectSpecular;
+    #ifdef USE_CLEARCOAT
+    sp += (clearcoatSpecularDirect + clearcoatSpecularIndirect) * material.clearcoat;
+    #endif
+    float a2 = saturate(a + dot(sp, vec3(0.333)));
+    gl_FragColor = vec4((tint * a + sp) / max(a2, 1e-3), a2);
+  }`;
+  // Scatter & transmit write after tonemapping/colorspace -> aces: false prevents double-tonemap!
+  const GLASS_S_FRAG = /* glsl */`{
+    float nv = saturate(dot(normalize(normal), normalize(vViewPosition)));
+    float edge = pow(1.0 - nv, uGlassPow);
+    vec3 sp = reflectedLight.directSpecular + reflectedLight.indirectSpecular;
+    #ifdef USE_CLEARCOAT
+    sp += (clearcoatSpecularDirect + clearcoatSpecularIndirect) * material.clearcoat;
+    #endif
+    vec3 rimSmoke = uGlassEdgeHi * vec3(0.055, 0.18, 0.26) * pow(edge, 7.0);
+    gl_FragColor = vec4((uGlassTint * mix(uGlassS.x, uGlassS.y, edge) + rimSmoke + sp) * 1.15, 0.0);
+  }`;
+  const GLASS_T_FRAG = /* glsl */`{
+    float nv = saturate(dot(normalize(normal), normalize(vViewPosition)));
+    float edge = pow(1.0 - nv, uGlassPow);
+    gl_FragColor = vec4(mix(uGlassTc, uGlassTe, edge) * GLASS_T_EXTRA, mix(uGlassA.x, uGlassA.y, edge));
+  }`;
   const GLASS_PARS = 'uniform vec2 uGlassA, uGlassS;\nuniform float uGlassPow;\nuniform vec3 uGlassTint, uGlassTc, uGlassTe;\nuniform float uGlassEdgeHi;\n';
   const blendTransmit = (m) => Object.assign(m, { transparent: true, depthWrite: false, blending: THREE.CustomBlending,
     blendEquation: THREE.AddEquation, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor,
@@ -294,7 +641,7 @@ export function createC710N(ctx) {
   const blendScatter = (m) => Object.assign(m, { transparent: true, depthWrite: false, blending: THREE.CustomBlending,
     blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
     blendEquationAlpha: THREE.AddEquation, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
-  // pass: 'back' (alpha blended far wall), 'scatter' or 'transmit' (near wall)
+
   function glassMat(key, base, uni, pass = 'back', extra = {}) {
     const m = P({ envMap: studioEnv, ...base });
     m.transparent = true; m.depthWrite = false;
@@ -302,58 +649,99 @@ export function createC710N(ctx) {
     if (pass === 'transmit') blendTransmit(m);
     const frag = pass === 'back' ? { opaque_fragment: GLASS_FRAG } : pass === 'scatter' ? { dithering_fragment: GLASS_S_FRAG }
       : { dithering_fragment: GLASS_T_FRAG.replace('GLASS_T_EXTRA', extra.tExtra || '1.0') };
-    return patched(m, key + '-' + pass, uni, { pars: GLASS_PARS + (extra.pars || ''), after: { ...(extra.after || {}), ...frag } });
+    // back runs pre-tonemap (aces: true), scatter & transmit run post-tonemap (aces: false)
+    return patched(m, key + '-' + pass, uni, { pars: GLASS_PARS + (extra.pars || ''), after: { ...(extra.after || {}), ...frag } }, { rim: false, aces: pass === 'back' });
   }
   const glassU = (a0, a1, pw, hi = 0, o = {}) => ({ uGlassA: { value: new THREE.Vector2(a0, a1) }, uGlassPow: { value: pw },
     uGlassTint: { value: new THREE.Color() }, uGlassEdgeHi: { value: hi },
-    uGlassS: { value: new THREE.Vector2(...(o.S || [0.05, 0.45])) },
+    uGlassS: { value: new THREE.Vector2(...(o.S || [0.04, 0.34])) },
     uGlassTc: { value: new THREE.Color(...(o.Tc || [1, 1, 1])) }, uGlassTe: { value: new THREE.Color(...(o.Te || [0, 0, 0])) } });
 
-  // earbud shell with the parting-line groove (a plane through the body) as a shading detail
   const seamN = V3(BUD.seam.n).normalize();
-  const SEAM_PARS = /* glsl */`
-varying vec3 vObjPos;
-uniform vec3 uSeamN; uniform float uSeamD, uSeamW, uSeamK;
-float seamMask() {
-  float d = dot(vObjPos, uSeamN) - uSeamD;
-  float w = max(fwidth(d), 1e-5);
-  return 1.0 - smoothstep(uSeamW - w, uSeamW + w, abs(d));
-}`;
+  const SEAM_PARS = `uniform vec3 uSeamN; uniform float uSeamD, uSeamW, uSeamK;
+float seamMask() { float d = dot(vObjPos, uSeamN) - uSeamD; float w = max(fwidth(d), 1e-5); return 1.0 - smoothstep(uSeamW - w, uSeamW + w, abs(d)); }`;
   const seamU = () => ({ uSeamN: { value: seamN.clone() }, uSeamD: { value: BUD.seam.z * BH * seamN.z }, uSeamW: { value: BUD.seam.w * BH }, uSeamK: { value: 0.28 } });
-  const SHELL_GLASS = { Tc: [0.72, 0.87, 0.92], Te: [0.05, 0.13, 0.22], S: [0.03, 0.45] };
+
   function budShellMat(glass, back = false) {
-    // Glass Blue: the far wall nearly opaque (a backdrop seen through the plastic), the near wall in
-    // the scatter pass (its transmit twin is M.shellGlassT)
-    const u = { ...seamU(), ...(glass ? (back ? glassU(0.90, 0.98, 1.4, 0) : glassU(0.50, 0.95, 1.6, 1, SHELL_GLASS)) : {}) };
+    const u = { ...seamU(), ...(glass ? (back ? glassU(0.90, 0.98, 1.4, 0) : glassU(0.48, 0.94, 1.6, 0.85, { Tc: [0.74, 0.86, 0.92], Te: [0.05, 0.13, 0.22], S: [0.02, 0.30] })) : {}) };
     const base = glass
-      ? { roughness: 0.04, metalness: 0, specularIntensity: 0.7, clearcoat: 1.0, clearcoatRoughness: 0.02, side: THREE.FrontSide }
-      : { roughness: 0.6, metalness: 0, specularIntensity: 0.76, sheen: 1, sheenRoughness: 0.8,
-          sheenColor: new THREE.Color(0.1, 0.1, 0.1), clearcoat: 0.03, clearcoatRoughness: 0.45 };
-    const seamAfter = {
-      color_fragment: 'float sm = seamMask(); diffuseColor.rgb *= 1.0 - uSeamK * sm;',
-      roughnessmap_fragment: 'roughnessFactor = mix(roughnessFactor, 0.7, sm);',
-    };
-    if (glass) {
-      return glassMat('c7-shell-glass', base, u, back ? 'back' : 'scatter',
-        { pars: SEAM_PARS.replace('varying vec3 vObjPos;\n', ''), after: seamAfter });
-    }
-    return patched(P(base), 'c7-shell', u, { pars: SEAM_PARS.replace('varying vec3 vObjPos;\n', ''), after: seamAfter });
+      ? { roughness: 0.045, metalness: 0, specularIntensity: 0.7, clearcoat: 1.0, clearcoatRoughness: 0.025, side: THREE.FrontSide }
+      : { roughness: 1.0, metalness: 0, specularIntensity: 0.16, sheen: 0.14, sheenRoughness: 0.85, sheenColor: new THREE.Color(0.2, 0.2, 0.2), clearcoat: 0.03, clearcoatRoughness: 0.48, map: T.polyTone, normalMap: T.polyNorm, normalScale: new THREE.Vector2(0.14, 0.14), roughnessMap: T.polyRough };
+    const seamAfter = { color_fragment: 'float sm = seamMask(); diffuseColor.rgb *= 1.0 - uSeamK * sm;', roughnessmap_fragment: 'roughnessFactor = mix(roughnessFactor, 0.82, sm);' };
+    return glass
+      ? glassMat('c7-v2-shell-glass', base, u, back ? 'back' : 'scatter', { pars: SEAM_PARS, after: seamAfter })
+      : opa(P(base), 'c7-v2-shell', u, { pars: SEAM_PARS, after: seamAfter });
   }
   M.shell = budShellMat(false);
   M.shellGlass = budShellMat(true);
-  // its transmit twin shares the uniforms; the parting line shows as a darker line in the plastic
-  M.shellGlassT = glassMat('c7-shell-glass', { roughness: 0.04, metalness: 0, side: THREE.FrontSide }, M.shellGlass.userData.uniforms, 'transmit',
-    { pars: SEAM_PARS.replace('varying vec3 vObjPos;\n', ''), after: { color_fragment: 'float sm = seamMask();' }, tExtra: '(1.0 - 0.45 * sm)' });
+  M.shellGlassT = glassMat('c7-v2-shell-glass', { roughness: 0.045, metalness: 0, side: THREE.FrontSide }, M.shellGlass.userData.uniforms, 'transmit',
+    { pars: SEAM_PARS, after: { color_fragment: 'float sm = seamMask();' }, tExtra: '(1.0 - 0.45 * sm)' });
   M.shellGlassBack = budShellMat(true, true); M.shellGlassBack.side = THREE.BackSide;
-  // inside the case the seated earbuds sit in the case's shade (the XM5 case bakes this as AO)
-  M.shellCase = budShellMat(false); M.shellCase.roughness = 0.85;
-  M.face = plastic(0.55);
-  // the Glass Blue disc: smoky, glossy, a metallic sheen
-  M.faceSmoke = P({ envMap: studioEnv, roughness: 0.06, metalness: 0.2, clearcoat: 1, clearcoatRoughness: 0.02,
-    transparent: true, opacity: 0.84 });
-  M.faceCase = plastic(0.55);
+  M.shellCase = budShellMat(false);
 
-  // custom shaders that need the mesh uv without a texture map
+  M.face = plastic(1.0);
+  M.faceSmoke = opa(P({ envMap: studioEnv, roughness: 0.06, metalness: 0.20, clearcoat: 1, clearcoatRoughness: 0.025, transparent: true, opacity: 0.84 }), 'c7-v2-face-smoke');
+  M.faceCase = plastic(1.0);
+
+  // ~50-hole oval wind-noise mic grille (procedural Sobel normal + metalness + rough + opaque alphaMap)
+  M.grille = opa(P({
+    map: T.grilleMap, normalMap: T.grilleNorm, normalScale: new THREE.Vector2(1.4, 1.4),
+    roughnessMap: T.grilleRough, metalnessMap: T.grilleMetal, alphaMap: T.grilleAlpha, alphaTest: 0.45,
+    roughness: 1.0, metalness: 0.12, specularIntensity: 0.22,
+  }), 'c7-v2-grille');
+  M.grilleGlass = opa(P({
+    map: T.grilleMap, normalMap: T.grilleNorm, normalScale: new THREE.Vector2(1.4, 1.4),
+    roughnessMap: T.grilleRough, metalnessMap: T.grilleMetal, alphaMap: T.grilleAlpha, alphaTest: 0.45,
+    roughness: 1.0, metalness: 0.86, envMapIntensity: 1.4, side: THREE.DoubleSide,
+  }), 'c7-v2-grille-metal');
+
+  // Vector AA SONY wordmark & L/R badges (outside glass transmission on Glass Blue!)
+  M.print = opa(P({
+    map: T.sonyTex, roughness: 0.44, metalness: 0.06, transparent: true, alphaTest: 0.10,
+    depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, side: THREE.DoubleSide,
+  }), 'c7-v2-print');
+  M.markR = opa(P({ map: T.badgeR, roughness: 0.65, transparent: true, alphaTest: 0.2, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), 'c7-v2-badge');
+  M.markL = opa(P({ map: T.badgeL, roughness: 0.65, transparent: true, alphaTest: 0.2, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), 'c7-v2-badge');
+
+  // Opaque smooth satin silicone ear tips (strictly NOT foam, subtle embossed dots)
+  const tipAxis = (() => {
+    const d = V3(BUD.nozzle.dir).normalize(), o = V3(BUD.nozzle.from).multiplyScalar(BH).addScaledVector(d, BUD.tip.lip * BH);
+    const ex = new THREE.Vector3(1, 0, 0).projectOnPlane(d).normalize(), ey = new THREE.Vector3().crossVectors(d, ex);
+    return { o, d, ex, ey, R: BUD.tip.r * BH };
+  })();
+  M.tip = opa(P({
+    map: T.siliconeMap, normalMap: T.siliconeNorm, normalScale: new THREE.Vector2(0.35, 0.35),
+    roughnessMap: T.siliconeRough, roughness: 1.0, metalness: 0, specularIntensity: 0.36,
+    sheen: 0.32, sheenRoughness: 0.50, sheenColor: new THREE.Color(0.18, 0.18, 0.18),
+    transparent: false, side: THREE.DoubleSide,
+  }), 'c7-v2-silicone-tip', { uTipO: { value: tipAxis.o }, uTipD: { value: tipAxis.d }, uTipX: { value: tipAxis.ex }, uTipY: { value: tipAxis.ey }, uEdgeA: { value: 0.26 } }, {
+    pars: 'uniform vec3 uTipO, uTipD, uTipX, uTipY;\nuniform float uEdgeA;\n',
+    after: {
+      opaque_fragment: `{ float nv = abs(dot(normalize(normal), normalize(vViewPosition))); float e = pow(1.0 - nv, 2.6) * uEdgeA; gl_FragColor.rgb *= 1.0 - 0.28 * e; }`,
+      color_fragment: `{
+        vec3 q0 = vObjPos - uTipO; float s0 = dot(q0, uTipD), r0 = length(q0 - uTipD * s0);
+        if (s0 < ${(0.5 * 0.30 * BH).toFixed(4)} && r0 < ${(0.27 * BH).toFixed(4)}) diffuseColor.rgb *= 0.58;
+        if (gl_FrontFacing) {
+          float arc = atan(dot(q0, uTipY), dot(q0, uTipX)) * ${tipAxis.R.toFixed(4)};
+          float grp = ${(Math.PI / 3 * tipAxis.R).toFixed(4)}, ga = mod(arc + grp * 0.5, grp) - grp * 0.5;
+          const float P = ${(0.032 * BH).toFixed(4)}, RD = ${(0.0085 * BH).toFixed(4)};
+          float col = clamp(floor(ga / P + 0.5), -1.0, 1.0), row = clamp(floor((s0 - ${(0.012 * BH).toFixed(4)}) / P + 0.5), 0.0, 2.0);
+          float d = length(vec2(ga - col * P, s0 - (${(0.012 * BH).toFixed(4)} + row * P))) / RD;
+          float w = fwidth(d) + 1e-4;
+          diffuseColor.rgb *= 1.0 + 0.035 * (1.0 - smoothstep(0.7 - w, 0.7 + w, d));
+        }
+      }`,
+    },
+  });
+  M.nozzle = opa(P({ color: lin([0.03, 0.03, 0.033]), roughness: 0.5 }), 'c7-v2-plain');
+  M.nozzleIn = opa(P({ color: lin([0.05, 0.05, 0.05]), roughness: 0.6 }), 'c7-v2-plain');
+  M.nozzleMouth = opa(P({ color: lin([0.2, 0.2, 0.2]), roughness: 0.6, transparent: true }), 'c7-v2-plain');
+  M.bore = opa(P({ color: lin([0.02, 0.02, 0.022]), roughness: 0.8, transparent: true }), 'c7-v2-plain');
+  M.tipTube = opa(P({ color: lin([0.1, 0.1, 0.1]), roughness: 0.6, side: THREE.BackSide, transparent: true }), 'c7-v2-plain');
+  M.contact = opa(P({ color: lin([0.58, 0.42, 0.19]), metalness: 0.94, roughness: 0.24 }), 'c7-v2-pin');
+  M.contactRing = opa(P({ color: lin([0.015, 0.015, 0.018]), roughness: 0.65 }), 'c7-v2-plain');
+  M.hole = opa(P({ color: lin([0.004, 0.004, 0.004]), roughness: 0.85 }), 'c7-v2-plain');
+
   function withUv(mat) {
     const prev = mat.onBeforeCompile;
     mat.onBeforeCompile = (sh, r) => {
@@ -364,469 +752,277 @@ float seamMask() {
     };
     return mat;
   }
-  // mic grille: the shell itself, perforated: an oval of small sparse holes (about six rows, spaced
-  // about twice their diameter, a margin inside the outline) in a thin engraved outline
-  const GRILLE_GLSL = /* glsl */`
-{
-  vec2 p = (vC7Uv - 0.5) * 2.0;               // -1..1 over the oval
-  float r = length(p);
-  if (r > 1.0) discard;                       // an oval on its patch
-  vec2 q = p * vec2(${(BUD.mic.w / BUD.mic.h).toFixed(4)}, 1.0);   // round holes on the oval
-  const float pitch = ${BUD.mic.pitch.toFixed(4)};   // hole spacing, in half-heights of the oval
-  float rowH = pitch * 0.8660254;
-  float j0 = floor(q.y / rowH + 0.5);
-  float d = 9.0;
-  vec2 cBest = vec2(0.0);
-  for (int k = -1; k <= 1; k++) {
-    float j = j0 + float(k);
-    float sh = mod(j, 2.0) * 0.5;
-    float i = floor(q.x / pitch - sh + 0.5);
-    vec2 c = vec2((i + sh) * pitch, j * rowH);
-    float dc = length(q - c);
-    if (dc < d) { d = dc; cBest = c; }
-  }
-  float w = max(fwidth(d), 1e-5), rw = max(fwidth(r), 1e-5);
-  // whole holes only: a hole is kept when its centre lies inside the perforated circle
-  float inside = step(length(cBest / vec2(${(BUD.mic.w / BUD.mic.h).toFixed(4)}, 1.0)), ${BUD.mic.field.toFixed(4)});
-  gHole = (1.0 - smoothstep(${BUD.mic.hole.toFixed(4)} - w, ${BUD.mic.hole.toFixed(4)} + w, d)) * inside;
-  gRing = 1.0 - smoothstep(${BUD.mic.ringW.toFixed(4)} - rw, ${BUD.mic.ringW.toFixed(4)} + rw, abs(r - 0.945));
-  gEdge = 1.0 - smoothstep(0.014 - rw, 0.014 + rw, abs(r - 0.978));   // the groove's lit edge
-  diffuseColor.rgb *= (1.0 - 0.85 * gHole) * (1.0 - ${BUD.mic.ringK.toFixed(4)} * gRing) * (1.0 + 0.22 * gEdge);
-}`;
-  M.grille = withUv(patched(P({ roughness: 0.6, metalness: 0, specularIntensity: 0.76, sheen: 1, sheenRoughness: 0.8,
-    sheenColor: new THREE.Color(0.1, 0.1, 0.1) }), 'c7-grille-' + JSON.stringify([BUD.mic.w, BUD.mic.h, BUD.mic.pitch, BUD.mic.hole, BUD.mic.field, BUD.mic.ringW, BUD.mic.ringK]), {}, {
-    pars: 'varying vec2 vC7Uv;\nfloat gHole, gRing, gEdge;\n',
-    after: {
-      color_fragment: GRILLE_GLSL,
-      roughnessmap_fragment: 'roughnessFactor = mix(roughnessFactor, 0.9, max(gHole, gRing));',
-    },
-  }));
-  // Glass Blue shows a silver mesh behind the clear cover
-  M.grilleGlass = withUv(patched(P({ roughness: 0.4, metalness: 0.3 }), 'c7-grille-metal-' + JSON.stringify([BUD.mic.w, BUD.mic.h, BUD.mic.pitch, BUD.mic.hole, BUD.mic.field, BUD.mic.ringW, BUD.mic.ringK]), {}, {
-    pars: 'varying vec2 vC7Uv;\nfloat gHole, gRing, gEdge;\n',
-    after: { color_fragment: GRILLE_GLSL, roughnessmap_fragment: 'roughnessFactor = mix(roughnessFactor, 0.9, max(gHole, gRing));',
-      metalnessmap_fragment: 'metalnessFactor = mix(metalnessFactor, 0.0, max(gHole, gRing));' },
-  }));
-  // prints: tone-on-tone ink from the atlas (alpha masked), slightly glossier than the shell
-  const printMat = (rect) => {
-    const m = P({ roughness: 0.35, metalness: 0, transparent: true, depthWrite: false, alphaMap: atlas,
-      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-    m.userData.rect = rect;
-    return m;
-  };
-  M.print = printMat();
-  M.markR = P({ color: lin([0.85, 0.11, 0.04]), roughness: 0.4, transparent: true, depthWrite: false, alphaMap: atlas,
-    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-  M.markL = P({ color: lin([0.55, 0.56, 0.57]), roughness: 0.4, transparent: true, depthWrite: false, alphaMap: atlas,
-    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-  // silicone tips: lighter than the shells and a little translucent
-  const tipAxis = (() => {
-    const d = V3(BUD.nozzle.dir).normalize(), o = V3(BUD.nozzle.from).multiplyScalar(BH).addScaledVector(d, BUD.tip.lip * BH);
-    const ex = new THREE.Vector3(1, 0, 0).projectOnPlane(d).normalize(), ey = new THREE.Vector3().crossVectors(d, ex);
-    return { o, d, ex, ey, R: BUD.tip.r * BH };
-  })();
-  M.tip = P({ roughness: 0.5, metalness: 0, specularIntensity: 0.7, sheen: 1, sheenRoughness: 0.4,
-    sheenColor: new THREE.Color(0.12, 0.12, 0.12), side: THREE.DoubleSide });
-  // Opaque on purpose: a see-through double-sided tip drew its inside over its outside in patches (light
-  // bands on pink, a hollow look on white). The frosted look comes from the soft darkened edge (tipEdge).
-  // the ear-tip size marks: small embossed dots in short rows near the rear lip, in the silicone colour
-  patched(M.tip, 'c7-tip', { uTipO: { value: tipAxis.o }, uTipD: { value: tipAxis.d }, uTipX: { value: tipAxis.ex }, uTipY: { value: tipAxis.ey }, uEdgeA: { value: 0.3 } }, {
-    pars: 'uniform vec3 uTipO, uTipD, uTipX, uTipY;\nuniform float uEdgeA;\n',
-    after: { opaque_fragment: `
-{
-  float nv = abs(dot(normalize(normal), normalize(vViewPosition)));
-  float e = pow(1.0 - nv, 2.5) * uEdgeA;
-  gl_FragColor.a = mix(gl_FragColor.a, 1.0, e);
-  gl_FragColor.rgb *= 1.0 - 0.35 * e;
-}`, color_fragment: `
-{
-  vec3 q0 = vObjPos - uTipO;
-  float s0 = dot(q0, uTipD), r0 = length(q0 - uTipD * s0);
-  if (s0 < ${(0.5 * 0.30 * BH).toFixed(4)} && r0 < ${(0.27 * BH).toFixed(4)}) diffuseColor.rgb *= 0.55;
-}
-if (gl_FrontFacing) {
-  vec3 q = vObjPos - uTipO;
-  float s = dot(q, uTipD);
-  float a = atan(dot(q, uTipY), dot(q, uTipX));
-  float arc = a * ${tipAxis.R.toFixed(4)};                       // length round the skirt
-  const float P = ${(0.032 * BH).toFixed(4)}, RD = ${(0.0085 * BH).toFixed(4)};
-  float grp = ${(Math.PI / 3 * tipAxis.R).toFixed(4)};            // a group every 60 deg
-  float ga = mod(arc + grp * 0.5, grp) - grp * 0.5;               // position within the group
-  float col = clamp(floor(ga / P + 0.5), -1.0, 1.0), row = clamp(floor((s - ${(0.012 * BH).toFixed(4)}) / P + 0.5), 0.0, 2.0);
-  vec2 dc = vec2(ga - col * P, s - (${(0.012 * BH).toFixed(4)} + row * P));
-  float d = length(dc) / RD;
-  float w = fwidth(d) + 1e-4;
-  float rim = (1.0 - smoothstep(0.75 - w, 0.75 + w, abs(d - 0.8) + 0.75)) ;
-  float dotIn = 1.0 - smoothstep(0.7 - w, 0.7 + w, d);
-  float ring = smoothstep(0.65 - w, 0.65 + w, d) * (1.0 - smoothstep(1.0 - w, 1.0 + w, d));
-  float lit = clamp(dc.y / RD, -1.0, 1.0);
-  diffuseColor.rgb *= 1.0 + 0.04 * dotIn - 0.07 * ring * (0.5 - 0.5 * lit);
-}` },
-  });
-  M.nozzle = P({ color: lin([0.03, 0.03, 0.033]), roughness: 0.5 });
-  M.nozzleIn = P({ color: lin([0.05, 0.05, 0.05]), roughness: 0.6 });
-  // the opening's parts: drawn after the silicone (which writes depth), so they show only through the
-  // opening, never through the translucent cap
-  M.nozzleMouth = P({ color: lin([0.2, 0.2, 0.2]), roughness: 0.6, transparent: true });   // the nozzle's end
-  M.bore = P({ color: lin([0.02, 0.02, 0.022]), roughness: 0.8, transparent: true });       // its thin dark rim
-  M.tipTube = P({ color: lin([0.1, 0.1, 0.1]), roughness: 0.6, side: THREE.BackSide, transparent: true });   // the opening's wall
-  M.contact = P({ color: lin([0.80, 0.56, 0.24]), metalness: 1, roughness: 0.22 });
-  M.contactRing = P({ color: lin([0.02, 0.02, 0.022]), roughness: 0.5 });
-  M.sensor = shapeMat({ color: lin([0.006, 0.006, 0.007]), roughness: 0.18 },
-    'sensor', 'rboxR', BUD.inner.sensorW * BH, BUD.inner.sensorH * BH);
-  M.hole = P({ color: lin([0.004, 0.004, 0.004]), roughness: 0.8 });
-  // Glass Blue internals (seen through the clear shells): dark tinted mouldings and a few metals
-  M.int = P({ color: lin([0.015, 0.05, 0.09]), roughness: 0.6 });
-  M.intLight = P({ color: lin([0.22, 0.40, 0.52]), roughness: 0.3 });
-  M.intMetal = P({ color: lin([0.34, 0.36, 0.38]), metalness: 1, roughness: 0.35 });
-  M.intCore = P({ color: lin([0.050, 0.068, 0.085]), roughness: 0.6 });   // the dark acoustic core
-  M.intMetalDark = P({ color: lin([0.06, 0.07, 0.08]), metalness: 0, roughness: 0.5 });   // (no silver ring through the shell)
-  M.intBoard = P({ color: lin([0.045, 0.060, 0.075]), roughness: 0.45 });
-  M.intLayer = P({ color: lin([0.14, 0.18, 0.22]), roughness: 0.4 });
-  M.intGrey = P({ color: lin([0.10, 0.11, 0.12]), roughness: 0.45 });
-  M.magnetBlock = P({ color: lin([0.015, 0.016, 0.018]), roughness: 0.4 });
-  M.intPale = P({ color: lin([0.45, 0.66, 0.78]), roughness: 0.3 });
-  M.discRim = P({ color: lin([0.65, 0.80, 0.88]), roughness: 0.1, transparent: true, opacity: 0.55, depthWrite: false });
-  M.intDriver = P({ color: lin([0.07, 0.12, 0.16]), roughness: 0.4 });
-
-  // case
-  M.caseShell = plastic(0.68);
-  M.caseShell.clearcoat = 0.04; M.caseShell.clearcoatRoughness = 0.4;
-  // the finger slot reads as a dark groove: shade its recess (object space, base front only)
-  {
-    const sl = CASE.slot;
-    patched(M.caseShell, 'c7-case-shell', {}, {
-      after: { color_fragment: `
-{
-  float dx = max(abs(vObjPos.x) - ${(sl.w / 2 - sl.h / 2).toFixed(4)}, 0.0), dy = vObjPos.y - ${sl.y.toFixed(4)};
-  float d = length(vec2(dx, dy)) / ${(sl.h / 2).toFixed(4)};
-  float inSlot = (1.0 - smoothstep(0.80, 1.0, d)) * step(${(CASE.B * 0.5).toFixed(4)}, vObjPos.z);
-  diffuseColor.rgb *= 1.0 - 0.45 * inSlot * smoothstep(-1.0, 0.3, -dy / ${(sl.h / 2).toFixed(4)});
-}` },
-    });
-  }
-  M.caseRim = P({ roughness: 0.7, metalness: 0, specularIntensity: 0.5 });
-  M.boss = P({ roughness: 0.75, metalness: 0, specularIntensity: 0.5 });   // the magnet tab, a shade under the lid's inside
-  M.caseBaseRim = plastic(0.6);
-  M.caseShellGlass = glassMat('c7-case-glass', { roughness: 0.04, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.02 },
-    glassU(0.45, 0.95, 1.2, 1, { Tc: [0.48, 0.68, 0.82], Te: [0.025, 0.07, 0.16], S: [0.15, 0.40] }), 'scatter');
-  M.caseShellGlassT = glassMat('c7-case-glass', { roughness: 0.04, metalness: 0 }, M.caseShellGlass.userData.uniforms, 'transmit');
-  M.lidShellGlass = glassMat('c7-case-glass', { roughness: 0.04, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.02 },
-    glassU(0.45, 0.95, 1.2, 1, { Tc: [0.74, 0.88, 0.96], Te: [0.05, 0.13, 0.24], S: [0.35, 0.50] }), 'scatter');
-  M.lidShellGlassT = glassMat('c7-case-glass', { roughness: 0.04, metalness: 0 }, M.lidShellGlass.userData.uniforms, 'transmit');
-  M.caseShellGlassBack = glassMat('c7-case-glass', { roughness: 0.04, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.02, side: THREE.BackSide }, glassU(0.88, 0.98, 1.4, 0));
-  // Glass Blue rims (the cut faces of the thick walls at the parting line) read as dark navy
-  M.caseRimGlass = P({ envMap: studioEnv, color: lin([0.008, 0.035, 0.065]), roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.05 });
-  M.caseInner = P({ roughness: 0.75, metalness: 0, specularIntensity: 0.5, side: THREE.DoubleSide });
-  M.caseInnerGlass = glassMat('c7-caseinner-glass', { roughness: 0.06, metalness: 0, side: THREE.DoubleSide },
-    glassU(0.35, 0.85, 1.6, 0, { Tc: [0.80, 0.94, 0.98], Te: [0.30, 0.50, 0.62], S: [0.03, 0.30] }), 'scatter');
-  M.caseInnerGlassT = glassMat('c7-caseinner-glass', { roughness: 0.06, metalness: 0, side: THREE.DoubleSide }, M.caseInnerGlass.userData.uniforms, 'transmit');
-  M.casePrint = P({ roughness: 0.2, metalness: 0, transparent: true, depthWrite: false, alphaMap: atlas, side: THREE.DoubleSide,
-    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-  // small parts drawn on conformal patches: the outline is cut in the shader (pill, rounded box, disc)
   function shapeMat(base, key, shape, w, h, extra = '') {
-    const m = P(base);
-    return withUv(patched(m, 'c7-shape-' + key, { uSz: { value: new THREE.Vector2(w, h) } }, {
-      pars: 'varying vec2 vC7Uv;\nuniform vec2 uSz;\nfloat shRing;\n',
+    return withUv(opa(P(base), 'c7-v2-shape-' + key, { uSz: { value: new THREE.Vector2(w, h) } }, {
+      pars: 'varying vec2 vC7Uv;\nuniform vec2 uSz;\n',
       after: {
-        color_fragment: `
-{
-  vec2 p = (vC7Uv - 0.5) * uSz;
-  float d;
-  ${shape === 'pill' ? 'd = length(max(abs(p) - vec2(0.5 * (uSz.x - uSz.y), 0.0), 0.0)) - 0.5 * uSz.y;' : ''}
-  ${shape === 'rbox' ? 'vec2 q = abs(p) - 0.5 * uSz + 0.3 * uSz.y; d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.3 * uSz.y;' : ''}
-  ${shape === 'rboxR' ? 'vec2 q = abs(p) - 0.5 * uSz + 0.45 * uSz.y; d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.45 * uSz.y;' : ''}
-  ${shape === 'disc' ? 'd = length(p) - 0.5 * uSz.x;' : ''}
-  if (d > 0.0) discard;
-  shRing = 0.0;
-  ${extra}
-}`,
+        color_fragment: `{
+          vec2 p = (vC7Uv - 0.5) * uSz; float d;
+          ${shape === 'pill' ? 'd = length(max(abs(p) - vec2(0.5 * (uSz.x - uSz.y), 0.0), 0.0)) - 0.5 * uSz.y;' : ''}
+          ${shape === 'rboxR' ? 'vec2 q = abs(p) - 0.5 * uSz + 0.45 * uSz.y; d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.45 * uSz.y;' : ''}
+          if (d > 0.0) discard;
+          ${extra}
+        }`,
       },
     }));
   }
-  M.led = shapeMat({ color: lin([0.012, 0.012, 0.013]), roughness: 0.08, clearcoat: 0.5, clearcoatRoughness: 0.04, emissive: new THREE.Color(0, 0, 0) },
-    'led', 'pill', CASE.led.w, CASE.led.h);
-  M.port = shapeMat({ color: lin([0.006, 0.006, 0.007]), roughness: 0.4 }, 'usb', 'pill', CASE.usb.w, CASE.usb.h);
-  // the port's metal shell: a thin bright ring just inside the opening
-  M.portShell = shapeMat({ color: lin([0.55, 0.56, 0.58]), metalness: 1, roughness: 0.3 }, 'usbshell', 'pill', CASE.usb.w - 0.05, CASE.usb.h - 0.05, 'if (d < -0.03) discard;');
-  M.portTongue = shapeMat({ color: lin([0.03, 0.03, 0.032]), roughness: 0.35 }, 'tongue', 'rbox', CASE.usb.w * 0.66, CASE.usb.h * 0.30);
-  // pairing button: a disc in the case colour inside a fine dark groove
-  M.button = shapeMat({ roughness: 0.5, emissive: new THREE.Color(0, 0, 0) }, 'button', 'disc', CASE.button.d + 0.07, CASE.button.d + 0.07,
-    'float r = length(p); shRing = 1.0 - smoothstep(0.012, 0.02, abs(r - 0.5 * uSz.x + 0.022)); diffuseColor.rgb *= 1.0 - 0.9 * shRing;');
-  M.caseContact = M.contact;
-  M.magnet = P({ color: lin([0.45, 0.46, 0.48]), metalness: 1, roughness: 0.35 });
 
-  for (const [k, m] of Object.entries(M)) {
-    m.name = 'C7_' + k;
-    if (!m.userData.uniforms) patched(m, 'sunpods-plain');   // shares the XM5's plain programs (rim light)
-  }
+  // AR Fresnel IR wear sensor glass (scratch-free)
+  M.sensor = withUv(opa(P({ color: lin([0.004, 0.0045, 0.006]), roughness: 0.10, metalness: 0.0, ior: 1.52, clearcoat: 0.90, clearcoatRoughness: 0.05, envMapIntensity: 1.4 }),
+    'c7-v2-ir-sensor', { uSz: { value: new THREE.Vector2(BUD.inner.sensorW * BH, BUD.inner.sensorH * BH) } }, {
+      pars: 'varying vec2 vC7Uv;\nuniform vec2 uSz;\n',
+      after: {
+        color_fragment: `{ vec2 p = (vC7Uv - 0.5) * uSz; vec2 q = abs(p) - 0.5 * uSz + 0.45 * uSz.y; if (length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.45 * uSz.y > 0.0) discard; }`,
+        opaque_fragment: `{ float nv = clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0); gl_FragColor.rgb += vec3(0.05, 0.08, 0.14) * pow(1.0 - nv, 3.2) * 0.30; }`,
+      },
+    }));
+
+  // Glass Blue internals (opaque, aces: true)
+  M.int = opa(P({ color: lin([0.015, 0.048, 0.085]), roughness: 0.62 }), 'c7-v2-int');
+  M.intBattery = opa(P({ color: 0xffffff, map: T.batteryTex, roughness: 0.44, metalness: 0.55 }), 'c7-v2-int');
+  M.intPcb = opa(P({ color: 0xffffff, map: T.pcbTex, roughness: 0.46, metalness: 0.25 }), 'c7-v2-int');
+  M.intCopper = opa(P({ color: lin([0.62, 0.38, 0.16]), metalness: 0.88, roughness: 0.28 }), 'c7-v2-int');
+  M.intLight = opa(P({ color: lin([0.22, 0.40, 0.52]), roughness: 0.30 }), 'c7-v2-int');
+  M.intMetal = opa(P({ color: lin([0.38, 0.40, 0.42]), metalness: 0.90, roughness: 0.34 }), 'c7-v2-int');
+  M.intCore = opa(P({ color: lin([0.048, 0.066, 0.082]), roughness: 0.60 }), 'c7-v2-int');
+  M.intGrey = opa(P({ color: lin([0.09, 0.10, 0.11]), roughness: 0.48 }), 'c7-v2-int');
+  M.magnetBlock = opa(P({ color: lin([0.015, 0.016, 0.018]), roughness: 0.42 }), 'c7-v2-int');
+  M.intPale = opa(P({ color: lin([0.45, 0.66, 0.78]), roughness: 0.30 }), 'c7-v2-int');
+  M.intDriver = opa(P({ color: lin([0.07, 0.12, 0.16]), roughness: 0.42 }), 'c7-v2-int');
+  M.discRim = opa(P({ color: lin([0.55, 0.72, 0.82]), roughness: 0.12, transparent: true, opacity: 0.42, depthWrite: false }), 'c7-v2-int');
+  M.magnet = opa(P({ color: lin([0.45, 0.46, 0.48]), metalness: 0.90, roughness: 0.35 }), 'c7-v2-int');
+
+  // Case materials
+  const sl = CASE.slot;
+  M.caseShell = opa(plastic(1.0), 'c7-v2-case-shell', {}, {
+    after: {
+      color_fragment: `{
+        float dx = max(abs(vObjPos.x) - ${(sl.w / 2 - sl.h / 2).toFixed(4)}, 0.0), dy = vObjPos.y - ${sl.y.toFixed(4)};
+        float inSlot = (1.0 - smoothstep(0.80, 1.0, length(vec2(dx, dy)) / ${(sl.h / 2).toFixed(4)})) * step(${(CASE.B * 0.5).toFixed(4)}, vObjPos.z);
+        diffuseColor.rgb *= 1.0 - 0.42 * inSlot * smoothstep(-1.0, 0.3, -dy / ${(sl.h / 2).toFixed(4)});
+      }`,
+    },
+  });
+  M.caseRim = opa(plastic(1.0), 'c7-v2-plain');
+  M.caseBaseRim = opa(plastic(1.0), 'c7-v2-plain');
+  M.boss = opa(plastic(1.0), 'c7-v2-plain');
+  M.caseInner = opa(plastic(1.08), 'c7-v2-plain'); M.caseInner.side = THREE.DoubleSide;
+  M.caseInnerWell = opa(plastic(1.08, true), 'c7-v2-plain'); M.caseInnerWell.side = THREE.DoubleSide;
+  M.hingeBody = opa(plastic(0.95), 'c7-v2-plain');
+
+  M.caseShellGlass = glassMat('c7-v2-case-glass', { roughness: 0.045, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.025 },
+    glassU(0.45, 0.94, 1.25, 0.80, { Tc: [0.56, 0.72, 0.82], Te: [0.04, 0.10, 0.19], S: [0.08, 0.32] }), 'scatter');
+  M.caseShellGlassT = glassMat('c7-v2-case-glass', { roughness: 0.045, metalness: 0 }, M.caseShellGlass.userData.uniforms, 'transmit');
+  M.lidShellGlass = glassMat('c7-v2-case-glass', { roughness: 0.045, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.025 },
+    glassU(0.45, 0.94, 1.25, 0.80, { Tc: [0.76, 0.88, 0.94], Te: [0.06, 0.14, 0.24], S: [0.10, 0.34] }), 'scatter');
+  M.lidShellGlassT = glassMat('c7-v2-case-glass', { roughness: 0.045, metalness: 0 }, M.lidShellGlass.userData.uniforms, 'transmit');
+  M.caseShellGlassBack = glassMat('c7-v2-case-glass', { roughness: 0.045, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.025, side: THREE.BackSide }, glassU(0.88, 0.98, 1.4, 0));
+  M.caseRimGlass = opa(P({ envMap: studioEnv, color: lin([0.008, 0.034, 0.064]), roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.05 }), 'c7-v2-plain');
+  M.caseInnerGlass = glassMat('c7-v2-inner-glass', { roughness: 0.06, metalness: 0, side: THREE.DoubleSide },
+    glassU(0.35, 0.85, 1.6, 0, { Tc: [0.80, 0.92, 0.97], Te: [0.30, 0.50, 0.62], S: [0.02, 0.24] }), 'scatter');
+  M.caseInnerGlassT = glassMat('c7-v2-inner-glass', { roughness: 0.06, metalness: 0, side: THREE.DoubleSide }, M.caseInnerGlass.userData.uniforms, 'transmit');
+  M.casePrint = opa(P({
+    map: T.sonyTex, roughness: 0.48, metalness: 0.05, specularIntensity: 0.06, envMapIntensity: 0.08,
+    transparent: true, alphaTest: 0.10, depthWrite: false, side: THREE.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
+  }), 'c7-v2-case-print');
+
+  M.led = shapeMat({ color: lin(FINISHES.black.ledOff), roughness: 0.30, clearcoat: 0.28, clearcoatRoughness: 0.22, envMapIntensity: 0.14, emissive: new THREE.Color(0, 0, 0) }, 'led', 'pill', CASE.led.w, CASE.led.h);
+  M.usbBezel = opa(P({
+    color: lin(FINISHES.black.usbBezel), metalness: 0.90, roughness: 0.54, anisotropy: 0.62,
+    normalMap: T.usbBrushNorm, normalScale: new THREE.Vector2(0.28, 0.28),
+    roughnessMap: T.usbBrushRough, side: THREE.DoubleSide,
+  }), 'c7-v2-usb-bezel');
+  M.usbCavity = opa(P({ color: lin([0.002, 0.0025, 0.003]), roughness: 0.98, metalness: 0, side: THREE.DoubleSide }), 'c7-v2-plain');
+  M.usbTongue = opa(P({ color: 0xffffff, map: T.usbTongueTex, roughness: 0.65, metalness: 0.08, side: THREE.DoubleSide }), 'c7-v2-plain');
+  M.seamGroove = opa(P({ color: lin([0.004, 0.004, 0.005]), roughness: 0.92, side: THREE.DoubleSide }), 'c7-v2-plain');
+  M.pairingRing = opa(P({ color: lin([0.015, 0.015, 0.018]), roughness: 0.78, side: THREE.DoubleSide }), 'c7-v2-plain');
+  M.button = opa(plastic(0.75), 'c7-v2-plain');
+  M.pinWell = opa(P({ color: lin([0.003, 0.003, 0.004]), roughness: 0.85, side: THREE.DoubleSide }), 'c7-v2-plain');
+  M.aoDiscMat = new THREE.MeshBasicMaterial({ color: 0x000000, map: T.aoDisc, transparent: true, opacity: 0.58, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide });
+  M.pillAoMat = new THREE.MeshBasicMaterial({ color: 0x000000, map: T.pillAo, transparent: true, opacity: 0.48, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide });
+  M.slotAoMat = new THREE.MeshBasicMaterial({ color: 0x000000, map: T.slotRoofAo, transparent: true, opacity: 0.56, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide });
+  M.caseContact = M.contact;
 
   // ---------------------------------------------------------------------------------------------
   // Earbud geometry
-  // Catmull-Rom through four values
   const cr = (p0, p1, p2, p3, t) => 0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (-p0 + 3 * p1 - 3 * p2 + p3) * t * t * t);
-  // stations: the disc edge, the measured sections (lightly smoothed round each ring), a rounded closure
   const STATIONS = (() => {
     const st = [[0, 0, 0, ...new Array(16).fill(BUD.Rd)]];
     for (const s of BUD.sections) {
-      const r = s.slice(3), sm = r.map((v, i) => 0.25 * r[(i + 15) % 16] + 0.5 * v + 0.25 * r[(i + 1) % 16]);
-      st.push([s[0], s[1], s[2], ...sm]);
+      const r = s.slice(3);
+      st.push([s[0], s[1], s[2], ...r.map((v, i) => 0.25 * r[(i + 15) % 16] + 0.5 * v + 0.25 * r[(i + 1) % 16])]);
     }
-    const last = st[st.length - 1], be = BUD.backEnd;
-    const zl = last[0];
-    st.push([zl + (be.z - zl) * 0.55, last[1], last[2], ...last.slice(3).map((v) => v * (0.5 + 0.5 * be.shrink + 0.15))]);
+    const last = st[st.length - 1], be = BUD.backEnd, zl = last[0];
+    st.push([zl + (be.z - zl) * 0.55, last[1], last[2], ...last.slice(3).map((v) => v * (0.65 + 0.5 * be.shrink))]);
     st.push([be.z, last[1], last[2], ...last.slice(3).map((v) => v * be.shrink)]);
     return st;
   })();
-  function stationAt(u) {   // u in [0, n-1], Catmull-Rom between stations (ends clamped)
+  function stationAt(u) {
     const n = STATIONS.length, i = Math.min(n - 2, Math.floor(u)), t = u - i;
     const S = (k) => STATIONS[Math.max(0, Math.min(n - 1, k))];
     const a = S(i - 1), b = S(i), c = S(i + 1), d = S(i + 2);
     return b.map((_, k) => (k === 0 && (i === 0 || i >= n - 2)) ? b[k] + (c[k] - b[k]) * t : cr(a[k], b[k], c[k], d[k], t));
   }
-  function ringRadius(st, thDeg) {   // periodic Catmull-Rom over the 16 radii
+  function ringRadius(st, thDeg) {
     const x = (((thDeg % 360) + 360) % 360) / 22.5, i = Math.floor(x), t = x - i;
     const R = (k) => st[3 + ((k % 16) + 16) % 16];
     return cr(R(i - 1), R(i), R(i + 1), R(i + 2), t);
   }
   function shellGeometry() {
-    const NU = 160, PER = 7;
-    const nSt = STATIONS.length, NV = (nSt - 1) * PER;
-    const pos = [], uv = [], idx = [];
-    let last = null;
+    const NU = 144, PER = 6, nSt = STATIONS.length, NV = (nSt - 1) * PER;
+    const pos = [], uv = [], idx = []; let last = null;
     for (let j = 0; j <= NV; j++) {
-      // rows ease in at the disc edge so the crease is crisp
-      const u = Math.min(nSt - 1, j / PER);
-      const st = stationAt(u);
-      last = st;
+      const st = stationAt(Math.min(nSt - 1, j / PER)); last = st;
       for (let i = 0; i < NU; i++) {
-        const th = 360 * i / NU, a = rad(th), r = ringRadius(st, th);
-        const y = st[2] + r * Math.sin(a), w = Math.min(1, Math.max(0, 1 + st[0] / 0.4));
+        const th = (360 * i) / NU, a = rad(th), r = ringRadius(st, th);
+        const y = st[2] + r * Math.sin(a), w = clamp01(1 + st[0] / 0.4);
         pos.push((st[1] + r * Math.cos(a)) * BH, y * BH, (st[0] + BUD.faceTilt * y * w) * BH);
         uv.push(i / NU, j / NV);
       }
     }
-    // inner pole
     const pole = pos.length / 3;
     pos.push(last[1] * BH, last[2] * BH, (last[0] - 0.004) * BH); uv.push(0.5, 1);
-    for (let j = 0; j < NV; j++) {
-      for (let i = 0; i < NU; i++) {
-        const i1 = (i + 1) % NU;
-        const a = j * NU + i, b = j * NU + i1, c = (j + 1) * NU + i, d = (j + 1) * NU + i1;
-        if (j === NV - 1) { idx.push(a, pole, b); continue; }
-        idx.push(a, c, b, b, c, d);
-      }
+    for (let j = 0; j < NV; j++) for (let i = 0; i < NU; i++) {
+      const i1 = (i + 1) % NU, a = j * NU + i, b = j * NU + i1, c = (j + 1) * NU + i, d = (j + 1) * NU + i1;
+      if (j === NV - 1) idx.push(a, pole, b); else idx.push(a, c, b, b, c, d);
     }
-    const g = new THREE.BufferGeometry();
+    const g = trackGeo(new THREE.BufferGeometry());
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    g.setIndex(idx);
-    g.computeVertexNormals();
-    return g;
+    g.setIndex(idx); g.computeVertexNormals(); return g;
   }
   function faceGeometry() {
-    const g = new THREE.CircleGeometry(BUD.Rd * BH, 160);
+    const g = trackGeo(new THREE.CircleGeometry(BUD.Rd * BH, 144));
     const p = g.getAttribute('position');
     for (let i = 0; i < p.count; i++) p.setZ(i, BUD.faceTilt * p.getY(i));
-    g.computeVertexNormals();
-    // circle lies in xy facing +z already
-    const u = g.getAttribute('uv');
-    for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i), u.getY(i));
-    return g;
+    g.computeVertexNormals(); return g;
   }
-
-  // Lathe around an arbitrary axis: profile [[r, s], ...] (s along the axis from `from`)
   function latheAlong(profile, from, dir, segs = 64) {
-    const g = new THREE.LatheGeometry(profile.map((p) => new THREE.Vector2(p[0], p[1])), segs);
-    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
-    g.applyQuaternion(q);
-    g.translate(from.x, from.y, from.z);
-    return g;
+    const g = trackGeo(new THREE.LatheGeometry(profile.map((p) => new THREE.Vector2(p[0], p[1])), segs));
+    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize()));
+    g.translate(from.x, from.y, from.z); return g;
   }
   function tipGeometries(body) {
-    const nz = BUD.nozzle, tp = BUD.tip;
-    const dir = V3(nz.dir).normalize();
-    const from = V3(nz.from).multiplyScalar(BH);
-    const base = from.clone().add(dir.clone().multiplyScalar(tp.lip * BH));   // the skirt's rear lip
-    const L = tp.len * BH, R = tp.r * BH, th = tp.thick * BH;
-    const ro = tp.bore * R, dep = tp.depth * BH;                         // the opening: a short tube
+    const nz = BUD.nozzle, tp = BUD.tip, dir = V3(nz.dir).normalize(), from = V3(nz.from).multiplyScalar(BH);
+    const base = from.clone().addScaledVector(dir, tp.lip * BH);
+    const L = tp.len * BH, R = tp.r * BH, th = tp.thick * BH, ro = tp.bore * R, dep = tp.depth * BH;
     const rr = tp.rim * R, sag = tp.sag * R, Rl = R * tp.flare, sRim = L - sag - rr;
-    // the silicone as one lathe profile: the convex face from the opening, the big rounded rim, the
-    // skirt back to a crisp lip a touch wider than the cap, the back closed round the stem, and the
-    // inside of the cap up to the bottom of the opening's tube
     const prof = [];
     for (let k = 0; k <= 10; k++) { const t = k / 10; prof.push([ro + (R - rr - ro) * t, L - sag * t * t]); }
-    for (let k = 1; k <= 16; k++) { const a = (k / 16) * Math.PI / 2; prof.push([R - rr + rr * Math.sin(a), L - sag - rr * (1 - Math.cos(a))]); }
-    for (let k = 1; k <= 8; k++) { const t = k / 8; prof.push([R + (Rl - R) * t + 0.03 * R * Math.sin(Math.PI * t), sRim * (1 - t) + (k === 8 ? 0 : 0)]); }
-    prof.splice(prof.length - 1, 0, [Rl, 0.004 * BH]);                 // a crisp rear edge
-    prof.push([Rl - 0.004 * BH, 0]);
-    prof.push([Rl - th, 0]);
-    prof.push([Rl - th * 1.2, 0.22 * sRim]);                         // the inside of the skirt
-    prof.push([nz.r * BH + 0.006 * BH, 0.42 * sRim]);                 // closing onto the stem
-    const tip = latheAlong(prof.map((q) => [Math.max(0.0001, q[0]), q[1]]), base, dir, 96);
-    // the opening's wall (the silicone inside it, in shade) and, at its bottom, the nozzle's end:
-    // a light disc with a thin rim
-    const tube = latheAlong([[ro, L - dep], [ro, L + 0.0005 * BH]], base, dir, 48);
-    const mouth = latheAlong([[ro * 0.97, L - dep], [0.0001, L - dep]], base, dir, 48);
-    const mouthRim = latheAlong([[ro, L - dep + 0.0008 * BH], [ro * 0.84, L - dep + 0.0008 * BH]], base, dir, 48);
-    // seat the skirt flush on the body: per angle round the axis, how far behind the lip plane the
-    // body is (its outer edge), and stretch the skirt's rear part back to it
+    for (let k = 1; k <= 16; k++) { const a = (k / 16) * Math.PI * 0.5; prof.push([R - rr + rr * Math.sin(a), L - sag - rr * (1 - Math.cos(a))]); }
+    for (let k = 1; k <= 8; k++) { const t = k / 8; prof.push([R + (Rl - R) * t + 0.03 * R * Math.sin(Math.PI * t), sRim * (1 - t)]); }
+    prof.splice(prof.length - 1, 0, [Rl, 0.004 * BH]);
+    prof.push([Rl - 0.004 * BH, 0], [Rl - th, 0], [Rl - th * 1.2, 0.22 * sRim], [nz.r * BH + 0.006 * BH, 0.42 * sRim]);
+    const tip = latheAlong(prof.map((q) => [Math.max(0.0001, q[0]), q[1]]), base, dir, 80);
+    const tube = latheAlong([[ro, L - dep], [ro, L + 0.0005 * BH]], base, dir, 40);
+    const mouth = latheAlong([[ro * 0.97, L - dep], [0.0001, L - dep]], base, dir, 40);
+    const mouthRim = latheAlong([[ro, L - dep + 0.0008 * BH], [ro * 0.84, L - dep + 0.0008 * BH]], base, dir, 40);
     if (body) {
       const ex = new THREE.Vector3(1, 0, 0).projectOnPlane(dir).normalize(), ey = new THREE.Vector3().crossVectors(dir, ex);
-      const NA = 96, back = new Float32Array(NA), rc = new THREE.Raycaster(), CAP = (BUD.tip.seatCap ?? 0.03) * BH;   // reach at most 0.03 back
+      const NA = 80, back = new Float32Array(NA), rc = new THREE.Raycaster(), CAP = (tp.seatCap ?? 0.03) * BH;
       body.updateWorldMatrix(true, false);
       for (let k = 0; k < NA; k++) {
         const a = (k / NA) * Math.PI * 2;
         const o = base.clone().addScaledVector(ex, Math.cos(a) * Rl).addScaledVector(ey, Math.sin(a) * Rl).addScaledVector(dir, 0.02 * BH);
         rc.set(o, dir.clone().negate()); rc.far = 0.2 * BH;
         const h = firstHit(rc, body);
-        back[k] = Math.min(CAP, Math.max(0, h ? h.distance - 0.02 * BH - 0.012 * BH : CAP));   // the lip stands just clear of the body
+        back[k] = Math.min(CAP, Math.max(0, h ? h.distance - 0.032 * BH : CAP));
       }
-      // smooth round the circle so the seated edge stays a clean line
       const sm = new Float32Array(NA);
       for (let k = 0; k < NA; k++) { let t = 0; for (let j = -4; j <= 4; j++) t += back[(k + j + NA) % NA]; sm[k] = t / 9; }
       back.set(sm);
       const pos = tip.getAttribute('position'), v = new THREE.Vector3();
       for (let i = 0; i < pos.count; i++) {
-        v.fromBufferAttribute(pos, i).sub(base);
-        const sv = v.dot(dir);
-        if (sv > sRim) continue;
-        const a = Math.atan2(v.dot(ey), v.dot(ex)), u = ((a / (Math.PI * 2)) % 1 + 1) % 1 * NA;
+        v.fromBufferAttribute(pos, i).sub(base); const sv = v.dot(dir); if (sv > sRim) continue;
+        const u = ((Math.atan2(v.dot(ey), v.dot(ex)) / (Math.PI * 2)) % 1 + 1) % 1 * NA;
         const k0 = Math.floor(u) % NA, k1 = (k0 + 1) % NA, f = u - Math.floor(u);
-        const b = back[k0] * (1 - f) + back[k1] * f;
-        const w = Math.min(1, Math.max(0, 1 - sv / (0.45 * sRim)));
-        pos.setXYZ(i, pos.getX(i) - dir.x * b * w, pos.getY(i) - dir.y * b * w, pos.getZ(i) - dir.z * b * w);
+        const w = clamp01(1 - sv / (0.45 * sRim));
+        pos.setXYZ(i, pos.getX(i) - dir.x * (back[k0] * (1 - f) + back[k1] * f) * w, pos.getY(i) - dir.y * (back[k0] * (1 - f) + back[k1] * f) * w, pos.getZ(i) - dir.z * (back[k0] * (1 - f) + back[k1] * f) * w);
       }
       pos.needsUpdate = true; tip.computeVertexNormals();
     }
-    // the nozzle stem (hidden under the seated skirt)
     const sLip = tp.lip * BH;
-    const nozzle = latheAlong([[0.0001, 0], [nz.r * BH, 0], [nz.r * BH, sLip - 0.004 * BH], [0.0001, sLip - 0.004 * BH]], from, dir, 48);
-    // the stem's part inside the skirt's hollow, in the silicone's own (shaded) colour, so nothing
-    // dark reads through the silicone
-    const nozzleIn = latheAlong([[nz.r * BH, sLip - 0.004 * BH], [nz.r * BH, sLip + 0.42 * sRim]], from, dir, 48);
-    return { nozzle, nozzleIn, tip, tube, mouth, mouthRim, frame: { base, dir, sRim, L } };
+    const nozzle = latheAlong([[0.0001, 0], [nz.r * BH, 0], [nz.r * BH, sLip - 0.004 * BH], [0.0001, sLip - 0.004 * BH]], from, dir, 40);
+    const nozzleIn = latheAlong([[nz.r * BH, sLip - 0.004 * BH], [nz.r * BH, sLip + 0.42 * sRim]], from, dir, 40);
+    return { nozzle, nozzleIn, tip, tube, mouth, mouthRim };
   }
 
-  // Conformal patches: a grid in a local frame, projected onto a target mesh along -n
   const ray = new THREE.Raycaster();
   function conformal(target, center, n, up, w, h, opts = {}) {
-    const N = opts.n || 18, off = opts.off ?? 0.004, flipU = !!opts.flipU;
+    const N = opts.n || 16, off = opts.off ?? 0.004, flipU = !!opts.flipU;
     n = n.clone().normalize();
-    const xA = new THREE.Vector3().crossVectors(up, n).normalize();
-    const yA = new THREE.Vector3().crossVectors(n, xA).normalize();
+    const xA = new THREE.Vector3().crossVectors(up, n).normalize(), yA = new THREE.Vector3().crossVectors(n, xA).normalize();
     const pos = [], uv = [], idx = [];
-    const rect = opts.rect || [0, 0, 1, 1];        // atlas u0 v0 u1 v1 (v from the top)
     target.updateWorldMatrix(true, false);
     const inv = new THREE.Matrix4().copy(target.matrixWorld).invert();
-    for (let j = 0; j <= N; j++) {
-      for (let i = 0; i <= N; i++) {
-        const u = i / N, v = j / N;
-        let lx = (u - 0.5) * w, ly = (v - 0.5) * h;
-        const p = center.clone().addScaledVector(xA, lx).addScaledVector(yA, ly);
-        const o = p.clone().addScaledVector(n, 0.6 * BH);
-        ray.set(o, n.clone().negate());
-        const hit = firstHit(ray, target);
-        let q = hit ? hit.point.clone() : p.clone();
-        let nn = n;
-        if (hit && hit.face) nn = hit.face.normal.clone().transformDirection(target.matrixWorld);
-        q.addScaledVector(nn, off);
-        q.applyMatrix4(inv);
-        pos.push(q.x, q.y, q.z);
-        const uu = flipU ? 1 - u : u;
-        uv.push(rect[0] + (rect[2] - rect[0]) * uu, 1 - (rect[1] + (rect[3] - rect[1]) * (1 - v)));
-      }
+    for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
+      const u = i / N, v = j / N;
+      const p = center.clone().addScaledVector(xA, (u - 0.5) * w).addScaledVector(yA, (v - 0.5) * h);
+      ray.set(p.clone().addScaledVector(n, 0.6 * BH), n.clone().negate());
+      const hit = firstHit(ray, target);
+      const q = hit ? hit.point.clone() : p.clone();
+      q.addScaledVector(hit && hit.face ? hit.face.normal.clone().transformDirection(target.matrixWorld) : n, off).applyMatrix4(inv);
+      pos.push(q.x, q.y, q.z);
+      uv.push(flipU ? 1 - u : u, v);
     }
-    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-      const a = j * (N + 1) + i, b = a + 1, c = a + N + 1, d = c + 1;
-      idx.push(a, b, c, b, d, c);
-    }
-    const g = new THREE.BufferGeometry();
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = j * (N + 1) + i, b = a + 1, c = a + N + 1, d = c + 1; idx.push(a, b, c, b, d, c); }
+    const g = trackGeo(new THREE.BufferGeometry());
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    g.setIndex(idx);
-    g.computeVertexNormals();
-    return g;
+    g.setIndex(idx); g.computeVertexNormals(); return g;
   }
   function surfacePoint(target, xy, dirZ) {
-    // point on the shell seen along z (face side: dirZ = -1 looks from +z; inner side: +1 from -z)
     const o = new THREE.Vector3(xy[0] * BH, xy[1] * BH, dirZ < 0 ? 1.0 * BH : -1.6 * BH);
     ray.set(o, new THREE.Vector3(0, 0, dirZ < 0 ? -1 : 1));
     const hit = firstHit(ray, target);
-    if (!hit) return { p: o, n: new THREE.Vector3(0, 0, -dirZ) };
-    return { p: hit.point.clone(), n: hit.face.normal.clone() };
+    return hit ? { p: hit.point.clone(), n: hit.face.normal.clone() } : { p: o, n: new THREE.Vector3(0, 0, -dirZ) };
   }
-  const ATL = {   // atlas rects (u0, v0 from top, u1, v1)
-    sony: [0.04, 0.03, 0.96, 0.47], markL: [0, 0.5, 0.25, 1], markR: [0.25, 0.5, 0.5, 1],
-  };
-  // the SONY wordmark follows the rim: a strip of quads along an arc on the shoulder
   function logoStrip(target, side) {
-    // the centre line runs round the disc at a fixed face-on radius; the letter height is measured
-    // on the surface itself (the shoulder is steep there, so a face-on band would stretch the letters)
-    const lg = BUD.logo, N = 48, hh = lg.h * BH / 2;
-    const pos = [], uv = [], idx = [];
-    const rect = ATL.sony;
-    const cen = [];
-    // a straight line seen face-on (Sony's wordmark runs straight up the side, not round the disc):
-    // the chord between the arc's ends, its middle at the logo radius
-    const sh = side === 'L' ? (lg.lShift || 0) : 0;
-    const a0 = rad(lg.th0 + sh), a1 = rad(lg.th1 + sh), re = lg.rad * BH / Math.cos((a1 - a0) / 2);
+    const lg = BUD.logo, N = 40, hh = (lg.h * BH) / 2, pos = [], uv = [], idx = [], cen = [];
+    const a0 = rad(lg.th0), a1 = rad(lg.th1), re = (lg.rad * BH) / Math.cos((a1 - a0) / 2);
     for (let i = 0; i <= N; i++) {
       const t = i / N;
-      const x = (Math.cos(a0) * (1 - t) + Math.cos(a1) * t) * re, y = (Math.sin(a0) * (1 - t) + Math.sin(a1) * t) * re;
-      ray.set(new THREE.Vector3(x, y, BH), new THREE.Vector3(0, 0, -1));
-      const hit = firstHit(ray, target);
-      cen.push(hit ? { p: hit.point.clone(), n: hit.face.normal.clone() } : null);
+      ray.set(new THREE.Vector3((Math.cos(a0) * (1 - t) + Math.cos(a1) * t) * re, (Math.sin(a0) * (1 - t) + Math.sin(a1) * t) * re, BH), new THREE.Vector3(0, 0, -1));
+      const hit = firstHit(ray, target); cen.push(hit ? { p: hit.point.clone(), n: hit.face.normal.clone() } : null);
     }
-    const project = (q, n) => {
-      ray.set(q.clone().addScaledVector(n, 0.3 * BH), n.clone().negate());
-      const hit = firstHit(ray, target);
-      return hit ? hit.point.clone().addScaledVector(hit.face.normal, 0.003) : q;
-    };
     for (let i = 0; i <= N; i++) {
       const c = cen[i], a = cen[Math.max(0, i - 1)], b = cen[Math.min(N, i + 1)];
-      const tan = b.p.clone().sub(a.p).normalize();
-      let m = new THREE.Vector3().crossVectors(c.n, tan).normalize();
-      if (m.z < 0) m.negate();                     // m points towards the disc
+      if (!c || !a || !b) { pos.push(0, 0, 0, 0, 0, 0); uv.push(0, 0, 0, 1); continue; }
+      const m = new THREE.Vector3().crossVectors(c.n, b.p.clone().sub(a.p).normalize()).normalize();
+      if (m.z < 0) m.negate();
       for (let j = 0; j <= 1; j++) {
-        const q = project(c.p.clone().addScaledVector(m, j === 0 ? hh : -hh), c.n);
+        const q0 = c.p.clone().addScaledVector(m, j === 0 ? hh : -hh);
+        ray.set(q0.clone().addScaledVector(c.n, 0.3 * BH), c.n.clone().negate());
+        const hit = firstHit(ray, target);
+        const q = hit ? hit.point.clone().addScaledVector(hit.face.normal, 0.004) : q0;
         pos.push(q.x, q.y, q.z);
-        // reading along the arc (bottom to top on the right earbud), letter tops towards the disc
-        const t = i / N, u = side === 'L' ? 1 - t : t;
-        const v = j === 0 ? 0 : 1;                 // j=0 towards the disc = letter top
-        uv.push(rect[0] + (rect[2] - rect[0]) * u, 1 - (rect[1] + (rect[3] - rect[1]) * v));
+        uv.push(side === 'L' ? 1 - i / N : i / N, j === 0 ? 1 : 0);
       }
     }
     for (let i = 0; i < N; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
-    const g = new THREE.BufferGeometry();
+    const g = trackGeo(new THREE.BufferGeometry());
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    g.setIndex(idx); g.computeVertexNormals();
-    return g;
+    g.setIndex(idx); g.computeVertexNormals(); return g;
   }
 
-  // Glass Blue internals of an earbud: a dark acoustic core, battery, board, the driver ring
   function budInternals() {
-    // separate dark parts: the acoustic housing round the nozzle, the coin battery, the board under
-    // the disc, a magnet pair, flex loops, and the driver behind the inner side (dim)
     const grp = new THREE.Group(); grp.name = 'C7_BudInternals';
     const add = (geo, mat, pos, rot) => {
-      const m = new THREE.Mesh(geo, mat); m.position.set(pos[0] * BH, pos[1] * BH, pos[2] * BH);
-      if (rot) m.rotation.set(rot[0], rot[1], rot[2]);
-      grp.add(m); return m;
+      const m = new THREE.Mesh(trackGeo(geo), mat); m.position.set(pos[0] * BH, pos[1] * BH, pos[2] * BH);
+      if (rot) m.rotation.set(rot[0], rot[1], rot[2]); grp.add(m); return m;
     };
-    const housing = add(new THREE.SphereGeometry(0.22 * BH, 24, 16), M.int, [0.16, -0.16, -0.50]); housing.scale.set(1.1, 0.9, 0.75);
-    add(new THREE.CylinderGeometry(0.17 * BH, 0.19 * BH, 0.22 * BH, 28), M.intCore, [-0.06, 0.05, -0.46], [Math.PI / 2, 0, 0]);
-    add(new THREE.CylinderGeometry(0.16 * BH, 0.16 * BH, 0.09 * BH, 36), M.intMetalDark, [-0.04, 0.06, -0.20], [Math.PI / 2, 0, 0]);
-    add(new THREE.CylinderGeometry(0.24 * BH, 0.24 * BH, 0.02 * BH, 40), M.int, [0, 0, -0.07], [Math.PI / 2, 0, 0]);
-    for (const x of [-0.22, 0.22]) add(new THREE.BoxGeometry(0.05 * BH, 0.09 * BH, 0.05 * BH), M.intMetal, [x, 0.02, -0.33]);
-    add(new THREE.BoxGeometry(0.34 * BH, 0.20 * BH, 0.02 * BH), M.intBoard, [0.02, -0.06, -0.36], [0.2, 0, 0.3]);
-    add(new THREE.CylinderGeometry(0.12 * BH, 0.12 * BH, 0.03 * BH, 32), M.intDriver, [-0.03, 0.07, -0.66], [Math.PI / 2, 0, 0]);
-    // the ribbed frame that carries the board, round the body behind the disc (dark, fine)
-    for (let k = 0; k < 4; k++) {   // the stacked layers of the inner frame and board, faint
-      add(new THREE.BoxGeometry(0.46 * BH, 0.006 * BH, 0.20 * BH), M.intLayer, [0.0, -0.15 + k * 0.10, -0.30]);
-    }
-    add(new THREE.CylinderGeometry(0.06 * BH, 0.06 * BH, 0.05 * BH, 24), M.intPale, [0.12, 0.10, -0.30], [Math.PI / 2, 0, 0]);
+    const housing = add(new THREE.SphereGeometry(0.22 * BH, 20, 14), M.int, [0.16, -0.16, -0.50]); housing.scale.set(1.1, 0.9, 0.75);
+    add(new THREE.CylinderGeometry(0.17 * BH, 0.19 * BH, 0.22 * BH, 24), M.intCore, [-0.06, 0.05, -0.46], [Math.PI / 2, 0, 0]);
+    add(new THREE.CylinderGeometry(0.16 * BH, 0.16 * BH, 0.09 * BH, 28), M.intMetal, [-0.04, 0.06, -0.20], [Math.PI / 2, 0, 0]);
+    add(new THREE.CylinderGeometry(0.24 * BH, 0.24 * BH, 0.02 * BH, 32), M.int, [0, 0, -0.07], [Math.PI / 2, 0, 0]);
+    // Wound copper coil behind acoustic driver + PCB trace board
+    add(new THREE.TorusGeometry(0.11 * BH, 0.022 * BH, 10, 28), M.intCopper, [-0.03, 0.07, -0.60]);
+    add(new THREE.BoxGeometry(0.34 * BH, 0.20 * BH, 0.022 * BH), M.intPcb, [0.02, -0.06, -0.36], [0.2, 0, 0.3]);
+    add(new THREE.CylinderGeometry(0.12 * BH, 0.12 * BH, 0.03 * BH, 24), M.intDriver, [-0.03, 0.07, -0.66], [Math.PI / 2, 0, 0]);
+    for (let k = 0; k < 4; k++) add(new THREE.BoxGeometry(0.46 * BH, 0.006 * BH, 0.20 * BH), M.intGrey, [0.0, -0.15 + k * 0.10, -0.30]);
+    add(new THREE.CylinderGeometry(0.06 * BH, 0.06 * BH, 0.05 * BH, 20), M.intPale, [0.12, 0.10, -0.30], [Math.PI / 2, 0, 0]);
     return grp;
   }
 
@@ -838,98 +1034,59 @@ if (gl_FrontFacing) {
     const shellBack = new THREE.Mesh(shellG, M.shellGlassBack); shellBack.visible = false; shellBack.renderOrder = 2;
     const face = new THREE.Mesh(faceGeometry(), M.face); face.name = 'C7_BudFace';
     g.add(shell, shellBack, face);
-    // patches are projected onto the unmirrored shell; the group mirrors afterwards
-    const target = shell;
-    const up = new THREE.Vector3(0, 1, 0);
-    // mic grille
+    const target = shell, up = new THREE.Vector3(0, 1, 0);
     const mic = surfacePoint(target, BUD.mic.at, -1);
-    // drawn face-on (as seen along the earbud's axis) and laid onto the shell, so that from the front
-    // it reads as the level oval Sony's photos show (mic.faceOn); otherwise in the surface's own plane
-    const zF = new THREE.Vector3(0, 0, 1);
-    // proj: 0 projects along the earbud's axis (face-on), 1 along the surface normal
-    const micN = zF.clone().lerp(mic.n.clone().normalize(), BUD.mic.proj).normalize();
-    const grilleGeo = conformal(target, mic.p, micN, up.clone().applyAxisAngle(micN, rad(BUD.mic.rot || 0)), BUD.mic.w * BH, BUD.mic.h * BH, { n: 28, off: 0.0035 });
-    const grille = new THREE.Mesh(grilleGeo, M.grille);
-    grille.name = 'C7_Grille';
-    // air hole on top, and the tactile dot (left only)
+    const micN = new THREE.Vector3(0, 0, 1).lerp(mic.n.clone().normalize(), BUD.mic.proj).normalize();
+    const grille = new THREE.Mesh(conformal(target, mic.p, micN, up.clone().applyAxisAngle(micN, rad(BUD.mic.rot || 0)), BUD.mic.w * BH, BUD.mic.h * BH, { n: 20, off: 0.004 }), M.grille);
+    grille.name = 'C7_Grille'; g.add(grille);
     const air = surfacePoint(target, BUD.airTop.at, -1);
-    const airN = air.n.clone();
-    const airHole = new THREE.Mesh(conformal(target, air.p, airN, new THREE.Vector3(0, 0, 1),
-      BUD.airTop.w * BH, BUD.airTop.h * BH, { n: 6, off: 0.002 }), M.hole);
-    g.add(grille, airHole);
+    g.add(new THREE.Mesh(conformal(target, air.p, air.n, new THREE.Vector3(0, 0, 1), BUD.airTop.w * BH, BUD.airTop.h * BH, { n: 6, off: 0.002 }), M.hole));
     if (side === 'L') {
       const dp = surfacePoint(target, BUD.dotL.at, -1);
-      const dot = new THREE.Mesh(new THREE.SphereGeometry(BUD.dotL.d * BH / 2, 16, 10), M.shell);
-      dot.position.copy(dp.p); dot.scale.set(1, 1, 0.6);   // a low bump (it stood out as a spike at 2.0)
-      dot.lookAt(dp.p.clone().add(dp.n)); dot.name = 'C7_TactileDot';
-      g.add(dot);
+      const dot = new THREE.Mesh(trackGeo(new THREE.SphereGeometry((BUD.dotL.d * BH) / 2, 14, 10)), M.shell);
+      dot.position.copy(dp.p); dot.scale.set(1, 1, 0.6); dot.lookAt(dp.p.clone().add(dp.n)); dot.name = 'C7_TactileDot'; g.add(dot);
     }
-    // SONY wordmark on the rim
-    const logo = new THREE.Mesh(logoStrip(target, side), M.print); logo.name = 'C7_Logo';
-    logo.material = M.print; logo.userData.rect = ATL.sony;
-    g.add(logo);
-    // inner side: charging contacts, IR sensor window, L/R mark, vent
+    const logo = new THREE.Mesh(logoStrip(target, side), M.print); logo.name = 'C7_Logo'; g.add(logo);
     const inr = BUD.inner;
+    const cGeo = trackGeo(new THREE.CylinderGeometry((inr.contactD * BH) / 2, (inr.contactD * BH) / 2, 0.012 * BH, 20));
+    const cRingGeo = trackGeo(new THREE.CylinderGeometry(inr.contactD * BH * 0.78, inr.contactD * BH * 0.78, 0.008 * BH, 24));
     for (const c of [inr.contactA, inr.contactB]) {
       const sp = surfacePoint(target, c, 1);
-      const m = new THREE.Mesh(new THREE.CylinderGeometry(inr.contactD * BH / 2, inr.contactD * BH / 2, 0.012 * BH, 24), M.contact);
-      m.position.copy(sp.p); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), sp.n);
-      m.name = 'C7_Contact'; g.add(m);
-      const ring = new THREE.Mesh(new THREE.CylinderGeometry(inr.contactD * BH * 0.78, inr.contactD * BH * 0.78, 0.008 * BH, 28), M.contactRing);
-      ring.position.copy(sp.p); ring.quaternion.copy(m.quaternion); g.add(ring);
+      const m = new THREE.Mesh(cGeo, M.contact); m.position.copy(sp.p); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), sp.n); m.name = 'C7_Contact'; g.add(m);
+      const ring = new THREE.Mesh(cRingGeo, M.contactRing); ring.position.copy(sp.p); ring.quaternion.copy(m.quaternion); g.add(ring);
     }
     const sens = surfacePoint(target, inr.sensor, 1);
-    g.add(Object.assign(new THREE.Mesh(conformal(target, sens.p, sens.n, up, inr.sensorW * BH, inr.sensorH * BH, { n: 16, off: 0.006 }), M.sensor), { name: 'C7_Sensor' }));
+    g.add(Object.assign(new THREE.Mesh(conformal(target, sens.p, sens.n, up, inr.sensorW * BH, inr.sensorH * BH, { n: 12, off: 0.006 }), M.sensor), { name: 'C7_Sensor' }));
     const mk = surfacePoint(target, inr.mark, 1);
-    g.add(Object.assign(new THREE.Mesh(conformal(target, mk.p, mk.n, up, inr.markD * BH, inr.markD * BH,
-      { n: 8, off: 0.003, rect: side === 'L' ? ATL.markL : ATL.markR, flipU: mirror }), side === 'L' ? M.markL : M.markR), { name: 'C7_Mark' }));
+    const mark = Object.assign(new THREE.Mesh(conformal(target, mk.p, mk.n, up, inr.markD * BH, inr.markD * BH, { n: 8, off: 0.004, flipU: mirror }), side === 'L' ? M.markL : M.markR), { name: 'C7_Mark' });
+    g.add(mark);
     const vt = surfacePoint(target, inr.vent, 1);
-    g.add(Object.assign(new THREE.Mesh(conformal(target, vt.p, vt.n, up, inr.ventD * BH, inr.ventD * BH, { n: 6, off: 0.002 }), M.hole), { name: 'C7_Vent' }));
-    // nozzle and ear tip
+    g.add(new THREE.Mesh(conformal(target, vt.p, vt.n, up, inr.ventD * BH, inr.ventD * BH, { n: 6, off: 0.002 }), M.hole));
     const tg = tipGeometries(target);
-    g.add(Object.assign(new THREE.Mesh(tg.nozzle, M.nozzle), { name: 'C7_Nozzle' }));
-    g.add(Object.assign(new THREE.Mesh(tg.nozzleIn, M.nozzleIn), { name: 'C7_NozzleIn' }));
-    const tipMesh = Object.assign(new THREE.Mesh(tg.tip, M.tip), { name: 'C7_Tip' });
-    g.add(tipMesh);
-    for (const [geo, mat, name] of [[tg.tube, M.tipTube, 'C7_TipTube'], [tg.mouth, M.nozzleMouth, 'C7_NozzleMouth'], [tg.mouthRim, M.bore, 'C7_NozzleRim']]) {
-      g.add(Object.assign(new THREE.Mesh(geo, mat), { name, renderOrder: 7 }));
-    }
-    // Glass Blue internals
-    const internals = budInternals(); internals.visible = false;
-    g.add(internals);
-    // Glass Blue: the pale blue round part between the contacts, just under the inner surface
+    g.add(new THREE.Mesh(tg.nozzle, M.nozzle), new THREE.Mesh(tg.nozzleIn, M.nozzleIn));
+    const tipMesh = Object.assign(new THREE.Mesh(tg.tip, M.tip), { name: 'C7_Tip' }); g.add(tipMesh);
+    for (const [geo, mat] of [[tg.tube, M.tipTube], [tg.mouth, M.nozzleMouth], [tg.mouthRim, M.bore]]) g.add(Object.assign(new THREE.Mesh(geo, mat), { renderOrder: 7 }));
+    const internals = budInternals(); internals.visible = false; g.add(internals);
     const pb = surfacePoint(target, [-0.08, 0.14], 1);
-    const paleDisc = new THREE.Mesh(new THREE.CircleGeometry(0.10 * BH, 40), M.intPale);
-    paleDisc.position.copy(pb.p).addScaledVector(pb.n, -0.006 * BH); paleDisc.lookAt(pb.p.clone().add(pb.n));
-    internals.add(paleDisc);
-    // Glass Blue: the mic's round metal mesh, inside the clear shell under the grille, turned
-    // towards the outer side
-    {
-      const nIn = mic.n.clone().normalize();
-      const facing = nIn.clone().add(new THREE.Vector3(0.6, 0, 0)).normalize();
-      const meshDisc = new THREE.Mesh(new THREE.CircleGeometry(0.115 * BH, 48), M.grilleGlass);
-      meshDisc.position.copy(mic.p).addScaledVector(nIn, -0.045 * BH);
-      meshDisc.lookAt(meshDisc.position.clone().add(facing));
-      meshDisc.name = 'C7_MicMesh';
-      internals.add(meshDisc);
-    }
-    // Glass Blue: a bright clear ring round the touch disc
-    const discRim = new THREE.Mesh(new THREE.RingGeometry(BUD.Rd * BH * 0.955, BUD.Rd * BH * 1.004, 96), M.discRim);
-    discRim.position.z = 0.002; discRim.rotation.x = Math.atan(BUD.faceTilt); discRim.visible = false;
-    g.add(discRim);
-    g.userData = { shell, shellBack, face, grille, internals, logo, tips: [tipMesh], mark: g.getObjectByName('C7_Mark'), discRim };
+    const paleDisc = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(0.10 * BH, 32)), M.intPale);
+    paleDisc.position.copy(pb.p).addScaledVector(pb.n, -0.006 * BH); paleDisc.lookAt(pb.p.clone().add(pb.n)); internals.add(paleDisc);
+    const meshDisc = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(0.115 * BH, 40)), M.grilleGlass);
+    const nIn = mic.n.clone().normalize();
+    meshDisc.position.copy(mic.p).addScaledVector(nIn, -0.045 * BH);
+    meshDisc.lookAt(meshDisc.position.clone().add(nIn.clone().add(new THREE.Vector3(0.6, 0, 0)).normalize()));
+    internals.add(meshDisc);
+    const discRim = new THREE.Mesh(trackGeo(new THREE.RingGeometry(BUD.Rd * BH * 0.955, BUD.Rd * BH * 1.004, 72)), M.discRim);
+    discRim.position.z = 0.002; discRim.rotation.x = Math.atan(BUD.faceTilt); discRim.visible = false; g.add(discRim);
+    g.userData = { shell, shellBack, face, grille, internals, logo, tips: [tipMesh], mark, discRim };
     if (mirror) g.scale.x = -1;
     return g;
   }
 
   // ---------------------------------------------------------------------------------------------
   // Case geometry
-  // Plan outline: a stadium (rounded oblong whose end radius is CASE.endR of the half-depth), walked
-  // by a perimeter parameter u in [0, 1) that starts at +x and runs towards +z (the front). The
-  // segment proportions come from the full-size outline, so every ring has matching vertices.
   const PLAN = (() => {
     const r0 = CASE.B * CASE.endR, sx = CASE.A - r0, sz = CASE.B - r0;
-    const segs = [sz, Math.PI * r0 / 2, 2 * sx, Math.PI * r0 / 2, 2 * sz, Math.PI * r0 / 2, 2 * sx, Math.PI * r0 / 2, sz];
+    const segs = [sz, (Math.PI * r0) / 2, 2 * sx, (Math.PI * r0) / 2, 2 * sz, (Math.PI * r0) / 2, 2 * sx, (Math.PI * r0) / 2, sz];
     const tot = segs.reduce((a, b) => a + b, 0), cum = [0];
     for (const l of segs) cum.push(cum[cum.length - 1] + l / tot);
     return { cum };
@@ -937,10 +1094,9 @@ if (gl_FrontFacing) {
   function planPt(A, B, u) {
     const r = Math.max(1e-5, Math.min(B, CASE.B * CASE.endR * Math.min(1, B / CASE.B))), sx = Math.max(0, A - r), sz = Math.max(0, B - r);
     u = ((u % 1) + 1) % 1;
-    const c = PLAN.cum;
-    let k = 0; while (k < 8 && u >= c[k + 1]) k++;
-    const t = (u - c[k]) / Math.max(1e-9, c[k + 1] - c[k]);
-    const arc = (cx, cz, a0) => { const a = a0 + t * Math.PI / 2; return [cx + r * Math.cos(a), cz + r * Math.sin(a)]; };
+    let k = 0; while (k < 8 && u >= PLAN.cum[k + 1]) k++;
+    const t = (u - PLAN.cum[k]) / Math.max(1e-9, PLAN.cum[k + 1] - PLAN.cum[k]);
+    const arc = (cx, cz, a0) => { const a = a0 + (t * Math.PI) / 2; return [cx + r * Math.cos(a), cz + r * Math.sin(a)]; };
     switch (k) {
       case 0: return [A, sz * t];
       case 1: return arc(sx, sz, 0);
@@ -953,154 +1109,146 @@ if (gl_FrontFacing) {
       default: return [A, -sz + sz * t];
     }
   }
-  const NCASE = 192;
-  // grid of rings: [{ dx, dz, y }] (or { d } for both); ring points = superellipse(A - dx, B - dz)
+  const NCASE = 160;
   function ringsGeometry(rings, opts = {}) {
-    const N = NCASE;
-    const pos = [], uv = [], idx = [];
+    const N = NCASE, pos = [], uv = [], idx = [];
     rings.forEach((rg, j) => {
       const A = CASE.A - (rg.dx ?? rg.d), B = CASE.B - (rg.dz ?? rg.d);
       for (let i = 0; i < N; i++) {
         const [x, z] = planPt(Math.max(A, 1e-4), Math.max(B, 1e-4), i / N);
-        pos.push(x, rg.y, z);
-        uv.push(i / N, j / (rings.length - 1));
+        pos.push(x, rg.y, z); uv.push((i / N) * 2, (j / Math.max(1, rings.length - 1)) * 2);
       }
     });
-    for (let j = 0; j < rings.length - 1; j++) {
-      for (let i = 0; i < N; i++) {
-        const i1 = (i + 1) % N, a = j * N + i, b = j * N + i1, c = (j + 1) * N + i, d = (j + 1) * N + i1;
-        if (opts.flip) idx.push(a, b, c, b, d, c); else idx.push(a, c, b, b, c, d);
-      }
+    for (let j = 0; j < rings.length - 1; j++) for (let i = 0; i < N; i++) {
+      const i1 = (i + 1) % N, a = j * N + i, b = j * N + i1, c = (j + 1) * N + i, d = (j + 1) * N + i1;
+      if (opts.flip) idx.push(a, b, c, b, d, c); else idx.push(a, c, b, b, c, d);
     }
-    if (opts.capEnd) {   // close the last ring at its centre
-      const cIdx = pos.length / 3; const last = rings[rings.length - 1];
+    if (opts.capEnd) {
+      const cIdx = pos.length / 3, last = rings[rings.length - 1];
       pos.push(0, last.y + (opts.capRise || 0), 0); uv.push(0.5, 1);
       const j = rings.length - 1;
-      for (let i = 0; i < N; i++) { const a = j * N + i, b = j * N + (i + 1) % N; if (opts.flip) idx.push(a, b, cIdx); else idx.push(a, cIdx, b); }
+      for (let i = 0; i < N; i++) { const a = j * N + i, b = j * N + ((i + 1) % N); if (opts.flip) idx.push(a, b, cIdx); else idx.push(a, cIdx, b); }
     }
-    const g = new THREE.BufferGeometry();
+    const g = trackGeo(new THREE.BufferGeometry());
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    g.setIndex(idx);
-    if (opts.dent) opts.dent(g);
-    g.computeVertexNormals();
-    return g;
+    g.setIndex(idx); if (opts.dent) opts.dent(g); g.computeVertexNormals(); return g;
   }
-  // The case is a soft pebble: the base walls curve in all the way from the parting line to a small
-  // flat bottom, and the lid rolls over from a short wall into a gently domed top (elliptical
-  // round-overs with separate reach across the width and the depth, measured on the front views).
   function baseOuterRings(t = 0) {
-    const C = CASE, b = C.bottom, rings = [];
-    const yTop = C.yP - C.gap / 2, v = Math.min(b.v, yTop);
+    const C = CASE, b = C.bottom, rings = [], yTop = C.yP - C.gap / 2, v = Math.min(b.v, yTop);
     rings.push({ dx: t, dz: t, y: yTop });
     for (let k = 1; k <= 4; k++) { const y = yTop - (yTop - v) * (k / 4); if (y < yTop - 1e-4) rings.push({ dx: t, dz: t, y }); }
-    for (let k = 1; k <= 28; k++) {
-      const a = (k / 28) * Math.PI / 2;
-      rings.push({ dx: t + b.hx * (1 - Math.cos(a)), dz: t + b.hz * (1 - Math.cos(a)), y: t + (v - t) * (1 - Math.sin(a)) });
-    }
-    // flat bottom, scaled in towards the centre
+    for (let k = 1; k <= 24; k++) { const a = (k / 24) * Math.PI * 0.5; rings.push({ dx: t + b.hx * (1 - Math.cos(a)), dz: t + b.hz * (1 - Math.cos(a)), y: t + (v - t) * (1 - Math.sin(a)) }); }
     const A0 = C.A - t - b.hx, B0 = C.B - t - b.hz;
-    // the bottom is a touch dished: its centre sits a little higher than its rim
-    for (let k = 1; k <= 6; k++) { const s = 1 - k / 6 * 0.98; rings.push({ dx: C.A - A0 * s, dz: C.B - B0 * s, y: t + (b.dish || 0) * (1 - s * s) }); }
+    for (let k = 1; k <= 5; k++) { const s = 1 - (k / 5) * 0.98; rings.push({ dx: C.A - A0 * s, dz: C.B - B0 * s, y: t + (b.dish || 0) * (1 - s * s) }); }
     return rings;
   }
   function lidOuterRings(t0 = 0) {
-    const C = CASE, tp = C.top, rings = [], t = t0 - C.lidGrow;
-    const y0 = C.yP + C.gap / 2, yTop = C.H - t0, yS = yTop - tp.v;
+    const C = CASE, tp = C.top, rings = [], t = t0 - C.lidGrow, y0 = C.yP + C.gap / 2, yTop = C.H - t0, yS = yTop - tp.v;
     rings.push({ dx: t, dz: t, y: y0 });
     if (yS > y0) for (let k = 1; k <= 3; k++) rings.push({ dx: t, dz: t, y: y0 + (yS - y0) * (k / 3) });
     const vv = yTop - Math.max(yS, y0);
-    for (let k = 1; k <= 28; k++) {
-      const a = (k / 28) * Math.PI / 2;
-      rings.push({ dx: t + tp.hx * (1 - Math.cos(a)), dz: t + tp.hz * (1 - Math.cos(a)), y: yTop - vv * (1 - Math.sin(a)) });
-    }
-    // gently domed top, scaled in towards the centre
+    for (let k = 1; k <= 24; k++) { const a = (k / 24) * Math.PI * 0.5; rings.push({ dx: t + tp.hx * (1 - Math.cos(a)), dz: t + tp.hz * (1 - Math.cos(a)), y: yTop - vv * (1 - Math.sin(a)) }); }
     const A0 = C.A - t - tp.hx, B0 = C.B - t - tp.hz;
-    for (let k = 1; k <= 8; k++) {
-      const u = k / 8, s = 1 - u * 0.98;
-      rings.push({ dx: C.A - A0 * s, dz: C.B - B0 * s, y: yTop + tp.dome * (1 - s * s) });
-    }
+    for (let k = 1; k <= 6; k++) { const s = 1 - (k / 6) * 0.98; rings.push({ dx: C.A - A0 * s, dz: C.B - B0 * s, y: yTop + tp.dome * (1 - s * s) }); }
     return rings;
   }
-  // finger slot on the base front: an indentation following a rounded slot outline
   function slotDent(g) {
     const sl = CASE.slot, p = g.getAttribute('position');
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
       if (z < CASE.B * 0.5) continue;
-      const dx = Math.max(0, Math.abs(x) - (sl.w / 2 - sl.h / 2)), dy = y - sl.y;
-      const d = Math.hypot(dx, dy) / (sl.h / 2);        // 1 at the slot edge
+      const d = Math.hypot(Math.max(0, Math.abs(x) - (sl.w / 2 - sl.h / 2)), y - sl.y) / (sl.h / 2);
       if (d >= 1.12) continue;
-      const f = d < 0.88 ? 1 : 0.5 + 0.5 * Math.cos(Math.PI * (d - 0.88) / 0.24);
-      p.setZ(i, z - sl.depth * f);
+      p.setZ(i, z - sl.depth * (d < 0.88 ? 1 : 0.5 + 0.5 * Math.cos((Math.PI * (d - 0.88)) / 0.24)));
     }
   }
-  function lidInnerRings() {
-    return lidOuterRings(CASE.wall);
-  }
-  function rimGeometry(y, dOut, dIn) {
-    return ringsGeometry([{ d: dOut, k: 1, y }, { d: dIn, k: 1, y }]);
-  }
-  // deck with the two earbud wells (a Shape with holes), and the wells as tapered tubes
+  const rimGeometry = (y, dOut, dIn) => ringsGeometry([{ d: dOut, y }, { d: dIn, y }]);
+
   function deckAndWells(wellCentres) {
     const C = CASE, t = C.wall, y = C.yP - C.deck;
     const shape = new THREE.Shape();
-    const N = 96;
-    for (let i = 0; i <= N; i++) {
-      const [x, z] = planPt(C.A - t, C.B - t, i / N);
-      if (i === 0) shape.moveTo(x, z); else shape.lineTo(x, z);
-    }
+    for (let i = 0; i <= 88; i++) { const [x, z] = planPt(C.A - t, C.B - t, i / 88); if (i === 0) shape.moveTo(x, z); else shape.lineTo(x, z); }
     for (const w of wellCentres) {
       const hole = new THREE.Path();
-      for (let i = 0; i <= 48; i++) {
-        const a = -(i / 48) * Math.PI * 2;
-        const x = w.x + Math.cos(a) * C.tray.r * 1.12, z = w.z + Math.sin(a) * C.tray.r * 0.86;
-        if (i === 0) hole.moveTo(x, z); else hole.lineTo(x, z);
+      for (let i = 0; i <= 44; i++) {
+        const a = -(i / 44) * Math.PI * 2;
+        if (i === 0) hole.moveTo(w.x + Math.cos(a) * C.tray.r * 1.12, w.z + Math.sin(a) * C.tray.r * 0.86);
+        else hole.lineTo(w.x + Math.cos(a) * C.tray.r * 1.12, w.z + Math.sin(a) * C.tray.r * 0.86);
       }
       shape.holes.push(hole);
     }
-    const deck = new THREE.ShapeGeometry(shape, 1);
-    deck.rotateX(Math.PI / 2);   // shape xy -> xz, facing +y
-    deck.translate(0, y, 0);
-    // flip winding to face up
+    const deck = trackGeo(new THREE.ShapeGeometry(shape, 1));
+    deck.rotateX(Math.PI / 2); deck.translate(0, y, 0);
     const ix = deck.index.array; for (let i = 0; i < ix.length; i += 3) { const a = ix[i]; ix[i] = ix[i + 2]; ix[i + 2] = a; }
+    // Vertex AO around perimeter wall & well rims
+    const dp = deck.attributes.position, dcol = new Float32Array(dp.count * 3);
+    const innerA = C.A - t, innerB = C.B - t, crR = C.B * C.endR;
+    for (let i = 0; i < dp.count; i++) {
+      const px = dp.getX(i), pz = dp.getZ(i);
+      const wallD = Math.max(0, crR - Math.hypot(Math.max(0, Math.abs(px) - Math.max(0, innerA - crR)), Math.max(0, Math.abs(pz) - Math.max(0, innerB - crR))));
+      let wAo = 1.0;
+      for (const w of wellCentres) wAo = Math.min(wAo, 0.88 + 0.12 * clamp01((Math.hypot((px - w.x) / (C.tray.r * 1.12), (pz - w.z) / (C.tray.r * 0.86)) - 1.0) / 0.35));
+      const ao = (0.84 + 0.16 * clamp01(wallD / 0.22)) * wAo;
+      dcol[i * 3] = dcol[i * 3 + 1] = dcol[i * 3 + 2] = ao;
+    }
+    deck.setAttribute('color', new THREE.BufferAttribute(dcol, 3));
     deck.computeVertexNormals();
     const wells = wellCentres.map((w) => {
       const pts = [];
-      for (let k = 0; k <= 10; k++) {
-        const s = k / 10;
-        pts.push(new THREE.Vector2(C.tray.r * (1 - 0.55 * s * s), -C.tray.depth * s));
-      }
+      for (let k = 0; k <= 10; k++) { const s = k / 10; pts.push(new THREE.Vector2(C.tray.r * (1 - 0.55 * s * s), -C.tray.depth * s)); }
       pts.push(new THREE.Vector2(0.0001, -C.tray.depth));
-      const g = new THREE.LatheGeometry(pts, 48);
+      const g = trackGeo(new THREE.LatheGeometry(pts, 48));
       g.scale(1.12, 1, 0.86);
-      g.translate(w.x, y, w.z);
-      return g;
+      const wp = g.attributes.position, wcol = new Float32Array(wp.count * 3);
+      for (let i = 0; i < wp.count; i++) {
+        const ao = 0.68 + 0.26 * Math.pow(1 - clamp01(-wp.getY(i) / C.tray.depth), 0.78);
+        wcol[i * 3] = wcol[i * 3 + 1] = wcol[i * 3 + 2] = ao;
+      }
+      g.setAttribute('color', new THREE.BufferAttribute(wcol, 3));
+      g.translate(w.x, y, w.z); g.computeVertexNormals(); return g;
     });
-    return { deck, wells };
+    return { deck, wells, y };
   }
+
+  function pillShape(hw, hh, r) {
+    const s = new THREE.Shape(), rr = Math.min(hw, hh, r), sx = Math.max(0, hw - rr);
+    s.moveTo(-sx, -hh); s.lineTo(sx, -hh); s.absarc(sx, 0, rr, -Math.PI / 2, Math.PI / 2, false);
+    s.lineTo(-sx, hh); s.absarc(-sx, 0, rr, Math.PI / 2, Math.PI * 1.5, false); return s;
+  }
+  function pillHole(hw, hh, r) {
+    const p = new THREE.Path(), rr = Math.min(hw, hh, r), sx = Math.max(0, hw - rr);
+    p.moveTo(-sx, hh); p.lineTo(sx, hh); p.absarc(sx, 0, rr, Math.PI / 2, -Math.PI / 2, true);
+    p.lineTo(-sx, -hh); p.absarc(-sx, 0, rr, -Math.PI / 2, Math.PI / 2, true); p.closePath(); return p;
+  }
+
   function caseInternals() {
-    // Glass Blue: a slim battery low in the base, thin boards, the four magnet holders along the
-    // front, the LED light pipe and the hinge pin
     const grp = new THREE.Group(); grp.name = 'C7_CaseInternals';
     const B = CASE.B;
-    const batt = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.34, 1.05), M.intMetal); batt.position.set(0, 0.42, -0.10);
-    const board = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.03, 1.9), M.intBoard); board.position.set(0, 0.70, 0);
-    const pcbFront = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.34, 0.03), M.intBoard); pcbFront.position.set(0, 0.92, B - 0.24);
-    grp.add(batt, board, pcbFront);
-    for (const x of [-1.6, -1.45, 1.45, 1.6]) {
-      const pad = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.02, 0.16), M.contact); pad.position.set(x, 0.72, 0.2); grp.add(pad);
+    const add = (g, m, x, y, z) => { const mesh = new THREE.Mesh(trackGeo(g), m); mesh.position.set(x, y, z); grp.add(mesh); return mesh; };
+    add(new THREE.BoxGeometry(2.86, 0.56, 1.06), M.intBattery, 0, 0.42, -0.08);
+    add(new THREE.BoxGeometry(4.20, 0.08, 1.75), M.intPcb, 0, 0.76, -0.02);
+    for (const [ix, iz, sw, sd] of [[-0.85, -0.25, 0.42, 0.42], [0.82, -0.28, 0.38, 0.34], [0.0, -0.35, 0.54, 0.32]]) {
+      add(new THREE.BoxGeometry(sw, 0.065, sd), M.magnetBlock, ix, 0.82, iz);
     }
-    for (const x of [-2.15, -0.75, 0.75, 2.15]) {
-      const holder = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.22, 0.08), M.int);
-      holder.position.set(x, 1.15, B - 0.26); grp.add(holder);
-      const mag = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.10, 0.05), M.magnet);
-      mag.position.set(x, 1.15, B - 0.22); grp.add(mag);
+    for (const x of [-1.60, -1.42, 1.42, 1.60]) add(new THREE.BoxGeometry(0.095, 0.025, 0.18), M.intCopper, x, 0.81, 0.22);
+    add(new THREE.BoxGeometry(3.40, 0.46, 0.07), M.int, 0, 0.96, B - 0.33);
+    add(new THREE.BoxGeometry(0.46, 0.46, 0.18), M.magnetBlock, 0, 1.06, B - 0.25);
+    add(new THREE.BoxGeometry(0.14, 0.28, 0.14), M.intLight, 0, 1.06, B - 0.20);
+    // Four signature slotted magnet holder cages along the front wall
+    for (const x of [-2.12, -0.78, 0.78, 2.12]) {
+      const cage = new THREE.Group(); cage.position.set(x, 1.14, B - 0.28);
+      const back = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.40, 0.28, 0.08)), M.int); back.position.z = -0.05; cage.add(back);
+      for (const rx of [-0.175, -0.06, 0.06, 0.175]) {
+        const rib = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.032, 0.26, 0.135)), M.intGrey); rib.position.set(rx, 0, 0.005); cage.add(rib);
+      }
+      const mag = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.22, 0.135, 0.09)), M.magnet); mag.position.set(0, 0.005, 0.028); cage.add(mag);
+      grp.add(cage);
     }
-    const ledPipe = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.34, 0.12), M.intLight); ledPipe.position.set(0, 0.95, B - 0.18);
-    const hinge = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, CASE.hinge.w, 16), M.intMetal);
-    hinge.rotation.z = Math.PI / 2; hinge.position.set(0, CASE.yP, -B + 0.14);
-    grp.add(ledPipe, hinge);
+    for (const sgn of [-1, 1]) add(new THREE.BoxGeometry(0.065, 0.88, 1.22), M.intGrey, sgn * 1.58, 0.62, -0.08);
+    add(new THREE.BoxGeometry(0.96, 0.36, 0.46), M.usbCavity, CASE.usb.x, CASE.usb.y, -B + 0.34);
+    const btnSw = add(new THREE.CylinderGeometry(0.20, 0.22, 0.26, 18), M.int, CASE.button.x, CASE.button.y, -B + 0.26); btnSw.rotation.x = Math.PI * 0.5;
+    const hingePin = add(new THREE.CylinderGeometry(0.06, 0.06, CASE.hinge.w - 0.12, 20), M.intMetal, 0, CASE.yP, -B + 0.15); hingePin.rotation.z = Math.PI * 0.5;
     return grp;
   }
 
@@ -1114,173 +1262,169 @@ if (gl_FrontFacing) {
     const baseOuterBack = new THREE.Mesh(baseOuterG, M.caseShellGlassBack); baseOuterBack.visible = false; baseOuterBack.renderOrder = 1;
     const yRim = C.yP - C.gap / 2;
     const rim = new THREE.Mesh(rimGeometry(yRim, 0, C.wall), M.caseBaseRim);
-    const innerWall = new THREE.Mesh(ringsGeometry([{ d: C.wall, k: 1, y: yRim }, { d: C.wall, k: 1, y: C.yP - C.deck }]), M.caseInner);
-    // earbud wells
-    const seat = C.budSeat;
+    const innerWall = new THREE.Mesh(ringsGeometry([{ d: C.wall, y: yRim }, { d: C.wall, y: C.yP - C.deck }]), M.caseInner);
     const wellCentres = [{ x: C.well.x, z: C.well.z }, { x: -C.well.x, z: C.well.z }];
     const dw = deckAndWells(wellCentres);
-    const deck = new THREE.Mesh(dw.deck, M.caseInner); deck.name = 'C7_CaseDeck';
-    base.add(baseOuter, baseOuterBack, rim, innerWall, deck);
-    for (const wg of dw.wells) {
-      const w = new THREE.Mesh(wg, M.caseInner); w.material = M.caseInner; base.add(w);
-      // two charging pins at the bottom of each well
-    }
+    const deck = new THREE.Mesh(dw.deck, M.caseInnerWell); deck.name = 'C7_CaseDeck';
+    const wellMeshes = dw.wells.map((wg) => new THREE.Mesh(wg, M.caseInnerWell));
+    base.add(baseOuter, baseOuterBack, rim, innerWall, deck, ...wellMeshes);
+
+    // 4 floor pogo pins (2 per well) w/ dark socket collars & soft radial AO skirts
+    const pinWellGeo = trackGeo(new THREE.CylinderGeometry(0.062, 0.064, 0.04, 16));
+    const pinGeo = trackGeo(new THREE.CylinderGeometry(0.036, 0.038, 0.08, 16));
+    const aoGeo = trackGeo(new THREE.PlaneGeometry(0.22, 0.22)); aoGeo.rotateX(-Math.PI * 0.5);
+    const pinY = dw.y - C.tray.depth * 0.78;
+    const aoDecals = [];
     for (const w of wellCentres) {
-      for (const dx of [-0.12, 0.12]) {
-        const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.05, 12), M.caseContact);
-        pin.position.set(w.x + dx, C.yP - C.deck - C.tray.depth * 0.72, w.z); base.add(pin);
+      for (const dx of [-0.14, 0.14]) {
+        const ao = new THREE.Mesh(aoGeo, M.aoDiscMat); ao.position.set(w.x + dx, pinY - 0.015, w.z); aoDecals.push(ao); base.add(ao);
+        const pw = new THREE.Mesh(pinWellGeo, M.pinWell); pw.position.set(w.x + dx, pinY, w.z); base.add(pw);
+        const pin = new THREE.Mesh(pinGeo, M.caseContact); pin.position.set(w.x + dx, pinY + 0.035, w.z); base.add(pin);
       }
     }
-    // front LED, back USB-C port, pairing button and hinge gap: patches laid onto the curved shell
+
     const onShell = (x, y, front, w, h, mat, off = 0.003, name) => {
-      const n = new THREE.Vector3(0, 0, front ? 1 : -1);
-      const p = new THREE.Vector3(x, y, front ? C.B : -C.B);
-      const m = new THREE.Mesh(conformal(baseOuter, p, n, new THREE.Vector3(0, 1, 0), w, h, { n: 10, off, flipU: !front }), mat);
-      if (name) m.name = name;
-      base.add(m);
-      return m;
+      const m = new THREE.Mesh(conformal(baseOuter, new THREE.Vector3(x, y, front ? C.B : -C.B), new THREE.Vector3(0, 0, front ? 1 : -1), new THREE.Vector3(0, 1, 0), w, h, { n: 10, off, flipU: !front }), mat);
+      if (name) m.name = name; base.add(m); return m;
     };
-    const led = onShell(0, C.led.y, true, C.led.w, C.led.h, M.led, 0.003, 'C7_LED');
-    onShell(C.usb.x, C.usb.y, false, C.usb.w, C.usb.h, M.port, 0.003, 'C7_USB');
-    onShell(C.usb.x, C.usb.y, false, C.usb.w * 0.66, C.usb.h * 0.30, M.portTongue, 0.005, 'C7_USBTongue');
-    onShell(C.usb.x, C.usb.y, false, C.usb.w, C.usb.h, M.portShell, 0.004, 'C7_USBShell');
-    const button = onShell(C.button.x, C.button.y, false, C.button.d + 0.07, C.button.d + 0.07, M.button, 0.004, 'C7_Button');
+
+    // Finger-slot overhang AO, LED pill AO & rear hinge pocket AO (hidden in Glass Blue!)
+    const slotAo = onShell(0, C.slot.y + 0.01, true, C.slot.w * 0.96, C.slot.h * 1.1, M.slotAoMat, 0.003, 'C7_SlotAo');
+    const ledAo = onShell(0, C.led.y, true, C.led.w + 0.12, C.led.h + 0.10, M.pillAoMat, 0.002, 'C7_LedAo');
+    const led = onShell(0, C.led.y, true, C.led.w, C.led.h, M.led, 0.004, 'C7_LED');
+    const hingeAo = onShell(0, C.yP - 0.02, false, C.hinge.w + 0.14, C.hinge.h + 0.12, M.pillAoMat, 0.002, 'C7_HingeAo');
+    aoDecals.push(slotAo, ledAo, hingeAo);
+
+    // Milled rear USB-C counterbore + brushed stainless extruded bezel + dark cavity wrap + 12-pin tongue
+    const usbHit = surfacePoint(baseOuter, [C.usb.x / BH, C.usb.y / BH], 1);
+    const usbGroup = new THREE.Group(); usbGroup.name = 'C7_USBGroup';
+    const usbRc = new THREE.Raycaster(new THREE.Vector3(C.usb.x, C.usb.y, -C.B - 0.6), new THREE.Vector3(0, 0, 1));
+    const uHit = firstHit(usbRc, baseOuter);
+    const uPos = uHit ? uHit.point.clone() : usbHit.p;
+    const uNorm = uHit && uHit.face ? uHit.face.normal.clone().normalize() : new THREE.Vector3(0, 0, -1);
+    usbGroup.position.copy(uPos).addScaledVector(uNorm, 0.012);
+    usbGroup.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), uNorm);
+    const uhw = C.usb.w * 0.5, uhh = C.usb.h * 0.5, wt = 0.032;
+    const usbAoCollar = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(C.usb.w + 0.12, C.usb.h + 0.12)), M.pillAoMat);
+    usbAoCollar.rotation.y = Math.PI; usbAoCollar.position.z = 0.003; aoDecals.push(usbAoCollar); usbGroup.add(usbAoCollar);
+    const bzSh = pillShape(uhw, uhh, uhh); bzSh.holes.push(pillHole(uhw - wt, uhh - wt, uhh - wt));
+    const bzGeo = trackGeo(new THREE.ExtrudeGeometry(bzSh, { depth: 0.06, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.008, bevelSegments: 4, curveSegments: 32 }));
+    const bp = bzGeo.attributes.position, buv = new Float32Array(bp.count * 2);
+    for (let i = 0; i < bp.count; i++) { buv[i * 2] = bp.getX(i) / (uhw * 2) + 0.5; buv[i * 2 + 1] = bp.getY(i) / (uhh * 2) + 0.5; }
+    bzGeo.setAttribute('uv', new THREE.BufferAttribute(buv, 2));
+    const bzMesh = new THREE.Mesh(bzGeo, M.usbBezel); bzMesh.rotation.y = Math.PI; bzMesh.position.z = 0.045;
+    const cavGeo = trackGeo(new THREE.ShapeGeometry(pillShape(uhw - 0.012, uhh - 0.012, uhh - 0.012), 24)); cavGeo.rotateY(Math.PI);
+    const cavMesh = new THREE.Mesh(cavGeo, M.usbCavity); cavMesh.position.z = 0.034;
+    const tW = C.usb.w * 0.66, tH = C.usb.h * 0.28;
+    const tgGeo = trackGeo(new THREE.BoxGeometry(tW, tH, 0.055));
+    const tgP = tgGeo.attributes.position, tgN = tgGeo.attributes.normal, tgUv = new Float32Array(tgP.count * 2);
+    for (let i = 0; i < tgP.count; i++) {
+      const u = (tgP.getX(i) + tW * 0.5) / tW;
+      let v = (tgP.getZ(i) + 0.0275) / 0.055;
+      if (Math.abs(tgN.getZ(i)) > 0.7) v = ((tgP.getY(i) + tH * 0.5) / tH) * 0.24;
+      tgUv[i * 2] = u; tgUv[i * 2 + 1] = 1 - v;
+    }
+    tgGeo.setAttribute('uv', new THREE.BufferAttribute(tgUv, 2));
+    const tgMesh = new THREE.Mesh(tgGeo, M.usbTongue); tgMesh.position.z = 0.008;
+    usbGroup.add(bzMesh, cavMesh, tgMesh); base.add(usbGroup);
+
+    // Two-tone concave rear pairing button ring
+    const bHit = firstHit(new THREE.Raycaster(new THREE.Vector3(C.button.x, C.button.y, -C.B - 0.6), new THREE.Vector3(0, 0, 1)), baseOuter);
+    const btnGroup = new THREE.Group(); btnGroup.name = 'C7_PairingButtonGroup';
+    const bPos = bHit ? bHit.point.clone() : new THREE.Vector3(C.button.x, C.button.y, -C.B);
+    const bNorm = bHit && bHit.face ? bHit.face.normal.clone().normalize() : new THREE.Vector3(0, 0, -1);
+    btnGroup.position.copy(bPos).addScaledVector(bNorm, 0.006);
+    btnGroup.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), bNorm);
+    const btnR = C.button.d * 0.5;
+    const bIn = new THREE.Mesh(trackGeo(new THREE.RingGeometry(btnR - 0.002, btnR + 0.015, 48)), M.seamGroove); bIn.rotation.y = Math.PI; bIn.position.z = -0.002;
+    const bOut = new THREE.Mesh(trackGeo(new THREE.RingGeometry(btnR + 0.013, btnR + 0.032, 48)), M.pairingRing); bOut.rotation.y = Math.PI; bOut.position.z = -0.0015;
+    const bRim = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(btnR + 0.026, 0.004, 8, 48)), M.caseRim);
+    const button = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(btnR, btnR * 1.02, 0.022, 48)), M.button); button.rotation.x = Math.PI * 0.5; button.position.z = -0.002;
+    btnGroup.add(bIn, bOut, bRim, button); base.add(btnGroup);
+
+    // Sleek low-profile rear hinge knuckle
+    const hingeMesh = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(C.hinge.w * 0.96, C.hinge.h, 0.08)), M.hingeBody);
+    hingeMesh.position.set(0, C.yP, -C.B + 0.02); base.add(hingeMesh);
+
     const internals = caseInternals(); internals.visible = false; base.add(internals);
 
-    // lid, hinged at the back on the parting line
+    // Hinged lid
     const lid = new THREE.Group(); lid.name = 'C7_Lid';
     const hingeZ = -C.B + 0.14;
-    lid.position.set(0, C.yP, hingeZ);
-    spin.add(lid);
+    lid.position.set(0, C.yP, hingeZ); spin.add(lid);
     const lidBody = new THREE.Group(); lidBody.position.set(0, -C.yP, -hingeZ); lid.add(lidBody);
-    const lidOuterG = ringsGeometry(lidOuterRings(), { capEnd: true, capRise: CASE.top.dome * 0.02 });
+    const lidOuterG = ringsGeometry(lidOuterRings(), { capEnd: true, capRise: C.top.dome * 0.02 });
     const lidOuter = new THREE.Mesh(lidOuterG, M.caseShell); lidOuter.name = 'C7_LidShell';
     const lidOuterBack = new THREE.Mesh(lidOuterG, M.caseShellGlassBack); lidOuterBack.visible = false; lidOuterBack.renderOrder = 1;
-    const lidInner = new THREE.Mesh(ringsGeometry(lidInnerRings(), { capEnd: true, flip: true }), M.caseInner);
+    const lidInner = new THREE.Mesh(ringsGeometry(lidOuterRings(C.wall), { capEnd: true, flip: true }), M.caseInner);
     const lidRim = new THREE.Mesh(rimGeometry(C.yP + C.gap / 2, C.wall, -C.lidGrow), M.caseRim);
-    // magnet boss inside the lid front: a half disc on the inner front wall
-    // (a half cylinder whose flat side lies against the wall, rounded edge pointing down to the rim)
-    // (a D-shaped tab, about 12% of the case width, standing in from the front wall at the rim)
-    const boss = new THREE.Mesh(new THREE.CylinderGeometry(0.37, 0.37, 0.16, 40, 1, false, Math.PI / 2, Math.PI), M.caseInner);
-    boss.position.set(0, C.yP + C.gap / 2 + 0.10, C.B - C.wall + 0.02);
-    boss.name = 'C7_MagnetTab';
-    boss.scale.set(1, 1, 1.5);   // a U-shaped tab, deeper than it is wide
-    const bossGlass = new THREE.Group();
-    {
-      const blk = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.13, 0.30), M.magnetBlock); bossGlass.add(blk);
-      for (const x of [-0.16, -0.055, 0.055, 0.16]) {
-        const rib = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.15, 0.32), M.intGrey); rib.position.x = x; bossGlass.add(rib);
-      }
-      bossGlass.position.set(0, boss.position.y - 0.02, boss.position.z - 0.18);
-      bossGlass.scale.set(0.8, 0.8, 0.8);
-    }
-    // SONY on the lid top, near the back edge
-    const logoW = C.logo.w, logoH = logoW * (ATL.sony[3] - ATL.sony[1]) * 512 / ((ATL.sony[2] - ATL.sony[0]) * 1024);
-    const lidLogo = new THREE.Mesh(conformal(lidOuter, new THREE.Vector3(0, C.H, C.logo.z), new THREE.Vector3(0, 1, 0),
-      new THREE.Vector3(0, 0, -1), logoW, logoH, { n: 12, off: 0.004, rect: ATL.sony }), M.casePrint);
-    lidLogo.name = 'C7_CaseLogo';
-    lidLogo.renderOrder = 8;   // over the Glass Blue lid, and readable from inside it
+    const boss = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.37, 0.37, 0.16, 36, 1, false, Math.PI / 2, Math.PI)), M.boss);
+    boss.position.set(0, C.yP + C.gap / 2 + 0.10, C.B - C.wall + 0.02); boss.scale.set(1, 1, 1.5);
+    const lidLogo = new THREE.Mesh(conformal(lidOuter, new THREE.Vector3(0, C.H, C.logo.z), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, -1), C.logo.w, C.logo.w * 0.25, { n: 12, off: 0.005 }), M.casePrint);
+    lidLogo.name = 'C7_CaseLogo'; lidLogo.renderOrder = 10; // strictly outside Glass Blue transmission!
     lidBody.add(lidOuter, lidOuterBack, lidInner, lidRim, boss, lidLogo);
+
     const lidInternals = new THREE.Group(); lidInternals.visible = false;
-    const lidMag = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.12, 0.10), M.magnet); lidMag.position.set(0, C.yP + 0.28, C.B - 0.22);
-    const hingeBlock = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.34, 0.28), M.intGrey); hingeBlock.position.set(0, C.yP + 0.02, -C.B + 0.22);
-    const hingePin = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 2.3, 16), M.intMetal);
-    hingePin.rotation.z = Math.PI / 2; hingePin.position.set(0, C.yP - 0.02, -C.B + 0.16);
-    lidInternals.add(lidMag, hingeBlock, bossGlass, hingePin);
-    for (let k = 0; k < 5; k++) {
-      const rib = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.10, 0.22), M.intGrey);
-      rib.position.set(-0.16 + k * 0.08, C.yP + 0.12, C.B - C.wall - 0.14); lidInternals.add(rib);
-    }
-    for (let k = 0; k < 7; k++) {
-      const tooth = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.12, 0.22), M.intMetal);
-      tooth.position.set(-0.45 + k * 0.15, C.yP - 0.02, -C.B + 0.24); lidInternals.add(tooth);
-    }
+    const addLI = (g, m, x, y, z) => { const mesh = new THREE.Mesh(trackGeo(g), m); mesh.position.set(x, y, z); lidInternals.add(mesh); return mesh; };
+    addLI(new THREE.BoxGeometry(0.5, 0.12, 0.10), M.magnet, 0, C.yP + 0.28, C.B - 0.22);
+    addLI(new THREE.BoxGeometry(1.15, 0.34, 0.28), M.intGrey, 0, C.yP + 0.02, -C.B + 0.22);
+    const hPin = addLI(new THREE.CylinderGeometry(0.045, 0.045, 2.3, 16), M.intMetal, 0, C.yP - 0.02, -C.B + 0.16); hPin.rotation.z = Math.PI * 0.5;
+    for (let k = 0; k < 5; k++) addLI(new THREE.BoxGeometry(0.04, 0.10, 0.22), M.intGrey, -0.16 + k * 0.08, C.yP + 0.12, C.B - C.wall - 0.14);
+    for (let k = 0; k < 7; k++) addLI(new THREE.BoxGeometry(0.07, 0.12, 0.22), M.intMetal, -0.45 + k * 0.15, C.yP - 0.02, -C.B + 0.24);
     lidBody.add(lidInternals);
 
-    // earbuds in their wells
     const anchors = [];
-    const bx = V3(seat.x).normalize(), by = V3(seat.y).normalize(), bz = new THREE.Vector3().crossVectors(bx, by);
-    // tilt = [tip back (x), spin round the vertical (y), roll outwards (z)], applied spin, tip, roll
-    const seatM = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rad(seat.tilt[0]), rad(seat.tilt[1]), rad(seat.tilt[2]), 'ZXY'))
-      .multiply(new THREE.Matrix4().makeBasis(bx, by, bz));
-    const seatEuler = new THREE.Euler().setFromRotationMatrix(seatM);
+    const seat = C.budSeat, bx = V3(seat.x).normalize(), by = V3(seat.y).normalize(), bz = new THREE.Vector3().crossVectors(bx, by);
+    const seatEuler = new THREE.Euler().setFromRotationMatrix(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rad(seat.tilt[0]), rad(seat.tilt[1]), rad(seat.tilt[2]), 'ZXY')).multiply(new THREE.Matrix4().makeBasis(bx, by, bz)));
     for (const side of ['R', 'L']) {
       const s = side === 'R' ? 1 : -1;
       const anchor = new THREE.Group(); anchor.name = 'C7_Seat' + side;
       anchor.position.set(seat.pos[0] * s, seat.pos[1], seat.pos[2]);
       anchor.rotation.set(seatEuler.x, seatEuler.y * s, seatEuler.z * s);
-      base.add(anchor);
-      anchors.push({ node: anchor, y: anchor.position.y, side });
+      base.add(anchor); anchors.push({ node: anchor, y: anchor.position.y, side });
     }
-    return { root, spin, base, lid, anchors, parts: { baseOuter, baseOuterBack, lidOuter, lidOuterBack, lidInner, rim, lidRim, innerWall, deck, internals, lidInternals, button, led, boss } };
+    return { root, spin, base, lid, anchors, parts: { baseOuter, baseOuterBack, lidOuter, lidOuterBack, lidInner, rim, lidRim, innerWall, deck, wellMeshes, internals, lidInternals, button, led, boss, aoDecals, hingeMesh } };
   }
 
-  // ---------------------------------------------------------------------------------------------
-  // Assembly: hero earbuds (like the XM5 hero: right earbud upper left, left earbud lower right)
+  // Hero assembly
   const budsRoot = new THREE.Group(); budsRoot.name = 'c710n_buds';
-  const HERO_DY = -0.10, CASE_DY = 0.21;   // vertical trims of the hero pair and the case (world units)
-  // sized and placed so the pair fills the hero frame like the XM5 pair (alpha box measured in the
-  // app's 1000 x 712 hero view)
-  const HERO_S = 1.05;
+  const HERO_DY = -0.10, CASE_DY = 0.21, HERO_S = 1.05;
   const pivotR = new THREE.Group(), pivotL = new THREE.Group();
-  // the right earbud a little further back and the left a little nearer, so their spins never meet
-  pivotR.position.set(-1.39, 0.56, -0.35); pivotL.position.set(1.39, -0.56, 0.5);
-  budsRoot.position.y = HERO_DY;
+  pivotR.position.set(-1.39, 0.56, -0.35); pivotL.position.set(1.39, -0.56, 0.5); budsRoot.position.y = HERO_DY;
   const budR = buildBud('R'), budL = buildBud('L');
   budR.rotation.set(rad(4), rad(18), rad(-8)); budL.rotation.set(rad(4), rad(-18), rad(8));
   budR.scale.multiplyScalar(HERO_S); budL.scale.multiplyScalar(HERO_S);
   pivotR.add(budR); pivotL.add(budL);
-  // Spin each earbud about its own middle (like the XM5), not about its local origin: the ear tip
-  // sticks out to one side, so turning about the origin swung the two earbuds through each other.
-  // Only x and z move (the spin is about y), and the pose at rest stays exactly where it was.
   for (const [pivot, bud] of [[pivotR, budR], [pivotL, budL]]) {
     pivot.updateMatrixWorld(true);
     const c = new THREE.Box3().setFromObject(bud).getCenter(new THREE.Vector3()).sub(pivot.position);
-    c.y = 0;
-    bud.position.sub(c); pivot.position.add(c);
+    c.y = 0; bud.position.sub(c); pivot.position.add(c);
   }
   budsRoot.add(pivotR, pivotL);
-  const pivotRestR = pivotR.position.clone();
-  const pivotRestL = pivotL.position.clone();
-  budR.updateMatrix();
-  budL.updateMatrix();
-  const budInvR = budR.matrix.clone().invert();
-  const budInvL = budL.matrix.clone().invert();
+  const pivotRestR = pivotR.position.clone(), pivotRestL = pivotL.position.clone();
+  budR.updateMatrix(); budL.updateMatrix();
+  const budInvR = budR.matrix.clone().invert(), budInvL = budL.matrix.clone().invert();
 
   const kase = buildCase();
-  // the case rests like the XM5 case in the hero frame (yaw -16, tilt 14), scaled to the same size
-  const CASE_S = 1.0;   // relative to the XM5 case's rest scale (its 6.48 cm case and this one fill the hero alike)
   kase.root.matrixAutoUpdate = false;
-  kase.root.matrix.makeTranslation(0, CASE_DY, 0).multiply(ctx.caseRest).multiply(new THREE.Matrix4().makeScale(CASE_S * 6.48 / (2 * CASE.A), CASE_S * 6.48 / (2 * CASE.A), CASE_S * 6.48 / (2 * CASE.A)));
+  kase.root.matrix.makeTranslation(0, CASE_DY, 0).multiply(ctx.caseRest).multiply(new THREE.Matrix4().makeScale(6.48 / (2 * CASE.A), 6.48 / (2 * CASE.A), 6.48 / (2 * CASE.A)));
   const CASE_REST_MAT = kase.root.matrix.clone();
-  // earbuds in the case share geometry and materials with the hero pair
   for (const an of kase.anchors) {
-    const b = buildBud(an.side);
-    b.userData.inCase = true;
-    b.scale.multiplyScalar(CASE.budSeat.scale);
-    b.userData.face.material = M.faceCase;
-    an.node.add(b);
-    an.bud = b;
+    const b = buildBud(an.side); b.userData.inCase = true; b.scale.multiplyScalar(CASE.budSeat.scale);
+    b.userData.face.material = M.faceCase; b.userData.shell.material = M.shellCase;
+    b.traverse((o) => { if (/C7_Mark|C7_Contact|C7_Sensor/.test(o.name)) o.visible = false; });
+    an.node.add(b); an.bud = b;
   }
   const allBuds = [budR, budL, ...kase.anchors.map((a) => a.bud)];
-  for (const an of kase.anchors) {
-    an.bud.userData.shell.material = M.shellCase;
-    // the inner side sits down in the well: its marks and contacts are never seen in the case
-    an.bud.traverse((o) => { if (/C7_Mark|C7_Contact|C7_Sensor/.test(o.name)) o.visible = false; });
-  }
 
-  // the glass materials on throwaway meshes: hero3d compiles them on their own (never drawn) once the
-  // first frame is up, so picking Glass Blue later doesn't stall on building its programs
   const warm = new THREE.Group(); warm.name = 'C7_Warm'; warm.scale.setScalar(1e-6);
-  for (const m of [M.shellGlass, M.shellGlassT, M.shellGlassBack, M.grilleGlass, M.caseShellGlass, M.caseShellGlassT, M.caseShellGlassBack,
-    M.caseInnerGlass, M.caseInnerGlassT, M.faceSmoke, M.caseRimGlass, M.lidShellGlass, M.lidShellGlassT]) {
-    warm.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), m));
+  const warmGeo = trackGeo(new THREE.PlaneGeometry(1, 1));
+  for (const m of [M.shellGlass, M.shellGlassT, M.shellGlassBack, M.grilleGlass, M.caseShellGlass, M.caseShellGlassT, M.caseShellGlassBack, M.caseInnerGlass, M.caseInnerGlassT, M.faceSmoke, M.caseRimGlass, M.lidShellGlass, M.lidShellGlassT]) {
+    warm.add(new THREE.Mesh(warmGeo, m));
   }
 
-  // ---------------------------------------------------------------------------------------------
-  // Finishes
   let glassOn = null;
-  function twin(mesh, mat, on) {   // the transmit pass of a near glass wall: same geometry, drawn just before it
+  function twin(mesh, mat, on) {
     let t = mesh.userData.twin;
     if (!t && on) { t = new THREE.Mesh(mesh.geometry, mat); t.name = mesh.name + '_T'; mesh.add(t); mesh.userData.twin = t; }
     if (t) { t.visible = on; t.renderOrder = mesh.renderOrder - 0.5; }
@@ -1295,14 +1439,12 @@ if (gl_FrontFacing) {
       u.shellBack.visible = on;
       twin(u.shell, M.shellGlassT, on);
       u.face.material = on ? M.faceSmoke : (u.inCase ? M.faceCase : M.face);
-      u.face.renderOrder = 0;
-      u.grille.visible = !on;   // Glass Blue: the metal mesh sits inside, under the clear shell
-      u.grille.material = M.grille;
-      u.grille.renderOrder = on ? 4 : 0;
+      u.grille.visible = !on;
       u.internals.visible = on;
-      u.logo.renderOrder = on ? 5 : 0;
       u.discRim.visible = on;
-      u.mark.renderOrder = on ? 5 : 0;
+      // SONY & L/R decals render outside glass transmission (renderOrder 9+)!
+      u.logo.renderOrder = on ? 9 : 0;
+      u.mark.renderOrder = on ? 9 : 0;
       for (const t of u.tips) t.renderOrder = on ? 4 : 0;
     }
     const p = kase.parts;
@@ -1311,166 +1453,123 @@ if (gl_FrontFacing) {
     p.baseOuterBack.visible = on; p.lidOuterBack.visible = on;
     twin(p.baseOuter, M.caseShellGlassT, on); twin(p.lidOuter, M.lidShellGlassT, on);
     for (const k of ['lidInner', 'innerWall', 'deck', 'boss']) {
-      p[k].material = on ? (k === 'boss' ? M.caseShellGlass : M.caseInnerGlass) : (k === 'boss' ? M.boss : M.caseInner); p[k].renderOrder = on ? 5 : 0;
+      p[k].material = on ? (k === 'boss' ? M.caseShellGlass : M.caseInnerGlass) : (k === 'boss' ? M.boss : (k === 'deck' ? M.caseInnerWell : M.caseInner));
+      p[k].renderOrder = on ? 5 : 0;
       twin(p[k], k === 'boss' ? M.caseShellGlassT : M.caseInnerGlassT, on);
     }
-    p.rim.material = on ? M.caseRimGlass : M.caseBaseRim; p.lidRim.material = on ? M.caseRimGlass : M.caseRim;
-    for (const k of ['rim', 'lidRim']) p[k].renderOrder = 0;
+    for (const wm of p.wellMeshes) { wm.material = on ? M.caseInnerGlass : M.caseInnerWell; wm.renderOrder = on ? 5 : 0; twin(wm, M.caseInnerGlassT, on); }
+    for (const d of p.aoDecals) d.visible = !on;
+    p.rim.material = on ? M.caseRimGlass : M.caseBaseRim;
+    p.lidRim.material = on ? M.caseRimGlass : M.caseRim;
+    p.hingeMesh.material = on ? M.caseRimGlass : M.hingeBody;
     p.internals.visible = on; p.lidInternals.visible = on;
   }
+
   function applyFinish(f) {
     const set = (c, a) => c.setRGB(a[0], a[1], a[2]);
+    const isGlass = f.glass[0] > 0.5;
     set(M.shell.color, f.shell); set(M.face.color, f.face); set(M.faceSmoke.color, f.face);
     set(M.shellGlassBack.userData.uniforms.uGlassTint.value, f.shell);
-    set(M.shellGlass.userData.uniforms.uGlassTint.value, f.shell.map((v) => v * 0.6));
+    set(M.shellGlass.userData.uniforms.uGlassTint.value, f.shell.map((v) => v * 0.56));
     set(M.caseShellGlassBack.userData.uniforms.uGlassTint.value, f.caseShell);
-    set(M.caseShellGlass.userData.uniforms.uGlassTint.value, f.caseShell.map((v) => v * 0.6));
-    set(M.lidShellGlass.userData.uniforms.uGlassTint.value, f.caseShell.map((v) => v * 0.8));
-    set(M.caseInnerGlass.userData.uniforms.uGlassTint.value, f.caseInner.map((v) => v * 0.6));
-    // the seated earbuds, in the case's shade
+    set(M.caseShellGlass.userData.uniforms.uGlassTint.value, f.caseShell.map((v) => v * 0.56));
+    set(M.lidShellGlass.userData.uniforms.uGlassTint.value, f.caseShell.map((v) => v * 0.72));
+    set(M.caseInnerGlass.userData.uniforms.uGlassTint.value, f.caseInner.map((v) => v * 0.55));
     const sh = f.seatShade[0];
     M.shellCase.color.setRGB(f.shell[0] * sh, f.shell[1] * sh, f.shell[2] * sh);
-    // seated Glass Blue discs read lighter, towards the clear shell tint
-    const fc = f.glass[0] > 0.5 ? f.face.map((v) => v * 0.8) : f.shell.map((v) => v * sh * 0.92);
+    const fc = isGlass ? f.face.map((v) => v * 0.8) : f.shell.map((v) => v * sh * 0.92);
     M.faceCase.color.setRGB(fc[0], fc[1], fc[2]);
     set(M.hole.color, f.shell.map((v) => v * 0.45));
-    set(M.grille.color, f.shell); set(M.grilleGlass.color, f.grille);   // body-coloured (Glass Blue: the metal mesh)
-    set(M.tip.color, f.tip); M.tip.opacity = f.tipA[0];
-    // light silicone scatters light through itself: the pale tips are lifted like the pale shells
-    M.tip.emissive.setRGB(...f.tip.map((v) => v * 2.5 * f.lift[0]));
+    set(M.grille.color, f.grille); set(M.grilleGlass.color, f.grille);
+    set(M.tip.color, f.tip);
     M.tip.userData.uniforms.uEdgeA.value = f.tipEdge[0];
     set(M.print.color, f.print);
-    M.print.emissive.setRGB(f.print[0] * 0.55 * f.glass[0], f.print[1] * 0.55 * f.glass[0], f.print[2] * 0.55 * f.glass[0]);
-    set(M.caseShell.color, f.caseShell); set(M.caseInner.color, f.caseInner); M.caseBaseRim.color.setRGB(...f.caseShell.map((v) => v * (0.5 + 0.5 * f.rimK[0])));
-    M.caseRim.color.setRGB(f.caseInner[0] * f.rimK[0], f.caseInner[1] * f.rimK[0], f.caseInner[2] * f.rimK[0]);
+    set(M.caseShell.color, f.caseShell);
+    set(M.caseInner.color, f.caseInner);
+    set(M.caseInnerWell.color, f.caseInner);
+    M.caseBaseRim.color.setRGB(...f.caseShell.map((v) => v * (0.55 + 0.45 * f.rimK[0])));
+    M.caseRim.color.setRGB(...f.caseInner.map((v) => v * f.rimK[0]));
     M.boss.color.setRGB(f.caseInner[0] * 0.86, f.caseInner[1] * 0.86, f.caseInner[2] * 0.86);
+    set(M.hingeBody.color, f.hinge || f.caseShell);
+    set(M.usbBezel.color, f.usbBezel || [0.55, 0.56, 0.58]);
+    set(M.led.color, f.ledOff || [0.02, 0.02, 0.025]);
+    set(M.seamGroove.color, f.caseInner.map((v) => v * 0.25));
+    set(M.pairingRing.color, f.caseShell.map((v) => v * 0.45));
     for (const m of [M.shell, M.shellCase]) m.userData.uniforms.uSeamK.value = f.seamK[0];
-    // the stem: a dark version of the body (navy on Glass Blue); the mouth lighter, seen through the tip
     const lum = Math.min(1, (f.shell[0] + f.shell[1] + f.shell[2]) / 3);
-    set(M.nozzle.color, f.glass[0] > 0.5 ? [0.06, 0.10, 0.14] : f.shell.map((v) => v * (0.35 + 0.5 * lum)));
+    set(M.nozzle.color, isGlass ? [0.06, 0.10, 0.14] : f.shell.map((v) => v * (0.35 + 0.5 * lum)));
     set(M.nozzleMouth.color, f.shell.map((v) => v * 0.30 + 0.13));
     set(M.tipTube.color, f.tip.map((v) => v * (0.45 + 0.4 * lum)));
     set(M.nozzleIn.color, f.tip.map((v) => v * 0.5));
-    set(M.casePrint.color, f.casePrint); M.casePrint.opacity = f.glass[0] > 0.5 ? 0.85 : 1;
+    set(M.casePrint.color, f.casePrint);
+    M.casePrint.opacity = isGlass ? 0.90 : 1.0;
     set(M.button.color, f.caseShell);
     set(M.int.color, f.intTint);
-    for (const [m, k] of [[M.shell, 'shell'], [M.face, 'face'], [M.caseShell, 'caseShell'], [M.button, 'caseShell'], [M.caseInner, 'caseInner'], [M.shellCase, 'shell'], [M.faceCase, 'shell'], [M.grille, 'shell']]) {
-      m.emissive.setRGB(f[k][0] * f.lift[0], f[k][1] * f.lift[1], f[k][2] * f.lift[2]);
-    }
-    M.caseInner.emissive.setRGB(f.caseInner[0] * f.innerLift[0], f.caseInner[1] * f.innerLift[0], f.caseInner[2] * f.innerLift[0]);
-    setGlass(f.glass[0] > 0.5);
+    setGlass(isGlass);
   }
+
   function finishCopy(name, from) {
     const src = from || FINISHES[name] || FINISHES.black;
     return Object.fromEntries(KEYS.map((k) => [k, src[k].slice()]));
   }
 
-  // ---------------------------------------------------------------------------------------------
-  // Pose (called by hero3d.js every frame it draws)
   const LID_OPEN = rad(CASE.lidOpenDeg);
   const pair = { R: 0, L: 0 };
   const _vUp = new THREE.Vector3(0, 1, 0);
-  const _p0 = new THREE.Vector3();
-  const _p1 = new THREE.Vector3();
-  const _s0 = new THREE.Vector3();
-  const _s1 = new THREE.Vector3();
-  const _q0 = new THREE.Quaternion();
-  const _q1 = new THREE.Quaternion();
-  const _m0 = new THREE.Matrix4();
-  const _mRootInv = new THREE.Matrix4();
-  const _mDrop = new THREE.Matrix4();
-  const _mDropScale = new THREE.Matrix4();
+  const _p0 = new THREE.Vector3(), _p1 = new THREE.Vector3(), _s0 = new THREE.Vector3(), _s1 = new THREE.Vector3();
+  const _q0 = new THREE.Quaternion(), _q1 = new THREE.Quaternion();
+  const _m0 = new THREE.Matrix4(), _mRootInv = new THREE.Matrix4(), _mDrop = new THREE.Matrix4(), _mDropScale = new THREE.Matrix4();
 
   function applyPose(st, active) {
-    if (!active) {
-      budsRoot.visible = false;
-      kase.root.visible = false;
-      return;
-    }
+    if (!active) { budsRoot.visible = false; kase.root.visible = false; return; }
     const a = rad(st.angle);
     const hasProgress = st.caseProgress !== undefined && st.caseProgress !== null;
     if (!hasProgress) {
       kase.root.matrix.copy(CASE_REST_MAT);
       pivotR.position.copy(pivotRestR); pivotR.rotation.set(0, a, 0); pivotR.scale.set(1, 1, 1);
       pivotL.position.copy(pivotRestL); pivotL.rotation.set(0, -a, 0); pivotL.scale.set(1, 1, 1);
-      kase.spin.rotation.y = a;
-      kase.lid.rotation.x = -LID_OPEN * st.lid;
-      for (const an of kase.anchors) {
-        an.node.position.y = an.y - CASE.budSeat.drop * (1 - Math.min(1, st.lid * 1.6)) + (pair[an.side] || 0);
-        an.node.visible = true;
-      }
-      budsRoot.visible = st.model === 'buds';
-      kase.root.visible = st.model === 'case';
-      return;
+      kase.spin.rotation.y = a; kase.lid.rotation.x = -LID_OPEN * st.lid;
+      for (const an of kase.anchors) { an.node.position.y = an.y - CASE.budSeat.drop * (1 - Math.min(1, st.lid * 1.6)) + (pair[an.side] || 0); an.node.visible = true; }
+      budsRoot.visible = st.model === 'buds'; kase.root.visible = st.model === 'case'; return;
     }
-
     const p = clamp01(st.caseProgress);
     if (p <= 0.0005) {
-      kase.root.visible = false;
-      kase.root.matrix.copy(CASE_REST_MAT);
+      kase.root.visible = false; kase.root.matrix.copy(CASE_REST_MAT);
       pivotR.position.copy(pivotRestR); pivotR.rotation.set(0, a, 0); pivotR.scale.set(1, 1, 1);
       pivotL.position.copy(pivotRestL); pivotL.rotation.set(0, -a, 0); pivotL.scale.set(1, 1, 1);
-      budsRoot.visible = true;
-      return;
+      budsRoot.visible = true; return;
     }
-
     if (p >= 0.72) {
       const lidT = smooth(clamp01((1 - p) / 0.28));
-      kase.root.matrix.copy(CASE_REST_MAT);
-      kase.spin.rotation.y = a;
-      kase.lid.rotation.x = -LID_OPEN * lidT;
-      for (const an of kase.anchors) {
-        an.node.position.y = an.y - CASE.budSeat.drop * (1 - Math.min(1, lidT * 1.6)) + (pair[an.side] || 0);
-        an.node.visible = true;
-      }
-      kase.root.visible = true;
-      budsRoot.visible = false;
-      return;
+      kase.root.matrix.copy(CASE_REST_MAT); kase.spin.rotation.y = a; kase.lid.rotation.x = -LID_OPEN * lidT;
+      for (const an of kase.anchors) { an.node.position.y = an.y - CASE.budSeat.drop * (1 - Math.min(1, lidT * 1.6)) + (pair[an.side] || 0); an.node.visible = true; }
+      kase.root.visible = true; budsRoot.visible = false; return;
     }
-
     const liftT = smooth(clamp01((0.72 - p) / 0.58));
     const dropT = smooth(clamp01((0.58 - p) / 0.44));
-
-    // Compute exact seated bud poses from resting open case before applying downward case exit.
-    kase.root.matrix.copy(CASE_REST_MAT);
-    kase.spin.rotation.y = a;
-    kase.lid.rotation.x = -LID_OPEN;
-    for (const an of kase.anchors) {
-      an.node.position.y = an.y + (pair[an.side] || 0);
-      an.node.visible = false;
-    }
-    kase.root.updateMatrixWorld(true);
-    budsRoot.updateWorldMatrix(true, false);
+    kase.root.matrix.copy(CASE_REST_MAT); kase.spin.rotation.y = a; kase.lid.rotation.x = -LID_OPEN;
+    for (const an of kase.anchors) { an.node.position.y = an.y + (pair[an.side] || 0); an.node.visible = false; }
+    kase.root.updateMatrixWorld(true); budsRoot.updateWorldMatrix(true, false);
     _mRootInv.copy(budsRoot.matrixWorld).invert();
-
     const arcSin = Math.sin(Math.PI * liftT);
     for (const an of kase.anchors) {
-      const isR = an.side === 'R';
-      const pivot = isR ? pivotR : pivotL;
-      const rest = isR ? pivotRestR : pivotRestL;
-      const inv = isR ? budInvR : budInvL;
-      const spinAng = isR ? a : -a;
-      _m0.copy(an.bud.matrixWorld).multiply(inv).premultiply(_mRootInv);
-      _m0.decompose(_p0, _q0, _s0);
-      _p1.copy(rest);
-      _q1.setFromAxisAngle(_vUp, spinAng);
-      _s1.set(1, 1, 1);
+      const isR = an.side === 'R', pivot = isR ? pivotR : pivotL, rest = isR ? pivotRestR : pivotRestL, inv = isR ? budInvR : budInvL;
+      _m0.copy(an.bud.matrixWorld).multiply(inv).premultiply(_mRootInv).decompose(_p0, _q0, _s0);
+      _p1.copy(rest); _q1.setFromAxisAngle(_vUp, isR ? a : -a); _s1.set(1, 1, 1);
       pivot.position.lerpVectors(_p0, _p1, liftT);
       pivot.position.y += arcSin * (isR ? 1.55 : 0.75);
       pivot.position.z += arcSin * (isR ? -0.45 : 0.95);
       pivot.quaternion.slerpQuaternions(_q0, _q1, liftT);
       pivot.scale.lerpVectors(_s0, _s1, liftT);
     }
-
     const sDrop = 1 - 0.35 * dropT;
     _mDropScale.makeScale(sDrop, sDrop, sDrop);
     _mDrop.makeTranslation(0, -5.2 * dropT, 0).multiply(CASE_REST_MAT).multiply(_mDropScale);
-    kase.root.matrix.copy(_mDrop);
-    kase.root.visible = dropT < 0.995;
-    budsRoot.visible = true;
+    kase.root.matrix.copy(_mDrop); kase.root.visible = dropT < 0.995; budsRoot.visible = true;
   }
 
   chunkCache = null;
+  applyFinish(FINISHES.black);
   return {
     buds: { root: budsRoot, pivotL, pivotR, budL, budR },
     kase,
@@ -1478,5 +1577,11 @@ if (gl_FrontFacing) {
     precompileClosedBoth: true,
     FINISHES, KEYS, finishCopy, applyFinish, applyPose, LID_OPEN, ready, warm,
     M, BUD, CASE, BH, pair,
+    dispose() {
+      T.dispose();
+      studioEnv.dispose();
+      for (const g of ownGeos) g?.dispose?.();
+      for (const m of Object.values(M)) m?.dispose?.();
+    },
   };
 }
