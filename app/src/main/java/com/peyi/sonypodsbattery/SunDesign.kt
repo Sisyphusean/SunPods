@@ -65,8 +65,7 @@ internal fun IconTile(icon: ImageVector, enabled: Boolean = true, modifier: Modi
         contentAlignment = Alignment.Center,
         modifier = modifier
             .size(TileSize)
-            .clip(IconShape)
-            .background(if (enabled) scheme.secondaryContainer else scheme.surfaceContainerHighest)
+            .background(if (enabled) scheme.secondaryContainer else scheme.surfaceContainerHighest, IconShape)
     ) {
         Icon(icon, contentDescription = null, tint = if (enabled) scheme.onSecondaryContainer else scheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
     }

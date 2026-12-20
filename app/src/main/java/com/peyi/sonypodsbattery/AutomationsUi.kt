@@ -54,7 +54,7 @@ internal fun AutomationsCard() {
         val appCount = SpokenNotificationStore.allowedPackages(context).size
         when {
             !on -> "Off"
-            !helperInstalled -> "Needs helper"
+            !helperInstalled -> "Get helper"
             !granted -> "Needs access"
             appCount == 0 -> "No apps"
             appCount == 1 -> "1 app"

@@ -4,14 +4,22 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -23,10 +31,13 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
@@ -39,15 +50,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 private const val INITIAL_APP_LIMIT = 20
 
@@ -72,16 +87,20 @@ internal fun SpokenNotificationsPage() {
     }
 
     val scope = rememberCoroutineScope()
-    var helperBusy by remember { mutableStateOf(false) }
-    var helperError by remember { mutableStateOf<String?>(null) }
+    var helperState by remember { mutableStateOf<SelfUpdate.State>(SelfUpdate.State.Idle) }
     var pickingMode by remember { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var showAllApps by rememberSaveable { mutableStateOf(false) }
     var apps by remember { mutableStateOf<List<LaunchableApp>?>(null) }
 
     LaunchedEffect(enabled, resumeTick, helperInstalled) {
-        if (helperInstalled && enabled) {
-            withContext(Dispatchers.IO) { NotificationBridge.syncConfig(context) }
+        if (helperInstalled) {
+            helperState = SelfUpdate.State.Idle
+            if (enabled) withContext(Dispatchers.IO) { NotificationBridge.syncConfig(context) }
+        } else if (helperState == SelfUpdate.State.NeedsPermission && SelfUpdate.canInstall(context)) {
+            helperState = SelfUpdate.State.Idle
+        } else if (helperState == SelfUpdate.State.Installing) {
+            helperState = SelfUpdate.State.Idle
         }
         if (enabled && apps == null) {
             apps = withContext(Dispatchers.IO) {
@@ -90,70 +109,67 @@ internal fun SpokenNotificationsPage() {
         }
     }
 
+    fun downloadHelper() {
+        if (helperState is SelfUpdate.State.Downloading || helperState == SelfUpdate.State.Installing) return
+        buzz(Buzz.TICK)
+        if (!SelfUpdate.canInstall(context)) {
+            helperState = SelfUpdate.State.NeedsPermission
+            SelfUpdate.openInstallPermission(context)
+            return
+        }
+        scope.launch {
+            helperState = SelfUpdate.State.Downloading(null)
+            val url = Updates.helperApkUrl(context) ?: Updates.latest()?.helperApk
+            if (url == null) {
+                helperState = SelfUpdate.State.Failed("Helper APK isn't on the latest release yet. Tap View on GitHub.")
+                return@launch
+            }
+            val file = runCatching {
+                SelfUpdate.download(context, url, "SunPods-Notifications.apk") { fraction ->
+                    helperState = SelfUpdate.State.Downloading(fraction)
+                }
+            }.getOrNull()
+            if (file == null) {
+                helperState = SelfUpdate.State.Failed("Couldn't download helper. Check your connection and try again.")
+                return@launch
+            }
+            if (!SelfUpdate.isGenuineHelper(context, file)) {
+                file.delete()
+                helperState = SelfUpdate.State.Failed("That download didn't match this app's signing key.")
+                return@launch
+            }
+            helperState = SelfUpdate.State.Installing
+            runCatching { SelfUpdate.installHelper(context, file) }
+                .onFailure { helperState = SelfUpdate.State.Failed("Couldn't start install. Try again.") }
+        }
+    }
+
     Column {
         SunCard {
             ToggleRow(Icons.Rounded.NotificationsActive, "Spoken Notifications", "", enabled) { on ->
                 SpokenNotificationStore.setEnabled(context, on)
             }
-            AnimatedVisibility(enabled && !helperInstalled, enter = revealIn(), exit = revealOut()) {
-                Column {
-                    RowDivider()
-                    NavRow(
-                        icon = Icons.Rounded.Download,
-                        title = if (helperBusy) "Downloading Helper..." else "Install Helper App",
-                        value = "Required",
-                        note = helperError ?: "Adds the optional SunPods Notifications helper"
-                    ) {
-                        if (helperBusy) return@NavRow
-                        buzz(Buzz.TICK)
-                        helperError = null
-                        if (!SelfUpdate.canInstall(context)) {
-                            SelfUpdate.openInstallPermission(context)
-                            return@NavRow
-                        }
-                        scope.launch {
-                            val url = Updates.helperApkUrl(context)
-                                ?: Updates.latest()?.helperApk
-                            if (url == null) {
-                                Updates.open(context, Updates.RELEASES_PAGE)
-                                return@launch
-                            }
-                            helperBusy = true
-                            val file = runCatching {
-                                SelfUpdate.download(context, url, "SunPods-Notifications.apk") {}
-                            }.getOrNull()
-                            helperBusy = false
-                            if (file == null) {
-                                helperError = "Couldn't download helper. Tap to retry."
-                                return@launch
-                            }
-                            if (!SelfUpdate.isGenuineHelper(context, file)) {
-                                file.delete()
-                                helperError = "Helper download didn't match this app's key."
-                                return@launch
-                            }
-                            runCatching { SelfUpdate.installHelper(context, file) }
-                                .onFailure { helperError = "Couldn't start install. Try again." }
-                        }
-                    }
-                }
-            }
-            AnimatedVisibility(enabled && helperInstalled && !listenerGranted, enter = revealIn(), exit = revealOut()) {
-                Column {
-                    RowDivider()
-                    NavRow(
-                        icon = Icons.Rounded.VerifiedUser,
-                        title = "Allow Notification Access",
-                        value = "Required",
-                        note = "Turn on SunPods Notifications in Settings"
-                    ) {
-                        buzz(Buzz.TICK)
-                        NotificationBridge.openListenerSettings(context)
-                    }
-                }
-            }
         }
-        Footer("Reads alerts aloud via the optional SunPods Notifications helper. Everything stays on this phone.")
+        Footer("Reads alerts aloud on your Sony ${EarbudModel.active.noun}. Everything stays on this phone.")
+    }
+
+    AnimatedVisibility(!helperInstalled, enter = revealIn(), exit = revealOut()) {
+        HelperInstallCard(
+            enabled = enabled,
+            state = helperState,
+            onDownload = ::downloadHelper,
+            onOpenGitHub = {
+                buzz(Buzz.TICK)
+                Updates.open(context, Updates.RELEASES_PAGE)
+            }
+        )
+    }
+
+    AnimatedVisibility(helperInstalled && !listenerGranted, enter = revealIn(), exit = revealOut()) {
+        ListenerAccessCard(enabled = enabled) {
+            buzz(Buzz.TICK)
+            NotificationBridge.openListenerSettings(context)
+        }
     }
 
     AnimatedVisibility(enabled, enter = revealIn(), exit = revealOut()) {
@@ -265,6 +281,157 @@ internal fun SpokenNotificationsPage() {
         ) { picked ->
             SpokenNotificationStore.setMode(context, picked)
         }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun HelperInstallCard(
+    enabled: Boolean,
+    state: SelfUpdate.State,
+    onDownload: () -> Unit,
+    onOpenGitHub: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val working = state is SelfUpdate.State.Downloading || state == SelfUpdate.State.Installing
+    Column {
+        SectionHeader("Helper App")
+        SunCard {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    RowIcon(Icons.Rounded.Download)
+                    Spacer(Modifier.width(16.dp))
+                    Text(
+                        "Download Helper App",
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Text(
+                    "Reading alerts aloud uses a separate tiny helper app so the main app stays clear of Play Protect warnings.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant
+                )
+                val problem = when (state) {
+                    is SelfUpdate.State.Failed -> state.message
+                    SelfUpdate.State.NeedsPermission -> "Allow SunPods to install apps, then tap Download."
+                    else -> null
+                }
+                if (problem != null) {
+                    Text(
+                        problem,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (state is SelfUpdate.State.Failed) colors.error else colors.onSurfaceVariant
+                    )
+                }
+                AnimatedContent(
+                    targetState = working,
+                    transitionSpec = { fadeThrough() },
+                    label = "helperActions"
+                ) { busy ->
+                    if (busy) {
+                        val fraction = (state as? SelfUpdate.State.Downloading)?.fraction
+                        Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                            if (fraction != null) {
+                                val shown by animateFloatAsState(fraction, tween(300), label = "helperProgress")
+                                LinearProgressIndicator(
+                                    progress = { shown },
+                                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
+                                    trackColor = colors.surfaceContainerHighest
+                                )
+                            } else {
+                                LinearProgressIndicator(
+                                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
+                                    trackColor = colors.surfaceContainerHighest
+                                )
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                when (state) {
+                                    is SelfUpdate.State.Downloading -> state.fraction?.let { "Downloading · ${(it * 100).roundToInt()}%" } ?: "Downloading"
+                                    else -> "Installing"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant
+                            )
+                        }
+                    } else {
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Button(
+                                onClick = onDownload,
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            ) {
+                                Text(
+                                    if (state is SelfUpdate.State.Failed) "Try Again" else "Download",
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                            TextButton(
+                                onClick = onOpenGitHub,
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            ) {
+                                Text("View on GitHub", maxLines = 1, softWrap = false)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Footer(
+            if (enabled) "Needed before Spoken Notifications can read alerts."
+            else "Skip this if you don't use Spoken Notifications."
+        )
+    }
+}
+
+@Composable
+private fun ListenerAccessCard(enabled: Boolean, onOpenSettings: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Column {
+        SectionHeader("Permission")
+        SunCard {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    RowIcon(Icons.Rounded.VerifiedUser)
+                    Spacer(Modifier.width(16.dp))
+                    Text(
+                        "Notification Access",
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Text(
+                    "Turn on SunPods Notifications in Android Settings so it can read selected alerts aloud.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant
+                )
+                Row(modifier = Modifier.padding(top = 4.dp)) {
+                    Button(
+                        onClick = onOpenSettings,
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
+                        Text("Open Settings", maxLines = 1, softWrap = false)
+                    }
+                }
+            }
+        }
+        Footer(
+            if (enabled) "Return here once it's on to pick apps."
+            else "Return here and turn on Spoken Notifications above to pick apps."
+        )
     }
 }
 
