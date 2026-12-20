@@ -30,14 +30,14 @@ export const WF6_V2_FINISHES = {
     bodyRoughness: 1.0,
     bodyMetalness: 0.0,
     bodySpecular: 0.11,
-    bodySheen: 0.14,
+    bodySheen: 0.08,
     bodySheenRoughness: 0.88,
-    bodySheenHex: '#4a4a4d',
-    bodyNormalScale: 0.44,
+    bodySheenHex: '#343436',
+    bodyNormalScale: 0.14,
     smoothRoughness: 1.0,
-    smoothNormalScale: 0.28,
+    smoothNormalScale: 0.10,
     innerRoughness: 1.0,
-    innerNormalScale: 0.32,
+    innerNormalScale: 0.10,
     hingeRoughness: 0.68,
     hingeMetalness: 0.78,
     hingeAnisotropy: 0.0,
@@ -361,12 +361,12 @@ export function createResinGrainTextures() {
     palette: [{ w: 0.46, rgb: [172, 162, 148], alpha: 0.60 }, { w: 0.18, rgb: [142, 138, 132], alpha: 0.42 }, { w: 0.36, rgb: [255, 253, 249], alpha: 0.78 }],
   });
   const blackOuter = buildRecycledSpeckleData(s, {
-    baseRgb: [240, 240, 240], mottleAmp: 1.8, count: 1550, rMin: 0.9, rMax: 2.1, strength: 0.44, seed: 43,
-    palette: [{ w: 0.52, rgb: [178, 178, 180], alpha: 0.70 }, { w: 0.34, rgb: [248, 248, 248], alpha: 0.38 }, { w: 0.14, rgb: [248, 242, 232], alpha: 0.34 }],
+    baseRgb: [240, 240, 240], mottleAmp: 0.5, count: 700, rMin: 0.8, rMax: 1.7, strength: 0.12, seed: 43,
+    palette: [{ w: 0.52, rgb: [214, 214, 216], alpha: 0.45 }, { w: 0.34, rgb: [232, 232, 234], alpha: 0.28 }, { w: 0.14, rgb: [242, 240, 236], alpha: 0.24 }],
   });
   const blackInner = buildRecycledSpeckleData(s, {
-    baseRgb: [243, 243, 243], mottleAmp: 1.4, count: 980, rMin: 0.9, rMax: 1.9, strength: 0.30, seed: 59,
-    palette: [{ w: 0.60, rgb: [188, 188, 190], alpha: 0.62 }, { w: 0.40, rgb: [255, 255, 255], alpha: 0.52 }],
+    baseRgb: [243, 243, 243], mottleAmp: 0.4, count: 480, rMin: 0.8, rMax: 1.6, strength: 0.09, seed: 59,
+    palette: [{ w: 0.60, rgb: [222, 222, 224], alpha: 0.40 }, { w: 0.40, rgb: [244, 244, 244], alpha: 0.30 }],
   });
 
   const speckleSilverMap = wrapRepeat(makeTex(s, s, (d) => d.set(silverOuter), THREE.SRGBColorSpace), 4.2, 4.2, maxAniso);

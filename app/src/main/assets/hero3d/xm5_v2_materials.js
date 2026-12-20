@@ -27,10 +27,10 @@ const XM5_TUNING = {
     satinLin: [0.052, 0.053, 0.054],
     satinRough: 0.78,
     satinSpec: 0.045,
-    satinSheen: 0.26,
-    satinSheenHex: '#3c3d40',
+    satinSheen: 0.16,
+    satinSheenHex: '#303133',
     satinSheenRough: 0.90,
-    satinGrainStrength: 0.16,
+    satinGrainStrength: 0.055,
     ridgeLin: [0.015, 0.015, 0.016],
     ridgeRough: 0.44,
     seamLin: [0.0040, 0.0040, 0.0045],
@@ -68,11 +68,11 @@ const XM5_TUNING = {
     caseRoughMax: 0.86,
     caseRough: 0.80,
     caseSpec: 0.09,
-    caseSheen: 0.14,
-    caseSheenHex: '#333335',
-    caseNormalScale: 0.16,
-    caseInnerNormalScale: 0.12,
-    speckleAmt: 0.15,
+    caseSheen: 0.08,
+    caseSheenHex: '#28282a',
+    caseNormalScale: 0.05,
+    caseInnerNormalScale: 0.04,
+    speckleAmt: 0.035,
     caseEnv: 1.36,
     usbRough: 0.72,
     usbMetal: 0.80,
@@ -920,12 +920,12 @@ export function createXm5V2Enhancer(ctx) {
   const speckleMaps = {
     black: {
       outer: trackTex(makeTex(THREE, speckleSize, speckleSize, (d) => d.set(buildRecycledSpeckleData(speckleSize, {
-        baseRgb: [240, 240, 240], mottleAmp: 0.6, count: 700, rMin: 0.65, rMax: 1.4, strength: 0.30, seed: 43,
-        palette: [{ w: 0.54, rgb: [182, 182, 184], alpha: 0.66 }, { w: 0.32, rgb: [255, 255, 255], alpha: 0.56 }, { w: 0.14, rgb: [255, 248, 238], alpha: 0.50 }],
+        baseRgb: [240, 240, 240], mottleAmp: 0.25, count: 520, rMin: 0.6, rMax: 1.25, strength: 0.10, seed: 43,
+        palette: [{ w: 0.54, rgb: [216, 216, 218], alpha: 0.45 }, { w: 0.32, rgb: [244, 244, 244], alpha: 0.32 }, { w: 0.14, rgb: [244, 242, 238], alpha: 0.28 }],
       })), true, THREE.RepeatWrapping, 4)),
       inner: trackTex(makeTex(THREE, speckleSize, speckleSize, (d) => d.set(buildRecycledSpeckleData(speckleSize, {
-        baseRgb: [243, 243, 243], mottleAmp: 0.8, count: 460, rMin: 0.6, rMax: 1.25, strength: 0.22, seed: 59,
-        palette: [{ w: 0.60, rgb: [190, 190, 192], alpha: 0.58 }, { w: 0.40, rgb: [255, 255, 255], alpha: 0.48 }],
+        baseRgb: [243, 243, 243], mottleAmp: 0.25, count: 320, rMin: 0.6, rMax: 1.15, strength: 0.07, seed: 59,
+        palette: [{ w: 0.60, rgb: [224, 224, 226], alpha: 0.40 }, { w: 0.40, rgb: [245, 245, 245], alpha: 0.28 }],
       })), true, THREE.RepeatWrapping, 4)),
     },
     silver: {
@@ -1045,7 +1045,7 @@ float ridgeRim = maskSample.g * max(m5, m6) * outerHemi;
 xm5StepH = clamp(max(m4 * m5 * outerHemi, max(ridgeSlope * 0.48, ridgeRim * 0.88)), 0.0, 1.0);
 xm5Hair = clamp(0.42 * max(m4 * m5 * outerHemi, ridgeSlope * 0.72) + 0.56 * ridgeRim, 0.0, 0.88);
 float gC = xm5Noise3(vXm5Pos * 140.0), gF = xm5Noise3(vXm5Pos * 310.0 + 4.7);
-float satinGrain = 1.0 + ((gC * 0.55 + gF * 0.45) - 0.5) * 0.028;
+float satinGrain = 1.0 + ((gC * 0.55 + gF * 0.45) - 0.5) * mix(0.010, 0.028, clamp(uGrainStrength * 6.5, 0.0, 1.0));
 float glossMicro = 1.0 + (xm5Noise3(vXm5Pos * 28.0 + 1.9) - 0.5) * 0.006;
 float aoFac = mix(uAoMin, 1.0, smoothstep(0.18, 0.96, vXm5Occ));
 float nozPocketAo = mix(0.62, 1.0, smoothstep(0.32, 0.76, length(vXm5Pos - vec3(-0.26, -0.37, -0.43))));
@@ -1216,7 +1216,8 @@ vec3 xm5CTri(sampler2D tex, vec3 pMm, vec3 nrm) {
   return texture2D(tex, pMm.zy * s).rgb * w.x + texture2D(tex, pMm.xz * s).rgb * w.y + texture2D(tex, pMm.xy * s).rgb * w.z;
 }`)
           .replace('#include <color_fragment>', `#include <color_fragment>
-float mg = 1.0 + ((xm5CNoise(vXm5CaseMm * 12.0) * 0.56 + xm5CNoise(vXm5CaseMm * 28.0 + 4.7) * 0.44) - 0.5) * 0.030;
+float mgAmp = mix(0.009, 0.030, clamp(uSpeckleAmt * 2.5, 0.0, 1.0));
+float mg = 1.0 + ((xm5CNoise(vXm5CaseMm * 12.0) * 0.56 + xm5CNoise(vXm5CaseMm * 28.0 + 4.7) * 0.44) - 0.5) * mgAmp;
 vec3 sp = mix(vec3(1.0), xm5CTri(uSpeckleTex, vXm5CaseMm, vXm5CaseN), uSpeckleAmt);
 diffuseColor.rgb = uCaseCol * mg * sp;`)
           .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(uRoughMin, uRoughMax, xm5CNoise(vXm5CaseMm * 18.0 + 9.3));')
@@ -1335,9 +1336,11 @@ diffuseColor.rgb = uCaseCol * mg * sp;`)
     MATERIALS.MAT_Case_Shell.sheen = t.caseSheen;
     MATERIALS.MAT_Case_Shell.specularIntensity = t.caseSpec;
     MATERIALS.MAT_Case_Shell.envMapIntensity = t.caseEnv;
+    csU.uGrainNormalStrength.value = t.caseNormalScale;
     MATERIALS.MAT_Case_Inner.sheenColor.set(t.caseSheenHex);
     MATERIALS.MAT_Case_Inner.sheen = t.caseSheen * 0.65;
     MATERIALS.MAT_Case_Inner.envMapIntensity = t.caseEnv * 0.78;
+    ciU.uGrainNormalStrength.value = t.caseInnerNormalScale;
     MATERIALS.MAT_Bud_Shell.userData.uniforms.uSatinSheenCol.value.set(t.satinSheenHex);
     MATERIALS.MAT_Bud_Shell.userData.uniforms.uSatinSheen.value = t.satinSheen;
     MATERIALS.MAT_Bud_Shell.userData.uniforms.uGrainStrength.value = t.satinGrainStrength;

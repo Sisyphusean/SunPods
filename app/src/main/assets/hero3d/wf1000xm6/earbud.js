@@ -23,8 +23,8 @@ const _worldUp = new THREE.Vector3(0, 1, 0);
 const BUD_FINISH_TUNING = {
   black: {
     shellLin: [0.023, 0.0235, 0.024], shellRough: 0.84, shellMetal: 0.0, shellSpec: 0.075,
-    shellSheen: 0.12, shellSheenHex: '#28282a', shellSheenRough: 0.90, aoMin: 0.48,
-    speckleAmt: 0.11, grainNormalStrength: 0.18, grainAmp: 1.0, aoCreviceOpacity: 0.36,
+    shellSheen: 0.06, shellSheenHex: '#242426', shellSheenRough: 0.90, aoMin: 0.48,
+    speckleAmt: 0.025, grainNormalStrength: 0.045, grainAmp: 0.25, aoCreviceOpacity: 0.36,
     tipLin: [0.018, 0.018, 0.019], tipSheen: 0.55, tipSheenHex: '#2a2a2c', tipSheenRough: 0.88,
     foamNormalScale: 0.68, collarLin: [0.015, 0.0155, 0.0165],
     grilleHex: '#848890', grilleRimHex: '#7e838c', grilleMetal: 0.80, grilleRough: 1.0, grilleEnv: 1.65,

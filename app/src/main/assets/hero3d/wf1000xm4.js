@@ -37,7 +37,7 @@ const FINISHES = {
     pinWell: [0.0068, 0.0068, 0.0072],
     lift: [0, 0, 0],
     seatShade: [0.84, 0.84, 0.84],
-    sparkle: [0.20, 0.20, 0.20],
+    sparkle: [0.06, 0.06, 0.06],
     toneIdx: [0, 0, 0],
   },
   silver: {
@@ -420,10 +420,10 @@ function createXm4Textures(THREE) {
     }
     return keep(makeTex(THREE, s, s, (d) => d.set(data), true, THREE.RepeatWrapping, 4));
   };
-  const speckleBlack = buildSpeckle([238, 238, 238], 0.34, 900, 41, [
-    { w: 0.55, rgb: [182, 182, 184], alpha: 0.6 },
-    { w: 0.30, rgb: [255, 255, 255], alpha: 0.5 },
-    { w: 0.15, rgb: [255, 246, 234], alpha: 0.45 },
+  const speckleBlack = buildSpeckle([238, 238, 238], 0.10, 550, 41, [
+    { w: 0.55, rgb: [216, 216, 218], alpha: 0.42 },
+    { w: 0.30, rgb: [242, 242, 242], alpha: 0.30 },
+    { w: 0.15, rgb: [242, 238, 234], alpha: 0.25 },
   ]);
   const speckleSilver = buildSpeckle([238, 235, 229], 0.85, 1600, 19, [
     { w: 0.42, rgb: [164, 152, 136], alpha: 0.60 },
@@ -1674,8 +1674,11 @@ if (length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.3 * uSensSz.y > 0.0) disca
       set(u.uBaseCol.value, rgb);
       u.uSpeckleAmt.value = sAmt;
       u.uSpeckleTex.value = spTex;
-      mat.sheenColor.set(isSilver ? '#e2dcd0' : '#333334');
-      mat.sheen = isSilver ? 0.10 : 0.12;
+      if (u.uIsCase.value > 0.5) u.uNormalStr.value = isSilver ? 0.42 : 0.14;
+      else if (u.uIsFace.value > 0.5) u.uNormalStr.value = isSilver ? 0.24 : 0.08;
+      else u.uNormalStr.value = isSilver ? 0.46 : 0.15;
+      mat.sheenColor.set(isSilver ? '#e2dcd0' : '#262628');
+      mat.sheen = isSilver ? 0.10 : 0.06;
     }
     M.discEdge.color.setRGB(Math.min(1, f.face[0] * 1.15 + 0.01), Math.min(1, f.face[1] * 1.15 + 0.01), Math.min(1, f.face[2] * 1.15 + 0.01));
     M.groove.color.setRGB(f.shell[0] * 0.35, f.shell[1] * 0.35, f.shell[2] * 0.35);

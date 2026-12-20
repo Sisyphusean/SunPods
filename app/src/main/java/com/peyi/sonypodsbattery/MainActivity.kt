@@ -20,10 +20,14 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 
@@ -35,6 +39,7 @@ class MainActivity : ComponentActivity() {
     private var showAddDevice by mutableStateOf(false)
     private var addingDeviceModel by mutableStateOf<EarbudModel?>(null)
     private var animateEntrance by mutableStateOf(false)
+    private var lightSystemBars = true
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -65,10 +70,13 @@ class MainActivity : ComponentActivity() {
                     .setDuration(300).setInterpolator(android.view.animation.AccelerateInterpolator()).start()
             }
             splash.view.animate().alpha(0f).setStartDelay(left + 180).setDuration(320)
-                .withEndAction { splash.remove() }.start()
+                .withEndAction {
+                    splash.remove()
+                    applySystemBarAppearance()
+                }.start()
         }
-        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         SpeakToChatGuard.init(applicationContext)
         hasPermission = hasBluetoothPermission()
         dynamicColor = getSharedPreferences("ui", MODE_PRIVATE).getBoolean("dynamic_color", false)
@@ -77,6 +85,14 @@ class MainActivity : ComponentActivity() {
         animateEntrance = OnboardingStore.heroIntroPending(this)
         setContent {
             SunpodsTheme(dynamicColor = dynamicColor) {
+                val view = LocalView.current
+                val lightBars = MaterialTheme.colorScheme.isLight
+                if (!view.isInEditMode) {
+                    SideEffect {
+                        lightSystemBars = lightBars
+                        applySystemBarAppearance(view)
+                    }
+                }
                 Box(Modifier.fillMaxSize()) {
                     if (!onboarding) {
                         SunpodsApp(
@@ -172,6 +188,13 @@ class MainActivity : ComponentActivity() {
         vm.checkUpdates()
         if (!onboarding && hasPermission) vm.refreshIfStale()
         StartupLog.mark("resume done")
+    }
+
+    private fun applySystemBarAppearance(view: android.view.View = window.decorView) {
+        WindowCompat.getInsetsController(window, view).apply {
+            isAppearanceLightStatusBars = lightSystemBars
+            isAppearanceLightNavigationBars = lightSystemBars
+        }
     }
 
     private fun hasBluetoothPermission() = Build.VERSION.SDK_INT < 31 ||
