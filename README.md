@@ -58,9 +58,9 @@ new version, and you can turn that off.
 | Model | Status | Notes |
 | --- | --- | --- |
 | **WF-1000XM5** | ✅ Works | Classic and LE Audio, firmware 6.1.0 tested |
-| **WF-1000XM6** | 🧪 Testing | Earbuds. Community tested on real hardware; [report any quirks](https://github.com/Sisyphusean/SunPods/issues) |
-| **WF-C710N** | 🧪 Testing | Built from Sony's own app and tested on simulated earbuds; [needs a tester](https://github.com/Sisyphusean/SunPods/issues/2) |
-| **WF-1000XM4** | 🧪 Testing | Community tested on real hardware; [report any quirks](https://github.com/Sisyphusean/SunPods/issues) |
+| **WF-1000XM6** | ✅ Works | Earbuds, community tested on real hardware |
+| **WF-C710N** | ✅ Works | Earbuds, community tested on real hardware |
+| **WF-1000XM4** | ✅ Works | Earbuds, community tested on real hardware |
 | **WH-1000XM5** | 🧪 Testing | Headphones. Built from Sony's own app and other projects' captures, tested on simulated headphones; needs a tester |
 | **WH-1000XM6** | 🧪 Testing | Headphones. Built from other projects' captures and Sony's own app, tested on simulated headphones; needs a tester |
 | **WH-1000XM4** | 🧪 Testing | Headphones on Sony's older protocol. Built from Sony's v1 command table and other projects' captures, tested on simulated headphones; needs a tester |
