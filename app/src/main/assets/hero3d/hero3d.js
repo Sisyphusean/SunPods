@@ -90,11 +90,96 @@ const renderer = new THREE.WebGLRenderer({
   canvas, antialias: true, alpha: true, premultipliedAlpha: true, powerPreference: 'low-power',
 });
 renderer.setClearColor(0x000000, 0);
-renderer.outputColorSpace = THREE.SRGBColorSpace;   // Blender "Standard" view transform
-renderer.toneMapping = THREE.NoToneMapping;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+// Commercial product-photography highlight rolloff (AgX; falls back to ACES on older stacks).
+renderer.toneMapping = THREE.AgXToneMapping ?? THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+const USE_AGX_TONEMAPPING = renderer.toneMapping === THREE.AgXToneMapping;
 const DPR_CAP = 2;
 
 const scene = new THREE.Scene();
+scene.environmentIntensity = 1.0;
+// ---------------------------------------------------------------------------------------------
+// Astra 5-softbox Studio Dome: analytical procedural environment evaluated on an inverted sphere
+// and baked synchronously into a PMREM cubemap at startup (zero network/file wait, instant
+// hdriReady = true, 100% smooth feathered softboxes with zero noise or fireflies).
+const ASTRA_DOME_VERT = /* glsl */`
+varying vec3 vAstraDir;
+void main() {
+  vAstraDir = position;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}
+`;
+const ASTRA_DOME_FRAG = /* glsl */`
+precision highp float;
+varying vec3 vAstraDir;
+float panel(vec3 r, vec3 center, vec3 up, vec2 size, float blur) {
+  vec3 side = normalize(cross(center, up));
+  vec3 vert = cross(side, center);
+  float facing = dot(r, center);
+  vec2 p = abs(vec2(dot(r, side), dot(r, vert))) / max(facing, 0.045);
+  vec2 delta = p - size;
+  float sdf = length(max(delta, 0.0)) + min(max(delta.x, delta.y), 0.0);
+  return (1.0 - smoothstep(-blur * 0.62, blur * 1.8, sdf)) * smoothstep(0.02, 0.4, facing);
+}
+vec3 studioDome(vec3 r) {
+  vec3 x = vec3(1.0, 0.0, 0.0), y = vec3(0.0, 1.0, 0.0);
+  float b = 0.14; // smooth feathered softbox edges (PMREM handles roughness mip blurring!)
+  float high       = panel(r, normalize(vec3(-0.97,  0.98,  0.60)), x, vec2(0.49, 0.953), b);
+  float left       = panel(r, normalize(vec3(-1.00,  0.20, -0.90)), y, vec2(0.24, 1.950), b);
+  float right      = panel(r, normalize(vec3( 0.78,  0.32, -1.00)), vec3(-0.18, 1.0, 0.25), vec2(0.20, 1.480), b);
+  float nearFill   = panel(r, normalize(vec3( 0.77,  0.55,  0.95)), y, vec2(0.20, 0.880), b);
+  float floorLight = panel(r, normalize(vec3( 0.22, -1.00, -0.88)), x, vec2(0.45, 1.700), b);
+  vec3 c = vec3(0.045, 0.056, 0.077) * (1.0 + 0.55 * r.y);
+  c += vec3(0.94, 0.966, 1.00) * high * 1.78;
+  c += vec3(0.75, 0.850, 1.00) * left * 2.30;
+  c += vec3(0.93, 0.960, 1.00) * right * 3.05;
+  c += vec3(1.00, 0.910, 0.76) * nearFill * 0.36;
+  c += vec3(0.68, 0.810, 1.00) * floorLight * 0.64;
+  float bow = pow(max(dot(r, normalize(vec3(-0.42, 0.28, 1.0))), 0.0), 4.5);
+  c += vec3(1.0, 0.986, 0.942) * bow * 0.62;
+  return c;
+}
+void main() {
+  vec3 r = normalize(vAstraDir);
+  gl_FragColor = vec4(studioDome(r), 1.0);
+}
+`;
+let sharedHdriEnv = null;
+function createAstraStudioDomeEnv() {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const domeScene = new THREE.Scene();
+  const domeMat = new THREE.ShaderMaterial({
+    uniforms: {},
+    vertexShader: ASTRA_DOME_VERT,
+    fragmentShader: ASTRA_DOME_FRAG,
+    side: THREE.BackSide,
+    depthWrite: false,
+    depthTest: false,
+    toneMapped: false,
+  });
+  const domeGeo = new THREE.SphereGeometry(40, 64, 32);
+  const dome = new THREE.Mesh(domeGeo, domeMat);
+  dome.frustumCulled = false;
+  domeScene.add(dome);
+  const rt = pmrem.fromScene(domeScene, 0.02);
+  domeGeo.dispose();
+  domeMat.dispose();
+  pmrem.dispose();
+  return rt.texture;
+}
+function initStudioDome() {
+  if (sharedHdriEnv) return;
+  try {
+    sharedHdriEnv = createAstraStudioDomeEnv();
+    scene.environment = sharedHdriEnv;
+    api.hdriReady = true;
+    api.hdriError = null;
+  } catch (e) {
+    api.hdriError = String(e && e.message || e);
+    console.warn('hero3d Astra studio dome PMREM failed, keeping fallback studio env', e);
+  }
+}
 const camera = new THREE.PerspectiveCamera(20, 1, 1, 60);
 camera.position.copy(b2t(HERO.cam));
 camera.lookAt(b2t(HERO.target));
@@ -607,7 +692,9 @@ function patched(mat, key, uniforms = {}, frag = { after: {} }, opts = {}) {
     for (const [chunk, code] of Object.entries(after)) {
       fs = fs.replace(`#include <${chunk}>`, `#include <${chunk}>\n${code}`);
     }
-    if (useAces && mat.toneMapped !== false) {
+    // With AgX enabled the renderer's built-in tonemapping_fragment performs the final rolloff;
+    // only fall back to the custom ACES curve when running a renderer without AgX.
+    if (useAces && mat.toneMapped !== false && !USE_AGX_TONEMAPPING) {
       fs = fs.replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb = whACESFilmic(gl_FragColor.rgb);');
     }
     shader.fragmentShader = fs;
@@ -780,9 +867,9 @@ const DEVICE_LIGHTING = {
     colors: { key: 0xfffdf9, fill: 0xf9f8f6, sideFill: 0xf9f8f6, lowBounce: 0xf6f6f4, rearFill: 0xf7f6f4, rim: 0xfdfcfb },
     dirs: { key: [110, 320, 145], fill: [-220, 120, 190], sideFill: [300, 120, 100], lowBounce: [0, -160, 240], rearFill: [-130, 85, -240], rim: [-80, 190, -240] },
     finishes: {
-      black:  { hemi: 0, ambient: 0, sideFill: 0, probe: 0, ...XM5_V2_LIGHTING.black },
-      silver: { hemi: 0, ambient: 0, sideFill: 0, probe: 0, ...XM5_V2_LIGHTING.silver },
-      pink:   { hemi: 0, ambient: 0, sideFill: 0, probe: 0, ...XM5_V2_LIGHTING.pink },
+      black: { hemi: 0, ambient: 0, sideFill: 0.20, probe: 0, exposure: 1.05, env: 1.0, key: 0.70, fill: 0.35, lowBounce: 0.25, rearFill: 0.32, rim: 0.60 },
+      silver: { hemi: 0, ambient: 0, sideFill: 0.45, probe: 0, exposure: 1.05, env: 0.78, key: 2.15, fill: 0.85, lowBounce: 0.65, rearFill: 0.70, rim: 1.85 },
+      pink: { hemi: 0, ambient: 0, sideFill: 0.45, probe: 0, exposure: 1.04, env: 0.80, key: 2.18, fill: 0.85, lowBounce: 0.65, rearFill: 0.70, rim: 1.85 },
     },
   },
   wf1000xm6: {
@@ -790,8 +877,8 @@ const DEVICE_LIGHTING = {
     colors: { key: 0xfdfcfb, fill: 0xf9f8f6, sideFill: 0xf9f8f6, lowBounce: 0xf6f6f4, rearFill: 0xf7f6f4, rim: 0xffffff },
     dirs: { key: [110, 320, 145], fill: [-220, 120, 190], sideFill: [300, 120, 100], lowBounce: [0, -160, 240], rearFill: [-130, 85, -240], rim: [-80, 190, -240] },
     finishes: {
-      black:  { exposure: 1.04, env: 1.86, hemi: 0, ambient: 0, key: 3.40, fill: 2.15, sideFill: 0, lowBounce: 2.10, rearFill: 2.45, rim: 2.55, probe: 0 },
-      silver: { exposure: 0.96, env: 1.38, hemi: 0, ambient: 0, key: 2.12, fill: 1.92, sideFill: 0, lowBounce: 1.82, rearFill: 2.18, rim: 1.95, probe: 0 },
+      black: { exposure: 1.04, env: 1.0, hemi: 0, ambient: 0, key: 0.68, fill: 0.34, sideFill: 0.20, lowBounce: 0.24, rearFill: 0.30, rim: 0.58, probe: 0 },
+      silver: { exposure: 0.97, env: 0.78, hemi: 0, ambient: 0, key: 1.95, fill: 0.85, sideFill: 0.35, lowBounce: 0.65, rearFill: 0.70, rim: 1.85, probe: 0 },
     },
   },
   wf1000xm4: {
@@ -799,8 +886,8 @@ const DEVICE_LIGHTING = {
     colors: { key: 0xfffdf9, fill: 0xf9f8f6, sideFill: 0xf9f8f6, lowBounce: 0xf6f6f4, rearFill: 0xf7f6f4, rim: 0xfdfcfb },
     dirs: { key: [110, 320, 145], fill: [-220, 120, 190], sideFill: [300, 120, 100], lowBounce: [0, -160, 240], rearFill: [-130, 85, -240], rim: [-80, 190, -240] },
     finishes: {
-      black:  { exposure: 1.22, env: 1.56, hemi: 0, ambient: 0.92, key: 2.02, fill: 2.22, sideFill: 0, lowBounce: 1.92, rearFill: 2.22, rim: 1.04, probe: 0 },
-      silver: { exposure: 0.95, env: 1.22, hemi: 0, ambient: 0.14, key: 1.40, fill: 1.78, sideFill: 0, lowBounce: 1.66, rearFill: 1.80, rim: 0.90, probe: 0 },
+      black: { exposure: 1.05, env: 1.0, hemi: 0, ambient: 0.0, key: 0.68, fill: 0.34, sideFill: 0.20, lowBounce: 0.24, rearFill: 0.30, rim: 0.55, probe: 0 },
+      silver: { exposure: 1.04, env: 0.86, hemi: 0, ambient: 0.02, key: 1.85, fill: 0.80, sideFill: 0.55, lowBounce: 0.60, rearFill: 0.70, rim: 1.10, probe: 0 },
     },
   },
   c710n: {
@@ -809,13 +896,13 @@ const DEVICE_LIGHTING = {
     dirs: { key: [110, 315, 145], fill: [-220, 120, 190], sideFill: [300, 120, 100], lowBounce: [0, -160, 240], rearFill: [-130, 85, -240], rim: [-80, 190, -240] },
     dirsByFinish: {
       // Shift specular highlights slightly right on Glass Blue so reflections clear S in SONY cleanly.
-      blue: { key: [215, 315, 105], rim: [240, 165, -240] },
+      blue: { exposure: 1.06, env: 0.88, hemi: 0, ambient: 0, key: 1.85, fill: 0.80, sideFill: 0.85, lowBounce: 0.62, rearFill: 0.72, rim: 1.25, probe: 0 },
     },
     finishes: {
-      black: { exposure: 1.12, env: 1.32, hemi: 0, ambient: 0, key: 2.35, fill: 1.95, sideFill: 0, lowBounce: 1.90, rearFill: 2.15, rim: 1.45, probe: 0 },
-      white: { exposure: 0.97, env: 1.06, hemi: 0, ambient: 0, key: 2.02, fill: 1.58, sideFill: 0, lowBounce: 1.50, rearFill: 1.84, rim: 1.15, probe: 0 },
-      pink:  { exposure: 0.96, env: 1.08, hemi: 0, ambient: 0, key: 1.96, fill: 1.56, sideFill: 0, lowBounce: 1.50, rearFill: 1.82, rim: 1.20, probe: 0 },
-      blue:  { exposure: 1.00, env: 1.20, hemi: 0, ambient: 0, key: 1.56, fill: 1.60, sideFill: 0, lowBounce: 1.56, rearFill: 1.84, rim: 0.90, probe: 0 },
+      black: { exposure: 1.05, env: 1.0, hemi: 0, ambient: 0, key: 0.68, fill: 0.34, sideFill: 0.22, lowBounce: 0.24, rearFill: 0.30, rim: 0.55, probe: 0 },
+      white: { exposure: 0.98, env: 0.82, hemi: 0, ambient: 0, key: 1.75, fill: 0.75, sideFill: 0.70, lowBounce: 0.55, rearFill: 0.65, rim: 1.00, probe: 0 },
+      pink: { exposure: 0.98, env: 0.84, hemi: 0, ambient: 0, key: 1.76, fill: 0.75, sideFill: 0.72, lowBounce: 0.55, rearFill: 0.66, rim: 1.02, probe: 0 },
+      blue: { exposure: 1.06, env: 0.88, hemi: 0, ambient: 0, key: 1.85, fill: 0.80, sideFill: 0.85, lowBounce: 0.62, rearFill: 0.72, rim: 1.25, probe: 0 },
     },
   },
   wh1000xm6: {
@@ -823,10 +910,10 @@ const DEVICE_LIGHTING = {
     colors: { key: 0xfffdf9, fill: 0xf9f8f6, sideFill: 0xf9f8f6, lowBounce: 0xf6f6f4, rearFill: 0xf7f6f4, rim: 0xfdfcfb },
     dirs: { key: [220, 480, 260], fill: [-340, 200, 280], sideFill: [420, 150, 120], lowBounce: [0, -240, 340], rearFill: [-220, 160, -380], rim: [-140, 320, -380] },
     finishes: {
-      black:  { exposure: 1.18, env: 1.38, hemi: 0, ambient: 0, key: 2.65, fill: 2.45, sideFill: 1.15, lowBounce: 2.20, rearFill: 2.55, rim: 1.75, probe: 0 },
-      silver: { exposure: 0.91, env: 1.04, hemi: 0, ambient: 0, key: 1.90, fill: 1.84, sideFill: 1.85, lowBounce: 1.74, rearFill: 1.98, rim: 1.20, probe: 0 },
-      blue:   { exposure: 1.12, env: 1.32, hemi: 0, ambient: 0, key: 2.55, fill: 2.38, sideFill: 1.35, lowBounce: 2.15, rearFill: 2.48, rim: 1.72, probe: 0 },
-      pink:   { exposure: 0.92, env: 1.02, hemi: 0, ambient: 0, key: 1.92, fill: 1.88, sideFill: 1.25, lowBounce: 1.76, rearFill: 2.10, rim: 1.34, probe: 0 },
+      black: { exposure: 1.05, env: 1.0, hemi: 0, ambient: 0, key: 0.60, fill: 0.32, sideFill: 0.22, lowBounce: 0.26, rearFill: 0.32, rim: 0.50, probe: 0 },
+      silver: { exposure: 0.98, env: 0.80, hemi: 0, ambient: 0, key: 1.50, fill: 1.42, sideFill: 1.00, lowBounce: 1.30, rearFill: 1.42, rim: 0.90, probe: 0 },
+      blue: { exposure: 1.05, env: 0.72, hemi: 0, ambient: 0, key: 1.82, fill: 1.68, sideFill: 1.05, lowBounce: 1.65, rearFill: 1.80, rim: 1.05, probe: 0 },
+      pink: { exposure: 0.98, env: 0.82, hemi: 0, ambient: 0, key: 1.50, fill: 1.42, sideFill: 0.98, lowBounce: 1.30, rearFill: 1.48, rim: 0.92, probe: 0 },
     },
   },
   wh1000xm5: {
@@ -834,10 +921,10 @@ const DEVICE_LIGHTING = {
     colors: { key: 0xfffaf2, fill: 0xfbf8f2, sideFill: 0xfaf8f4, lowBounce: 0xf8f5f0, rearFill: 0xf9f6f0, rim: 0xfdfcfb },
     dirs: { key: [3.4, 7.2, 4.2], fill: [-5.0, 2.8, 4.2], sideFill: [6.0, 2.2, 1.4], lowBounce: [0, -3.5, 5.2], rearFill: [-3.0, 2.4, -5.8], rim: [-2.0, 4.8, -5.6] },
     finishes: {
-      black:  { exposure: 1.01, env: 1.22, hemi: 0, ambient: 0, key: 2.38, fill: 1.90, sideFill: 1.35, lowBounce: 1.72, rearFill: 2.02, rim: 1.34, probe: 0 },
-      silver: { exposure: 0.85, env: 0.96, hemi: 0, ambient: 0, key: 1.62, fill: 1.68, sideFill: 1.35, lowBounce: 1.54, rearFill: 1.76, rim: 1.08, probe: 0 },
-      blue:   { exposure: 1.05, env: 1.22, hemi: 0, ambient: 0, key: 2.36, fill: 2.02, sideFill: 1.35, lowBounce: 1.90, rearFill: 2.22, rim: 1.40, probe: 0 },
-      pink:   { exposure: 0.80, env: 0.98, hemi: 0, ambient: 0, key: 1.62, fill: 1.72, sideFill: 1.35, lowBounce: 1.68, rearFill: 2.60, rim: 1.34, probe: 0 },
+      black: { exposure: 1.04, env: 1.0, hemi: 0, ambient: 0, key: 0.60, fill: 0.32, sideFill: 0.22, lowBounce: 0.26, rearFill: 0.32, rim: 0.50, probe: 0 },
+      silver: { exposure: 0.97, env: 0.80, hemi: 0, ambient: 0, key: 1.45, fill: 1.40, sideFill: 1.00, lowBounce: 1.28, rearFill: 1.38, rim: 0.86, probe: 0 },
+      blue: { exposure: 1.04, env: 0.74, hemi: 0, ambient: 0, key: 1.80, fill: 1.65, sideFill: 1.05, lowBounce: 1.58, rearFill: 1.75, rim: 1.00, probe: 0 },
+      pink: { exposure: 0.96, env: 0.80, hemi: 0, ambient: 0, key: 1.45, fill: 1.42, sideFill: 1.00, lowBounce: 1.32, rearFill: 1.85, rim: 0.95, probe: 0 },
     },
   },
   wh1000xm4: {
@@ -845,10 +932,10 @@ const DEVICE_LIGHTING = {
     colors: { key: 0xfffdf9, fill: 0xf9f8f6, sideFill: 0xf9f8f6, lowBounce: 0xf6f6f4, rearFill: 0xf7f6f4, rim: 0xfdfcfb },
     dirs: { key: [2.4, 5.6, 3.2], fill: [-4.2, 2.4, 3.4], sideFill: [4.8, 1.8, 1.0], lowBounce: [0, -2.5, 4.2], rearFill: [-2.4, 1.8, -4.6], rim: [-1.6, 3.6, -4.4] },
     finishes: {
-      black:  { exposure: 1.44, env: 1.54, hemi: 0, ambient: 0, key: 3.30, fill: 2.75, sideFill: 1.75, lowBounce: 2.45, rearFill: 2.85, rim: 2.00, probe: 0 },
-      silver: { exposure: 1.00, env: 1.22, hemi: 0, ambient: 0, key: 2.00, fill: 2.34, sideFill: 1.25, lowBounce: 2.10, rearFill: 2.48, rim: 1.46, probe: 0 },
-      blue:   { exposure: 1.44, env: 1.50, hemi: 0, ambient: 0, key: 3.15, fill: 2.65, sideFill: 1.60, lowBounce: 2.35, rearFill: 2.75, rim: 1.92, probe: 0 },
-      white:  { exposure: 0.90, env: 1.05, hemi: 0, ambient: 0, key: 1.82, fill: 2.08, sideFill: 1.15, lowBounce: 1.92, rearFill: 2.22, rim: 1.36, probe: 0 },
+      black: { exposure: 1.05, env: 1.0, hemi: 0, ambient: 0, key: 0.62, fill: 0.34, sideFill: 0.24, lowBounce: 0.28, rearFill: 0.34, rim: 0.52, probe: 0 },
+      silver: { exposure: 1.00, env: 0.80, hemi: 0, ambient: 0, key: 1.50, fill: 1.55, sideFill: 0.90, lowBounce: 1.35, rearFill: 1.55, rim: 0.95, probe: 0 },
+      blue: { exposure: 1.06, env: 0.74, hemi: 0, ambient: 0, key: 1.88, fill: 1.78, sideFill: 1.05, lowBounce: 1.68, rearFill: 1.82, rim: 1.02, probe: 0 },
+      white: { exposure: 0.97, env: 0.82, hemi: 0, ambient: 0, key: 1.38, fill: 1.42, sideFill: 0.82, lowBounce: 1.28, rearFill: 1.42, rim: 0.90, probe: 0 },
     },
   },
 };
@@ -862,6 +949,7 @@ function lightingPresetFor(dev, color) {
 }
 function applyLightingValues(vals) {
   ACES_U.uACESExposure.value = vals.exposure;
+  if (USE_AGX_TONEMAPPING) renderer.toneMappingExposure = vals.exposure;
   scene.environmentIntensity = vals.env;
   studioLights.hemi.intensity = vals.hemi;
   studioLights.ambient.intensity = vals.ambient;
@@ -878,7 +966,9 @@ function syncDeviceLighting(dev, color = state.color) {
   const cfg = DEVICE_LIGHTING[id];
   if (activeEnvProfile !== cfg.envProfile) {
     activeEnvProfile = cfg.envProfile;
-    scene.environment = getStudioEnv(cfg.envProfile);
+    scene.environment = sharedHdriEnv || getStudioEnv(cfg.envProfile);
+  } else if (sharedHdriEnv && scene.environment !== sharedHdriEnv) {
+    scene.environment = sharedHdriEnv;
   }
   const fDirs = (cfg.dirsByFinish && cfg.dirsByFinish[color]) || null;
   for (const k of ['key', 'fill', 'sideFill', 'lowBounce', 'rearFill', 'rim']) {
@@ -1045,6 +1135,23 @@ function frame(now) {
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) requestRender(); });
 
+// Animation clocks start on the first requestAnimationFrame callback (so the first frame is always
+// t = 0, never jumping by how long WebView took to paint) and advance by clamped frame deltas so a
+// GC/WebView hiccup pauses smoothly instead of teleporting the buds/case.
+const MAX_ANIM_DT_MS = 33;
+function makeAnimClock() { return { last: null, elapsed: 0 }; }
+function tickAnimClock(clock, now) {
+  const t = Number(now);
+  if (clock.last === null) {
+    clock.last = t;
+  } else {
+    const rawDt = t - clock.last;
+    clock.last = t;
+    if (rawDt > 0) clock.elapsed += Math.min(rawDt, MAX_ANIM_DT_MS);
+  }
+  return clock.elapsed;
+}
+
 // colour crossfade
 let colorAnim = null;
 function setColor(name, instant) {
@@ -1063,9 +1170,9 @@ function setColor(name, instant) {
     if (state.device === 'xm5') syncDeviceLighting('xm5', name);
     requestRender(); return;
   }
-  const t0 = performance.now(), dur = 380;
+  const clock = makeAnimClock(), dur = 380;
   colorAnim = (now) => {
-    const t = smooth(clamp01((now - t0) / dur));
+    const t = smooth(clamp01(tickAnimClock(clock, now) / dur));
     for (const k of COLOR_KEYS) for (let i = 0; i < 3; i++) finish[k][i] = from[k][i] + (to[k][i] - from[k][i]) * t;
     applyFinish(finish, name);
     if (state.device === 'xm5') lerpLighting(lFrom, lTo, t);
@@ -1082,9 +1189,9 @@ function setLid(v, instant) {
   cancelCaseAnim();
   if (lidAnim) anims.delete(lidAnim);
   if (instant) { state.lid = target; requestRender(); return; }
-  const from = state.lid, t0 = performance.now(), dur = 300 + 500 * Math.abs(target - from);
+  const from = state.lid, clock = makeAnimClock(), dur = 300 + 500 * Math.abs(target - from);
   lidAnim = (now) => {
-    const t = smooth(clamp01((now - t0) / dur));
+    const t = smooth(clamp01(tickAnimClock(clock, now) / dur));
     state.lid = from + (target - from) * t;
     return t < 1;
   };
@@ -1141,9 +1248,9 @@ function animateCaseTo(target, kind) {
   const startAngle = state.angle;
   const homeAngle = Math.round(startAngle / 360) * 360;
   const dur = Math.max(200, (target < startP ? 1900 : 1600) * dist);
-  const t0 = performance.now();
+  const clock = makeAnimClock();
   caseAnim = (now) => {
-    const u = clamp01((now - t0) / dur);
+    const u = clamp01(tickAnimClock(clock, now) / dur);
     const e = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
     state.caseProgress = startP + (target - startP) * e;
     if (Math.abs(homeAngle - startAngle) > 0.01) {
@@ -1233,6 +1340,55 @@ function compileShown(root, forceVisible = false) {
   walk(root);
   return renderer.compileAsync(ws, camera, scene);
 }
+// Pre-warm every shader program and PBR texture (buds, case and lid, shown or hidden) for a whole
+// device rig before it is animated. Child meshes are temporarily made visible for one offscreen
+// compile + texture-upload pass, then their exact visibility is restored.
+function warmRootsGPU(roots) {
+  const saved = [];
+  const textures = new Set();
+  const collectMaterial = (mat) => {
+    if (!mat) return;
+    if (Array.isArray(mat)) { for (const m of mat) collectMaterial(m); return; }
+    for (const key in mat) {
+      const v = mat[key];
+      if (v && v.isTexture) textures.add(v);
+    }
+    const uniforms = mat.uniforms;
+    if (uniforms) {
+      for (const key in uniforms) {
+        const v = uniforms[key] && uniforms[key].value;
+        if (v && v.isTexture) textures.add(v);
+      }
+    }
+  };
+  const seen = new Set();
+  for (const root of roots) {
+    if (!root) continue;
+    root.traverse((o) => {
+      if (!seen.has(o)) { seen.add(o); saved.push([o, o.visible]); }
+      o.visible = true;
+      if ((o.isMesh || o.isPoints || o.isLine || o.isSprite) && o.material) collectMaterial(o.material);
+    });
+  }
+  try {
+    scene.updateMatrixWorld(true);
+    camera.updateMatrixWorld();
+    try { renderer.compile(scene, camera); } catch (e) { /* rendering still falls back to lazy compile */ }
+    for (const tex of textures) {
+      try { renderer.initTexture(tex); } catch (e) { /* ignore unsupported texture */ }
+    }
+  } finally {
+    for (const [o, vis] of saved) o.visible = vis;
+  }
+}
+function deviceRootsGPU(id) {
+  if (id === 'xm5') return [buds.root, kase.root];
+  const slot = mods[id];
+  return slot && slot.m ? [slot.m.buds.root, slot.m.kase.root] : [];
+}
+function warmDeviceGPU(id) {
+  warmRootsGPU(deviceRootsGPU(id));
+}
 // The other finishes' programs, off screen, for switching finishes by hand (tools and demo); real
 // earbuds keep their own colour, so a normal start never needs them.
 function modWarm(id) {
@@ -1276,9 +1432,9 @@ function setColorMod(id, name, instant) {
     if (state.device === id) syncDeviceLighting(id, name);
     requestRender(); return;
   }
-  const t0 = performance.now(), dur = 380;
+  const clock = makeAnimClock(), dur = 380;
   slot.colorAnim = (now) => {
-    const t = smooth(clamp01((now - t0) / dur));
+    const t = smooth(clamp01(tickAnimClock(clock, now) / dur));
     for (const k of m.KEYS) for (let i = 0; i < 3; i++) slot.finish[k][i] = from[k][i] + (to[k][i] - from[k][i]) * t;
     m.applyFinish(slot.finish);
     if (state.device === id) lerpLighting(lFrom, lTo, t);
@@ -1295,9 +1451,10 @@ function preload(d) {
   if (warmed.has(id)) return;
   warmed.add(id);
   if (id === 'xm5') {
-    loadBuds().then(() => compileShown(buds.root)).catch(() => {});
+    loadBuds().then(() => { warmDeviceGPU(id); mark('preload ' + id + ' buds warm'); }).catch(() => {});
+    loadCase().then(() => { warmDeviceGPU(id); mark('preload ' + id + ' case warm'); }).catch(() => {});
   } else {
-    loadMod(id).then(() => compileShown(mods[id].m.buds.root)).catch(() => {});
+    loadMod(id).then(() => { warmDeviceGPU(id); mark('preload ' + id + ' warm'); }).catch(() => {});
   }
 }
 function flushPendingCaseAction(want) {
@@ -1374,9 +1531,11 @@ function setDevice(d, fadeMs) {
   }
   const token = ++deviceToken;
   const fade = fadeMs > 0 ? Math.min(1000, fadeMs) : 0;   // a slower, softer fade for the Welcome page's cycle
-  const ready = want !== 'xm5' ? loadMod(want) : (state.model === 'case' || (!legacyLidMode && state.caseProgress > 0.0005)) ? loadCase() : loadBuds();
+  const ready = want !== 'xm5' ? loadMod(want) : Promise.all([loadBuds(), loadCase()]);
   ready.then(() => {
     if (token !== deviceToken) return;
+    warmDeviceGPU(want);
+    mark('setDevice ' + want + ' warm');
     if (state.device === want) {
       deviceFading = false;
       canvas.style.transitionDuration = '';
@@ -1423,10 +1582,10 @@ function stopMotion() {
 function fling(v0) {
   stopMotion();
   v0 = Math.max(-1440, Math.min(1440, v0));
-  const a0 = state.angle, t0 = performance.now();
+  const a0 = state.angle, clock = makeAnimClock();
   if (Math.abs(v0) > 0.1) {
     motion = (now) => {
-      const t = (now - t0) / 1000;
+      const t = tickAnimClock(clock, now) / 1000;
       const v = v0 * Math.exp(-FRICTION * t);
       state.angle = a0 + (v0 / FRICTION) * (1 - Math.exp(-FRICTION * t));
       if (Math.abs(v) > 0.1) return true;
@@ -1442,11 +1601,11 @@ function scheduleHome() {
 function springHome(stiffness = 60, damping = 0.82, onDone) {
   stopMotion();
   const home = Math.round(state.angle / 360) * 360;
-  const x0 = state.angle - home, t0 = performance.now();
+  const x0 = state.angle - home, clock = makeAnimClock();
   const w0 = Math.sqrt(stiffness), wd = w0 * Math.sqrt(1 - damping * damping);
   const B = (damping * w0 * x0) / wd;
   motion = (now) => {
-    const t = (now - t0) / 1000;
+    const t = tickAnimClock(clock, now) / 1000;
     const e = Math.exp(-damping * w0 * t);
     const x = e * (x0 * Math.cos(wd * t) + B * Math.sin(wd * t));
     state.angle = home + x;
@@ -1461,9 +1620,9 @@ function springHome(stiffness = 60, damping = 0.82, onDone) {
 }
 function animateTo(target, dur, then) {
   stopMotion();
-  const from = state.angle, t0 = performance.now();
+  const from = state.angle, clock = makeAnimClock();
   motion = (now) => {
-    const t = clamp01((now - t0) / dur);
+    const t = clamp01(tickAnimClock(clock, now) / dur);
     state.angle = from + (target - from) * (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
     if (t < 1) return true;
     motion = null; if (then) then(); return false;
@@ -1520,6 +1679,8 @@ canvas.addEventListener('webglcontextrestored', () => requestRender());
 // Start
 const api = {
   isReady: false,
+  hdriReady: false,
+  hdriError: null,
   setColor: (c, instant) => setColor(String(c), !!instant),
   setModel: (m) => setModel(String(m)),
   setLid: (v, instant) => setLid(v, !!instant),
@@ -1539,6 +1700,7 @@ const T0 = performance.now();
 const mark = (what) => { if (DEBUG) console.log('hero3d', what, Math.round(performance.now() - T0), 'ms'); };
 async function start() {
   updateRim();
+  initStudioDome();
   if (state.device === 'xm5') ensureXm5Enhancer();
   setColor(state.color, true);
   const first = state.device !== 'xm5' ? loadMod(state.device)
@@ -1563,6 +1725,7 @@ async function start() {
     if (M.precompileClosedBoth && state.model === 'case') await compileShown(M.buds.root);
   } else {
     await renderer.compileAsync(scene, camera);
+    warmDeviceGPU(state.device);
   }
   mark('shaders');
   renderer.render(scene, camera);

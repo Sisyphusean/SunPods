@@ -209,6 +209,6 @@ export const WF6_HERO = {
 };
 
 export const WF6_LIGHTING = {
-  black: { exposure: 1.04, keyIntensity: 2.02, fillIntensity: 0.95, rearFill: 1.48, lowBounce: 1.42, rimIntensity: 1.75, envIntensity: 0.88 },
-  silver: { exposure: 0.96, keyIntensity: 1.90, fillIntensity: 0.95, rearFill: 1.24, lowBounce: 1.14, rimIntensity: 1.75, envIntensity: 0.84 },
+  black: { exposure: 1.04, keyIntensity: 1.85, fillIntensity: 0.95, rearFill: 0.95, lowBounce: 0.85, rimIntensity: 1.50, envIntensity: 0.55 },
+  silver: { exposure: 0.97, keyIntensity: 1.95, fillIntensity: 0.85, rearFill: 0.70, lowBounce: 0.65, rimIntensity: 1.85, envIntensity: 0.78 },
 };

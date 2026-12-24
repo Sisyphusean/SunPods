@@ -22,30 +22,32 @@ const _worldUp = new THREE.Vector3(0, 1, 0);
 
 const BUD_FINISH_TUNING = {
   black: {
-    shellLin: [0.023, 0.0235, 0.024], shellRough: 0.84, shellMetal: 0.0, shellSpec: 0.075,
-    shellSheen: 0.06, shellSheenHex: '#242426', shellSheenRough: 0.90, aoMin: 0.48,
-    speckleAmt: 0.025, grainNormalStrength: 0.045, grainAmp: 0.25, aoCreviceOpacity: 0.36,
-    tipLin: [0.018, 0.018, 0.019], tipSheen: 0.55, tipSheenHex: '#2a2a2c', tipSheenRough: 0.88,
-    foamNormalScale: 0.68, collarLin: [0.015, 0.0155, 0.0165],
-    grilleHex: '#848890', grilleRimHex: '#7e838c', grilleMetal: 0.80, grilleRough: 1.0, grilleEnv: 1.65,
+    shellLin: [0.014, 0.015, 0.017], shellRough: 0.40, shellMetal: 0.0, shellSpec: 0.32,
+    shellClearcoat: 0.0, shellClearcoatRough: 0.42,
+    shellSheen: 0.0, shellSheenHex: '#181a1d', shellSheenRough: 0.65, aoMin: 0.48,
+    speckleAmt: 0.0, grainNormalStrength: 0.0, grainAmp: 0.15, stippleStrength: 0.0, aoCreviceOpacity: 0.36,
+    tipLin: [0.014, 0.0145, 0.0155], tipSheen: 0.0, tipSheenHex: '#181a1d', tipSheenRough: 0.80,
+    foamNormalScale: 0.0, collarLin: [0.012, 0.013, 0.015],
+    grilleHex: '#b89a66', grilleRimHex: '#aa8e5e', grilleMetal: 0.94, grilleRough: 1.0, grilleEnv: 1.85,
     chinHex: '#18191c', chinOpacity: 0.94, chinRough: 0.44, chinEnv: 1.05,
     sideVentHex: '#18191c', sideVentOpacity: 0.94, sideVentRough: 0.42, sideVentEnv: 1.15,
-    logoHex: '#b8a06e', logoRough: 0.36, logoMetal: 0.50, logoEnv: 0.52,
-    pinWellHex: '#0e0e10', pinWellRough: 0.86, pinLin: [0.80, 0.59, 0.24], pinMetal: 0.90, pinEnv: 0.95,
-    sensorBezelHex: '#151619', pinholeBezelHex: '#101113', pinholeHex: '#050507', secondaryPortHex: '#121315',
-    obsidianLin: [0.012, 0.014, 0.018], obsidianRough: 0.14, obsidianEnv: 1.80,
+    logoHex: '#d6b67c', logoRough: 1.0, logoMetal: 0.94, logoEnv: 1.85,
+    pinWellHex: '#1a1c1f', pinWellRough: 0.86, pinLin: [0.82, 0.62, 0.28], pinMetal: 0.94, pinEnv: 2.10,
+    sensorBezelHex: '#232529', pinholeBezelHex: '#1c1e21', pinholeHex: '#08090b', secondaryPortHex: '#1e2023',
+    obsidianLin: [0.010, 0.012, 0.016], obsidianRough: 0.16, obsidianEnv: 1.25,
   },
   silver: {
-    shellLin: [0.460, 0.445, 0.423], shellRough: 0.82, shellMetal: 0.0, shellSpec: 0.085,
-    shellSheen: 0.10, shellSheenHex: '#dbd6ce', shellSheenRough: 0.88, aoMin: 0.72,
-    speckleAmt: 0.92, grainNormalStrength: 0.11, grainAmp: 0.45, aoCreviceOpacity: 0.28,
-    tipLin: [0.430, 0.418, 0.398], tipSheen: 0.68, tipSheenHex: '#dcd7cf', tipSheenRough: 0.85,
-    foamNormalScale: 0.72, collarLin: [0.33, 0.318, 0.300],
-    grilleHex: '#faf9f7', grilleRimHex: '#f2f0ec', grilleMetal: 0.82, grilleRough: 1.0, grilleEnv: 2.15,
+    shellLin: [0.620, 0.592, 0.550], shellRough: 0.40, shellMetal: 0.0, shellSpec: 0.28,
+    shellClearcoat: 0.12, shellClearcoatRough: 0.32,
+    shellSheen: 0.0, shellSheenHex: '#e7dfd3', shellSheenRough: 0.65, aoMin: 0.72,
+    speckleAmt: 0.06, grainNormalStrength: 0.0, grainAmp: 0.20, stippleStrength: 0.0, aoCreviceOpacity: 0.28,
+    tipLin: [0.590, 0.570, 0.540], tipSheen: 0.0, tipSheenHex: '#dcd7cf', tipSheenRough: 0.80,
+    foamNormalScale: 0.25, collarLin: [0.48, 0.458, 0.430],
+    grilleHex: '#faf9f7', grilleRimHex: '#f2f0ec', grilleMetal: 0.94, grilleRough: 1.0, grilleEnv: 2.55,
     chinHex: '#6e6a64', chinOpacity: 0.66, chinRough: 0.58, chinEnv: 0.85,
     sideVentHex: '#6e6a64', sideVentOpacity: 0.66, sideVentRough: 0.58, sideVentEnv: 0.85,
-    logoHex: '#8c8e91', logoRough: 0.38, logoMetal: 0.42, logoEnv: 0.48,
-    pinWellHex: '#b6b1a9', pinWellRough: 0.82, pinLin: [0.90, 0.70, 0.31], pinMetal: 0.82, pinEnv: 1.05,
+    logoHex: '#8c8e91', logoRough: 1.0, logoMetal: 0.94, logoEnv: 1.75,
+    pinWellHex: '#b6b1a9', pinWellRough: 0.82, pinLin: [0.90, 0.70, 0.31], pinMetal: 0.94, pinEnv: 2.05,
     sensorBezelHex: '#8e8981', pinholeBezelHex: '#9c9790', pinholeHex: '#635f59', secondaryPortHex: '#524f49',
     obsidianLin: [0.022, 0.025, 0.030], obsidianRough: 0.14, obsidianEnv: 1.80,
   },
@@ -235,26 +237,33 @@ function chainCustomShader(mat, patched, key, uniforms, vertReplace, fragReplace
   return mat;
 }
 
-function makeBudShellMaterial(patched, baseMat, finishId) {
+function makeBudShellMaterial(patched, baseMat, finishId, grainMaps = null) {
   const t = getBudTuning(finishId);
   const f = WF6_V2_FINISHES[finishId] || WF6_V2_FINISHES.black;
   const mat = new THREE.MeshPhysicalMaterial({
     name: 'WF6_BudShell_AO', color: 0xffffff, vertexColors: false,
-    roughness: t.shellRough, metalness: t.shellMetal, specularIntensity: t.shellSpec,
-    clearcoat: 0.0, sheen: t.shellSheen, sheenRoughness: t.shellSheenRough,
+    roughness: t.shellRough ?? 0.40, metalness: t.shellMetal, specularIntensity: t.shellSpec,
+    clearcoat: t.shellClearcoat ?? 0.0, clearcoatRoughness: t.shellClearcoatRough ?? 0.36,
+    sheen: t.shellSheen, sheenRoughness: t.shellSheenRough,
     sheenColor: new THREE.Color(t.shellSheenHex), envMapIntensity: f.envIntensity,
   });
+  const hasStipple = Boolean(grainMaps?.normalMap && grainMaps?.roughnessMap);
   const uniforms = {
     uShellCol: { value: new THREE.Color().setRGB(...t.shellLin, THREE.LinearSRGBColorSpace) },
     uAoMin: { value: t.aoMin },
     uSpeckleAmt: { value: t.speckleAmt },
     uGrainNormalStrength: { value: t.grainNormalStrength },
     uGrainAmp: { value: t.grainAmp ?? 1.0 },
+    uStippleNormal: { value: grainMaps?.normalMap ?? null },
+    uStippleRough: { value: grainMaps?.roughnessMap ?? null },
+    uStippleStrength: { value: hasStipple ? (t.stippleStrength ?? 0.55) : 0.0 },
+    uStippleHas: { value: hasStipple ? 1.0 : 0.0 },
+    uStippleScale: { value: 0.17 },
   };
   void baseMat;
-  return chainCustomShader(mat, patched, 'wf6-bud-shell-ao-v3', uniforms, [
-    ['#include <common>', '#include <common>\nattribute float aOcc;\nvarying float vOcc;\nvarying vec3 vBudLocalPos;'],
-    ['#include <begin_vertex>', '#include <begin_vertex>\nvOcc = aOcc;\nvBudLocalPos = position;'],
+  return chainCustomShader(mat, patched, 'wf6-bud-shell-ao-v4', uniforms, [
+    ['#include <common>', '#include <common>\nattribute float aOcc;\nvarying float vOcc;\nvarying vec3 vBudLocalPos;\nvarying vec3 vBudLocalN;\nvarying vec3 vBudAxisX;\nvarying vec3 vBudAxisY;\nvarying vec3 vBudAxisZ;'],
+    ['#include <begin_vertex>', '#include <begin_vertex>\nvOcc = aOcc;\nvBudLocalPos = position;\nvBudLocalN = normal;\nvBudAxisX = normalize(normalMatrix * vec3(1.0, 0.0, 0.0));\nvBudAxisY = normalize(normalMatrix * vec3(0.0, 1.0, 0.0));\nvBudAxisZ = normalize(normalMatrix * vec3(0.0, 0.0, 1.0));'],
   ], [
     ['#include <common>', `#include <common>
       uniform vec3 uShellCol;
@@ -262,8 +271,18 @@ function makeBudShellMaterial(patched, baseMat, finishId) {
       uniform float uSpeckleAmt;
       uniform float uGrainNormalStrength;
       uniform float uGrainAmp;
+      uniform sampler2D uStippleNormal;
+      uniform sampler2D uStippleRough;
+      uniform float uStippleStrength;
+      uniform float uStippleHas;
+      uniform float uStippleScale;
       varying float vOcc;
       varying vec3 vBudLocalPos;
+      varying vec3 vBudLocalN;
+      varying vec3 vBudAxisX;
+      varying vec3 vBudAxisY;
+      varying vec3 vBudAxisZ;
+      vec3 wf6TriW(vec3 n) { vec3 w = pow(abs(normalize(n)), vec3(4.0)); return w / max(w.x + w.y + w.z, 1e-5); }
       float wf6Hash31(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453123); }
       float wf6Noise3(vec3 p) {
         vec3 i = floor(p); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -293,8 +312,19 @@ function makeBudShellMaterial(patched, baseMat, finishId) {
       vec3 texMod = microGrain * mix(vec3(1.0), fleckMul * fineSpeck * dust, uSpeckleAmt);
       diffuseColor.rgb = uShellCol * mix(uAoMin, 1.0, smoothstep(0.22, 0.96, vOcc)) * texMod;`],
     ['#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-      float rg = wf6Noise3(vBudLocalPos * 22.0 + 13.1);
-      roughnessFactor = clamp(roughnessFactor + (rg - 0.5) * 0.08 + (1.0 - vOcc) * 0.06, 0.76, 0.96);`],
+      {
+        float rg = wf6Noise3(vBudLocalPos * 22.0 + 13.1);
+        float baseRough = clamp(0.40 + (rg - 0.5) * 0.04 + (1.0 - vOcc) * 0.03, 0.36, 0.44);
+        vec3 twR = wf6TriW(vBudLocalN);
+        float sr = 0.40;
+        if (uStippleHas > 0.5) {
+          sr = texture2D(uStippleRough, vBudLocalPos.zy * uStippleScale).g * twR.x
+             + texture2D(uStippleRough, vBudLocalPos.xz * uStippleScale).g * twR.y
+             + texture2D(uStippleRough, vBudLocalPos.xy * uStippleScale).g * twR.z;
+        }
+        float stippleK = clamp(uStippleStrength * 40.0, 0.0, 1.0);
+        roughnessFactor = clamp(mix(baseRough, clamp(sr + (rg - 0.5) * 0.02, 0.36, 0.44), uStippleHas * 0.45 * stippleK) + (1.0 - vOcc) * 0.02, 0.36, 0.44);
+      }`],
     ['#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       {
         vec3 dPosX = dFdx(-vViewPosition); vec3 dPosY = dFdy(-vViewPosition);
@@ -306,6 +336,20 @@ function makeBudShellMaterial(patched, baseMat, finishId) {
           float fDet = dot(dPosX, vR1);
           if (abs(fDet) > 1e-10) {
             normal = normalize(abs(fDet) * normal - (uGrainNormalStrength * grainFade * 0.19) * sign(fDet) * (dFdx(gh) * vR1 + dFdy(gh) * vR2));
+          }
+        }
+        float stippleFade = 1.0 - smoothstep(0.22, 0.95, pxFp);
+        if (uStippleHas > 0.5 && stippleFade > 0.01) {
+          vec3 twN = wf6TriW(vBudLocalN);
+          vec3 tnX = texture2D(uStippleNormal, vBudLocalPos.zy * uStippleScale).xyz * 2.0 - 1.0;
+          vec3 tnY = texture2D(uStippleNormal, vBudLocalPos.xz * uStippleScale).xyz * 2.0 - 1.0;
+          vec3 tnZ = texture2D(uStippleNormal, vBudLocalPos.xy * uStippleScale).xyz * 2.0 - 1.0;
+          vec3 nObjDelta = vec3(0.0, tnX.y, tnX.x) * twN.x + vec3(tnY.x, 0.0, tnY.y) * twN.y + vec3(tnZ.x, tnZ.y, 0.0) * twN.z;
+          float nLen = length(nObjDelta);
+          if (nLen > 1e-4) {
+            vec3 vDir = vBudAxisX * nObjDelta.x + vBudAxisY * nObjDelta.y + vBudAxisZ * nObjDelta.z;
+            float vLen = length(vDir);
+            if (vLen > 1e-5) normal = normalize(normal + (vDir / vLen) * (min(nLen, 1.0) * uStippleStrength * stippleFade));
           }
         }
       }`],
@@ -337,7 +381,7 @@ function makeFoamTipMaterial(patched, foamTex, finishId) {
       boreShadow = smoothstep(7.30, 4.15, vTipPos.y) * smoothstep(2.22, 1.76, radXZ);
       float collarAo = mix(0.56, 1.0, smoothstep(-1.10, 1.55, vTipPos.y));
       diffuseColor.rgb = mix(diffuseColor.rgb * (0.97 + pore * 0.09) * collarAo, vec3(0.036, 0.036, 0.040), boreShadow * 0.54);`],
-    ['#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(max(roughnessFactor, 0.93), 0.93, 0.995);'],
+    ['#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor, 0.72, 0.95);'],
   ]);
 }
 
@@ -696,7 +740,8 @@ export function buildWf6BudPair(patched, budGltfScene, specs, anchors, materialS
   const t0 = getBudTuning(initialFinish);
   const f0 = WF6_V2_FINISHES[initialFinish] || WF6_V2_FINISHES.black;
 
-  const budShell = makeBudShellMaterial(patched, materialSet?.body, initialFinish);
+  const stippleMaps = materialSet?.userData?.grainTextures || null;
+  const budShell = makeBudShellMaterial(patched, materialSet?.body, initialFinish, stippleMaps);
   const foamTip = makeFoamTipMaterial(patched, foamTipTex, initialFinish);
   const nozzleCollar = pm(new THREE.MeshPhysicalMaterial({
     name: 'WF6_NozzleCollar', color: new THREE.Color().setRGB(...t0.collarLin, THREE.LinearSRGBColorSpace),
@@ -706,7 +751,7 @@ export function buildWf6BudPair(patched, budGltfScene, specs, anchors, materialS
   const waxGuard = pm(new THREE.MeshStandardMaterial({ map: boreWaxTex, roughness: 0.82, metalness: 0.18, envMapIntensity: 0.35, side: THREE.DoubleSide }), 'wf6-v2-waxguard');
   const grille = pm(new THREE.MeshPhysicalMaterial({
     name: 'WF6_BudMicGrille', color: new THREE.Color(t0.grilleHex),
-    map: hexGrilleTex.map, normalMap: hexGrilleTex.normalMap, normalScale: new THREE.Vector2(0.95, 0.95),
+    map: hexGrilleTex.map, normalMap: hexGrilleTex.normalMap, normalScale: new THREE.Vector2(0.55, 0.55),
     roughnessMap: hexGrilleTex.roughnessMap, alphaMap: hexGrilleTex.alphaMap, alphaTest: 0.45,
     roughness: t0.grilleRough, metalness: t0.grilleMetal, specularIntensity: 0.85, envMapIntensity: t0.grilleEnv,
     side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
@@ -717,17 +762,19 @@ export function buildWf6BudPair(patched, budGltfScene, specs, anchors, materialS
     polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
   }), 'wf6-v2-grillerim');
   const chinVent = pm(new THREE.MeshStandardMaterial({
-    color: new THREE.Color(t0.chinHex), map: chinVentTex, normalMap: chinVentNormal, normalScale: new THREE.Vector2(1.35, 1.35),
+    color: new THREE.Color(t0.chinHex), map: chinVentTex, normalMap: chinVentNormal, normalScale: new THREE.Vector2(0.55, 0.55),
     transparent: true, opacity: t0.chinOpacity, alphaTest: 0.06, roughness: t0.chinRough, metalness: 0.04,
     envMapIntensity: t0.chinEnv, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3,
   }), 'wf6-v2-chinvent');
   const sideVent = pm(new THREE.MeshStandardMaterial({
-    color: new THREE.Color(t0.sideVentHex), map: sideVentTex, normalMap: sideVentNormal, normalScale: new THREE.Vector2(1.35, 1.35),
+    color: new THREE.Color(t0.sideVentHex), map: sideVentTex, normalMap: sideVentNormal, normalScale: new THREE.Vector2(0.55, 0.55),
     transparent: true, opacity: t0.sideVentOpacity, alphaTest: 0.06, roughness: t0.sideVentRough, metalness: 0.04,
     envMapIntensity: t0.sideVentEnv, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3,
   }), 'wf6-v2-sidevent');
   const sonyLogo = pm(new THREE.MeshStandardMaterial({
     color: new THREE.Color(t0.logoHex), map: sonyTex, transparent: true, alphaTest: 0.05,
+    normalMap: pinBrushTex.normalMap, normalScale: new THREE.Vector2(0.16, 0.16),
+    roughnessMap: pinBrushTex.roughnessMap,
     roughness: t0.logoRough, metalness: t0.logoMetal, envMapIntensity: t0.logoEnv,
     depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4,
   }), 'wf6-v2-bud-logo');
@@ -744,7 +791,7 @@ export function buildWf6BudPair(patched, budGltfScene, specs, anchors, materialS
   const badgeL = pm(new THREE.MeshStandardMaterial({ map: initialFinish === 'black' ? badgeLTexBlack : badgeLTexSilver, transparent: true, alphaTest: 0.04, roughness: 0.94, metalness: 0.0, envMapIntensity: 0.25, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3 }), 'wf6-v2-badge-l');
   const bronzePin = pm(new THREE.MeshPhysicalMaterial({
     color: new THREE.Color().setRGB(...t0.pinLin, THREE.LinearSRGBColorSpace),
-    roughness: 1.0, roughnessMap: pinBrushTex.roughnessMap, normalMap: pinBrushTex.normalMap, normalScale: new THREE.Vector2(0.42, 0.42),
+    roughness: 1.0, roughnessMap: pinBrushTex.roughnessMap, normalMap: pinBrushTex.normalMap, normalScale: new THREE.Vector2(0.18, 0.18),
     metalness: t0.pinMetal, specularIntensity: 0.62, envMapIntensity: t0.pinEnv,
   }), 'wf6-v2-bud-pin');
   const obsidianSensor = pm(new THREE.MeshPhysicalMaterial({
@@ -771,7 +818,9 @@ export function buildWf6BudPair(patched, budGltfScene, specs, anchors, materialS
     budShell.userData.uniforms.uSpeckleAmt.value = t.speckleAmt;
     budShell.userData.uniforms.uGrainNormalStrength.value = t.grainNormalStrength;
     budShell.userData.uniforms.uGrainAmp.value = t.grainAmp ?? 1.0;
-    budShell.roughness = t.shellRough; budShell.specularIntensity = t.shellSpec;
+    if (budShell.userData.uniforms.uStippleStrength) budShell.userData.uniforms.uStippleStrength.value = t.stippleStrength ?? 0.55;
+    budShell.roughness = t.shellRough; budShell.metalness = t.shellMetal; budShell.specularIntensity = t.shellSpec;
+    budShell.clearcoat = t.shellClearcoat ?? 0.0; budShell.clearcoatRoughness = t.shellClearcoatRough ?? 0.36;
     budShell.sheen = t.shellSheen; budShell.sheenRoughness = t.shellSheenRough;
     budShell.sheenColor.set(t.shellSheenHex); budShell.envMapIntensity = f.envIntensity;
 
@@ -810,7 +859,10 @@ export function buildWf6BudPair(patched, budGltfScene, specs, anchors, materialS
     budShell.userData.uniforms.uSpeckleAmt.value = lerp(b.speckleAmt, s.speckleAmt);
     budShell.userData.uniforms.uGrainNormalStrength.value = lerp(b.grainNormalStrength, s.grainNormalStrength);
     budShell.userData.uniforms.uGrainAmp.value = lerp(b.grainAmp, s.grainAmp);
+    if (budShell.userData.uniforms.uStippleStrength) budShell.userData.uniforms.uStippleStrength.value = lerp(b.stippleStrength ?? 0.55, s.stippleStrength ?? 0.55);
     budShell.roughness = lerp(b.shellRough, s.shellRough);
+    budShell.clearcoat = lerp(b.shellClearcoat ?? 0, s.shellClearcoat ?? 0);
+    budShell.clearcoatRoughness = lerp(b.shellClearcoatRough ?? 0.36, s.shellClearcoatRough ?? 0.36);
     budShell.sheen = lerp(b.shellSheen, s.shellSheen);
     lerpHex(budShell.sheenColor, b.shellSheenHex, s.shellSheenHex);
     lerpArr(foamTip.userData.uniforms.uTipCol.value, b.tipLin, s.tipLin);

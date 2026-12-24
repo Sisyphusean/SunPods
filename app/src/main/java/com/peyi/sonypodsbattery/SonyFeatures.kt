@@ -304,6 +304,28 @@ enum class NoiseCycle(val code: Int, val label: String, val short: String) {
     }
 }
 
+/** What a double or triple press of the NC/AMB button does, delivered over Sony's Service Link. */
+enum class QuickAccessAction(val label: String, val shortLabel: String = label) {
+    NONE("Off", "Off"),
+    ANNOUNCE_BATTERY("Announce Battery Level", "Battery"),
+    TOGGLE_CONNECTION_PRIORITY("Connection Priority", "Priority"),
+    SWITCH_TO_LE_AUDIO("Switch to LE Audio", "LE Audio"),
+    CYCLE_NOISE_CONTROL("Cycle Noise Control", "Noise Control"),
+    ANNOUNCE_TIME("Announce Time", "Time"),
+    TOGGLE_SPEAK_TO_CHAT("Speak-to-Chat", "Speak-to-Chat"),
+    TOGGLE_MULTIPOINT("Multipoint", "Multipoint"),
+    FIND_MY_PHONE("Find My Phone", "Find Phone"),
+    LAUNCH_APP("Open an App…", "Open App");
+
+    companion object {
+        fun fromName(value: String?): QuickAccessAction = entries.firstOrNull { it.name == value } ?: NONE
+
+        /** The choices to offer for [model]: Switch to LE Audio only on models that support it. */
+        fun options(model: EarbudModel): List<QuickAccessAction> =
+            entries.filter { it != SWITCH_TO_LE_AUDIO || model.supportsLeAudio }
+    }
+}
+
 /**
  * A "general setting": an on/off switch the earbuds describe themselves (Sony's GS slots 1 to 4).
  * On the XM5 these carry things like multipoint and hearing your own voice on calls.
@@ -363,6 +385,17 @@ data class DeviceSettings(
     /** The earbuds switch between connected devices by themselves. null if they don't offer it. */
     val autoSwitch: Boolean? = null,
     val noiseCycle: NoiseCycle? = null,
+    /** Quick Access shortcuts sent over BLE Service Link when the NC/AMB button is double/triple tapped. */
+    val quickAccessDouble: QuickAccessAction = QuickAccessAction.NONE,
+    val quickAccessTriple: QuickAccessAction = QuickAccessAction.NONE,
+    /** Target package name per slot when assigned to [QuickAccessAction.LAUNCH_APP]. */
+    val quickAccessDoubleApp: String? = null,
+    val quickAccessTripleApp: String? = null,
+    /** The Quick Access function byte assigned to each tap slot, from `f7 0d` (e.g. 0x07 maps to 0x0007 events). */
+    val quickAccessDoubleId: Int? = null,
+    val quickAccessTripleId: Int? = null,
+    /** Service Link (`b7 10`): true = on (inverted OnOffSettingValue: 00 on, 01 off). */
+    val serviceLinkOn: Boolean? = null,
     /** null until the slots have been probed once; empty means the earbuds offer none. */
     val general: List<GeneralSetting>? = null,
     val promptsOn: Boolean? = null,
@@ -443,6 +476,8 @@ internal enum class Feature(val test: (SupportedFunctions) -> Boolean, val v1: (
     /** Headphones: the NC/AMB button's cycle (instead of a touch control's). v1 has no such setting. */
     NC_AMB_BUTTON({ it.has1(Fn.NC_AMB_SELECT) }),
     VOLUME_PROTECTION({ it.has2(Fn.T2_SAFE_VOLUME) }),
+    /** Quick Access shortcuts (FT 0xfd) and the BLE Service Link that delivers their taps. */
+    QUICK_ACCESS({ it.has1(Fn.QUICK_ACCESS) }),
 }
 
 /**
@@ -570,6 +605,7 @@ internal object SonyFeatures {
         if (r.has(Feature.HEAD_GESTURES)) r = readHeadGestures(s, r)
         if (r.has(Feature.AUTO_SWITCH)) r = readAutoSwitch(s, r)
         if (r.has(Feature.TOUCH) || r.has(Feature.NC_AMB_BUTTON)) r = readNoiseCycle(s, r)
+        if (r.has(Feature.QUICK_ACCESS)) r = readQuickAccess(s, r)
         r = readGeneral(s, r)
         if (r.has(Feature.VOICE_PROMPTS)) r = readPrompts(s, r)
         r = if (r.has(Feature.LE_AUDIO_SWITCH)) readLeMode(s, r) else r.copy(leModeSupported = false)
@@ -922,6 +958,21 @@ internal object SonyFeatures {
         return readNoiseCycle(s, if (ok) r.copy(noiseCycle = cycle) else r)
     }
 
+    // Quick Access (FT 0xfd, type 0d) and Service Link (FT 0xb2, type 10):
+    //   capability f0 0d -> f1 0d key type n {action default m b1..bm}*n
+    //   slots      f6 0d -> f7 0d n b1..bn; SET f8 0d n b1..bn (one function byte per tap slot)
+    //   Service Link b6 10 -> b7 10 onoff; SET b8 10 onoff (OnOffSettingValue is inverted: 00 on, 01 off)
+    private fun readQuickAccess(s: SonyBatteryClient.SonySession, r: DeviceSettings): DeviceSettings {
+        var next = r
+        val slots = QuickAccessMdr.readSlots(s)
+        if (slots != null) {
+            if (slots.size >= 2) next = next.copy(quickAccessDoubleId = slots[0], quickAccessTripleId = slots[1])
+            else if (slots.size == 1) next = next.copy(quickAccessDoubleId = slots[0])
+        }
+        QuickAccessMdr.readServiceLink(s)?.let { next = next.copy(serviceLinkOn = it) }
+        return next
+    }
+
     // ---- writers (each returns settings re-read from the earbuds) ----
 
     fun setEqPreset(s: SonyBatteryClient.SonySession, r: DeviceSettings, preset: EqPreset): DeviceSettings =
@@ -1092,11 +1143,184 @@ internal object SonyFeatures {
     private fun hex(p: ByteArray) = p.joinToString("") { "%02x".format(it.toInt() and 0xff) }
 }
 
+/**
+ * MDR side of Quick Access and Service Link (see docs/protocol/nc_button_service_link_ble.md):
+ * MDR configures the two Quick Access slots (FT 0xfd, type 0d) and switches Service Link on
+ * (FT 0xb2, type 10). The primary slot uses `0x01` (Spotify Tap) and the secondary slot prefers
+ * `0x0C` (YouTube Music) so both Double and Triple Tap run over Classic RFCOMM with zero BLE
+ * pairing; other IDs fall back to BLE Service Link.
+ */
+internal object QuickAccessMdr {
+    const val SPOTIFY = 0x01
+    const val AMAZON_MUSIC = 0x03
+    const val QQ_MUSIC = 0x07
+    const val YOUTUBE_MUSIC = 0x0C
+    const val NONE = 0x00
+
+    /** Picked from the device's `f1 0d` supported bytes, or this list if it offers none. */
+    val FALLBACK_FUNCTIONS = listOf(SPOTIFY, YOUTUBE_MUSIC, QQ_MUSIC, AMAZON_MUSIC, 0x06, 0x04, 0x02)
+
+    /** Secondary service IDs preferred when both tap slots are assigned (`0x0C` RFCOMM before GATT IDs). */
+    private val PREFERRED_SECONDARY = listOf(YOUTUBE_MUSIC, QQ_MUSIC, AMAZON_MUSIC, 0x06, 0x04, 0x02)
+
+    fun capabilityFrame(): ByteArray = byteArrayOf(0xf0.toByte(), 0x0d)
+    fun slotsGetFrame(): ByteArray = byteArrayOf(0xf6.toByte(), 0x0d)
+    fun quickAccessSetFrame(doubleId: Int, tripleId: Int): ByteArray =
+        byteArrayOf(0xf8.toByte(), 0x0d, 0x02, doubleId.toByte(), tripleId.toByte())
+
+    fun serviceLinkGetFrame(): ByteArray = byteArrayOf(0xb6.toByte(), 0x10)
+    /** OnOffSettingValue is inverted: 00 = on, 01 = off. */
+    fun serviceLinkSetFrame(on: Boolean): ByteArray =
+        byteArrayOf(0xb8.toByte(), 0x10, if (on) 0x00 else 0x01)
+
+    /** Parses `f1 0d key type n {action default m b1..bm}*n` into all offered function bytes. */
+    fun parseCapability(p: ByteArray?): List<Int>? {
+        if (p == null || p.size < 5) return null
+        if ((p[0].toInt() and 0xff) != 0xf1 || (p[1].toInt() and 0xff) != 0x0d) return null
+        val entries = p[4].toInt() and 0xff
+        var i = 5
+        val functions = mutableListOf<Int>()
+        repeat(entries) {
+            if (i + 3 > p.size) return null
+            val count = p[i + 2].toInt() and 0xff
+            i += 3
+            if (i + count > p.size) return null
+            repeat(count) {
+                functions += p[i].toInt() and 0xff
+                i++
+            }
+        }
+        return functions.distinct()
+    }
+
+    /** Parses `f7 0d n b1..bn` (one function byte per tap slot). */
+    fun parseSlots(p: ByteArray?): List<Int>? {
+        if (p == null || p.size < 3) return null
+        if ((p[0].toInt() and 0xff) != 0xf7 || (p[1].toInt() and 0xff) != 0x0d) return null
+        val n = p[2].toInt() and 0xff
+        if (p.size < 3 + n) return null
+        return (0 until n).map { p[3 + it].toInt() and 0xff }
+    }
+
+    /** Parses `b7 10 onoff` into true = Service Link on (inverted 00 = on). */
+    fun parseServiceLink(p: ByteArray?): Boolean? {
+        if (p == null || p.size < 3) return null
+        if ((p[0].toInt() and 0xff) != 0xb7 || (p[1].toInt() and 0xff) != 0x10) return null
+        return when (p[2].toInt() and 0xff) {
+            0x00 -> true
+            0x01 -> false
+            else -> null
+        }
+    }
+
+    /**
+     * Picks two distinct Quick Access function bytes preferring `0x01` (Spotify Tap, Classic RFCOMM)
+     * for the primary active slot and `0x0C` (YouTube Music, Classic RFCOMM) for the secondary slot
+     * so both Double and Triple Tap run over Classic RFCOMM with zero BLE pairing. If Double Tap is
+     * assigned, Double Tap gets `0x01`; if only Triple Tap is assigned, Triple Tap gets `0x01`.
+     * When `0x0C` is unavailable in the device capability list, falls back to GATT IDs (`0x07`,
+     * `0x03`, `0x06`, `0x04`, `0x02`).
+     */
+    fun selectFunctionPair(
+        supported: List<Int>?,
+        current: List<Int> = emptyList(),
+        doubleAssigned: Boolean = true,
+        tripleAssigned: Boolean = true
+    ): Pair<Int, Int> {
+        val base = supported?.filter { it != NONE }?.distinct()?.takeIf { it.isNotEmpty() } ?: FALLBACK_FUNCTIONS
+        val primary = if (SPOTIFY in base) SPOTIFY
+        else (PREFERRED_SECONDARY.firstOrNull { it in base } ?: base.first())
+        val secondaryCandidates = (
+            PREFERRED_SECONDARY.filter { it in base } +
+                base.filter { it != primary && it !in PREFERRED_SECONDARY } +
+                FALLBACK_FUNCTIONS
+            ).filter { it != primary }.distinct()
+        val used = current.toSet()
+        val secondary = if (YOUTUBE_MUSIC in secondaryCandidates && YOUTUBE_MUSIC in base) {
+            YOUTUBE_MUSIC
+        } else {
+            secondaryCandidates.firstOrNull { it !in used }
+                ?: secondaryCandidates.firstOrNull()
+                ?: NONE
+        }
+        return if (!doubleAssigned && tripleAssigned) secondary to primary else primary to secondary
+    }
+
+    fun readCapability(s: SonyBatteryClient.SonySession): List<Int>? =
+        s.request(capabilityFrame(), timeoutMs = 700)?.let(::parseCapability)?.takeIf { it.isNotEmpty() }
+
+    fun readSlots(s: SonyBatteryClient.SonySession): List<Int>? =
+        s.request(slotsGetFrame(), timeoutMs = 700)?.let(::parseSlots)
+
+    fun readServiceLink(s: SonyBatteryClient.SonySession): Boolean? =
+        s.request(serviceLinkGetFrame(), timeoutMs = 700)?.let(::parseServiceLink)
+
+    /**
+     * Applies the user's double/triple tap actions: chooses the two service IDs, writes both slots
+     * with `f8 0d 02 <double> <triple>`, and turns Service Link on. With both actions Off it clears
+     * the slots and turns Service Link off.
+     */
+    fun apply(
+        s: SonyBatteryClient.SonySession,
+        r: DeviceSettings,
+        doubleAction: QuickAccessAction,
+        tripleAction: QuickAccessAction
+    ): DeviceSettings {
+        if (s.v1) return r
+        if (doubleAction == QuickAccessAction.NONE && tripleAction == QuickAccessAction.NONE) {
+            s.command(quickAccessSetFrame(NONE, NONE))
+            s.command(serviceLinkSetFrame(false))
+            return r.copy(
+                quickAccessDouble = QuickAccessAction.NONE,
+                quickAccessTriple = QuickAccessAction.NONE,
+                quickAccessDoubleId = null,
+                quickAccessTripleId = null,
+                serviceLinkOn = readServiceLink(s) ?: false
+            )
+        }
+        val current = readSlots(s).orEmpty()
+        val supported = readCapability(s)
+        val (doubleId, tripleId) = selectFunctionPair(
+            supported = supported,
+            current = current,
+            doubleAssigned = doubleAction != QuickAccessAction.NONE,
+            tripleAssigned = tripleAction != QuickAccessAction.NONE
+        )
+        if (!s.command(quickAccessSetFrame(doubleId, tripleId))) {
+            throw EarbudsUnavailableException("Couldn't change Quick Access on your ${EarbudModel.active.noun}.")
+        }
+        val serviceLinkSet = s.command(serviceLinkSetFrame(true))
+        val slots = readSlots(s)
+        return r.copy(
+            quickAccessDouble = doubleAction,
+            quickAccessTriple = tripleAction,
+            quickAccessDoubleId = slots?.getOrNull(0) ?: doubleId,
+            quickAccessTripleId = slots?.getOrNull(1) ?: tripleId,
+            serviceLinkOn = readServiceLink(s) ?: serviceLinkSet
+        )
+    }
+}
+
 object SettingsStore {
     private const val PREFS = "device_settings"
     private const val KEY = "json"
 
-    private fun prefs(context: Context, deviceId: String? = null) =
+    internal fun quickAccessFields(s: DeviceSettings): Map<String, String> = buildMap {
+        put("qaD", s.quickAccessDouble.name)
+        put("qaT", s.quickAccessTriple.name)
+        s.quickAccessDoubleApp?.takeIf { it.isNotBlank() }?.let { put("qaDApp", it) }
+        s.quickAccessTripleApp?.takeIf { it.isNotBlank() }?.let { put("qaTApp", it) }
+    }
+
+    internal fun applyQuickAccessFields(base: DeviceSettings, fields: Map<String, String?>): DeviceSettings =
+        base.copy(
+            quickAccessDouble = QuickAccessAction.fromName(fields["qaD"]),
+            quickAccessTriple = QuickAccessAction.fromName(fields["qaT"]),
+            quickAccessDoubleApp = fields["qaDApp"]?.takeIf { it.isNotBlank() },
+            quickAccessTripleApp = fields["qaTApp"]?.takeIf { it.isNotBlank() }
+        )
+
+    internal fun prefs(context: Context, deviceId: String? = null) =
         context.getSharedPreferences(SavedDevices.prefsName(context, PREFS, deviceId), Context.MODE_PRIVATE)
 
     fun clear(context: Context, commit: Boolean = false, deviceId: String? = null) {
@@ -1133,6 +1357,13 @@ object SettingsStore {
                 autoOffOptions = if (o.has("aoOpts")) o.getJSONArray("aoOpts").let { a -> (0 until a.length()).map(a::getInt) } else null,
                 touchLeft = TouchFunction.from(int("tl")), touchRight = TouchFunction.from(int("tr")), touchCap = str("tcap"), headGestures = bool("hg"), autoSwitch = bool("asw"),
                 noiseCycle = NoiseCycle.from(int("cycle")),
+                quickAccessDouble = QuickAccessAction.fromName(str("qaD")),
+                quickAccessTriple = QuickAccessAction.fromName(str("qaT")),
+                quickAccessDoubleApp = str("qaDApp")?.takeIf { it.isNotBlank() },
+                quickAccessTripleApp = str("qaTApp")?.takeIf { it.isNotBlank() },
+                quickAccessDoubleId = int("qaDid"),
+                quickAccessTripleId = int("qaTid"),
+                serviceLinkOn = bool("slOn"),
                 general = if (o.has("gs")) o.getJSONArray("gs").let { a ->
                     (0 until a.length()).map { i ->
                         val g = a.getJSONObject(i)
@@ -1187,6 +1418,10 @@ object SettingsStore {
         s.headGestures?.let { o.put("hg", it) }
         s.autoSwitch?.let { o.put("asw", it) }
         s.noiseCycle?.let { o.put("cycle", it.code) }
+        quickAccessFields(s).forEach { (k, v) -> o.put(k, v) }
+        s.quickAccessDoubleId?.let { o.put("qaDid", it) }
+        s.quickAccessTripleId?.let { o.put("qaTid", it) }
+        s.serviceLinkOn?.let { o.put("slOn", it) }
         s.general?.let { list ->
             o.put("gs", org.json.JSONArray().also { a ->
                 list.forEach { g -> a.put(JSONObject().put("slot", g.slot).put("key", g.key).also { j -> g.on?.let { j.put("on", it) } }) }

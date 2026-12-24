@@ -3,8 +3,8 @@
 Usage:
   python pack_v2_webp.py pack --raw-dir <dir> [--repo <path>] [--only turntable,drawables,clips]
                               [--q-tt 82] [--q-pair 82] [--q-small 84]
-                              [--q-open 70] [--q-anim-pair 68] [--alpha-q-still 88] [--alpha-q-clip 80]
-                              [--replace-nodpi]
+                              [--q-open 76] [--q-anim-pair 74] [--alpha-q-still 88] [--alpha-q-clip 92]
+                              [--max-clip-kb 900] [--replace-nodpi]
   python pack_v2_webp.py verify [--repo <path>] [--baseline <json>] [--sheet <png>]
 """
 
@@ -14,13 +14,17 @@ import argparse
 import glob
 import json
 import os
+import shutil
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw
 
 DEFAULT_REPO = Path(r"C:\Users\peyio\Documents\SonyPodsBattery")
+CLIP_OUT_SZ = 512  # animated WebP onboarding clips (2x SSAA from 1024px raw frames)
 
 # Exact 21 turntable files (assets/turntable/*.webp)
 TURNTABLE_SPECS: list[tuple[str, str, str]] = [
@@ -89,24 +93,25 @@ def build_drawable_specs() -> list[tuple[str, str, str, str, tuple[int, int], tu
 
 DRAWABLE_SPECS = build_drawable_specs()
 
-# Exact 16 animated WebP clips: (raw_folder, out_filename, kind, expected_frames, duration_ms)
+# Exact 16 animated WebP clips at smooth 24 fps (42 ms/frame):
+# open = 96 frames (~4.03 s), pair = 132 frames (~5.54 s).
 CLIP_SPECS: list[tuple[str, str, str, int, int]] = [
-    ("xm5_open_black", "anim_open.webp", "open", 32, 78),
-    ("xm5_pair_black", "anim_pair.webp", "pair", 44, 83),
-    ("xm5_pair_silver", "anim_pair_silver.webp", "pair", 44, 83),
-    ("xm5_pair_pink", "anim_pair_pink.webp", "pair", 44, 83),
-    ("c710n_open_black", "c710n_anim_open_black.webp", "open", 32, 78),
-    ("c710n_pair_black", "c710n_anim_pair_black.webp", "pair", 44, 83),
-    ("wf1000xm4_open_black", "wf1000xm4_anim_open_black.webp", "open", 32, 78),
-    ("wf1000xm4_pair_black", "wf1000xm4_anim_pair_black.webp", "pair", 44, 83),
-    ("wf1000xm6_open_black", "wf1000xm6_anim_open_black.webp", "open", 32, 78),
-    ("wf1000xm6_pair_black", "wf1000xm6_anim_pair_black.webp", "pair", 44, 83),
-    ("wh1000xm4_open_black", "wh1000xm4_anim_open_black.webp", "open", 32, 78),
-    ("wh1000xm4_pair_black", "wh1000xm4_anim_pair_black.webp", "pair", 44, 83),
-    ("wh1000xm5_open_black", "wh1000xm5_anim_open_black.webp", "open", 32, 78),
-    ("wh1000xm5_pair_black", "wh1000xm5_anim_pair_black.webp", "pair", 44, 83),
-    ("wh1000xm6_open_black", "wh1000xm6_anim_open_black.webp", "open", 32, 78),
-    ("wh1000xm6_pair_black", "wh1000xm6_anim_pair_black.webp", "pair", 44, 83),
+    ("xm5_open_black", "anim_open.webp", "open", 96, 42),
+    ("xm5_pair_black", "anim_pair.webp", "pair", 132, 42),
+    ("xm5_pair_silver", "anim_pair_silver.webp", "pair", 132, 42),
+    ("xm5_pair_pink", "anim_pair_pink.webp", "pair", 132, 42),
+    ("c710n_open_black", "c710n_anim_open_black.webp", "open", 96, 42),
+    ("c710n_pair_black", "c710n_anim_pair_black.webp", "pair", 132, 42),
+    ("wf1000xm4_open_black", "wf1000xm4_anim_open_black.webp", "open", 96, 42),
+    ("wf1000xm4_pair_black", "wf1000xm4_anim_pair_black.webp", "pair", 132, 42),
+    ("wf1000xm6_open_black", "wf1000xm6_anim_open_black.webp", "open", 96, 42),
+    ("wf1000xm6_pair_black", "wf1000xm6_anim_pair_black.webp", "pair", 132, 42),
+    ("wh1000xm4_open_black", "wh1000xm4_anim_open_black.webp", "open", 96, 42),
+    ("wh1000xm4_pair_black", "wh1000xm4_anim_pair_black.webp", "pair", 132, 42),
+    ("wh1000xm5_open_black", "wh1000xm5_anim_open_black.webp", "open", 96, 42),
+    ("wh1000xm5_pair_black", "wh1000xm5_anim_pair_black.webp", "pair", 132, 42),
+    ("wh1000xm6_open_black", "wh1000xm6_anim_open_black.webp", "open", 96, 42),
+    ("wh1000xm6_pair_black", "wh1000xm6_anim_pair_black.webp", "pair", 132, 42),
 ]
 
 
@@ -211,7 +216,79 @@ def pack_drawables(raw_dir: Path, repo: Path, q_pair: int, q_small: int, alpha_q
     return total
 
 
+def _find_magick() -> str | None:
+    exe = shutil.which("magick")
+    if exe:
+        return exe
+    for pattern in (
+        r"C:\Program Files\ImageMagick-*\magick.exe",
+        r"C:\Program Files (x86)\ImageMagick-*\magick.exe",
+    ):
+        hits = sorted(glob.glob(pattern))
+        if hits:
+            return hits[-1]
+    return None
+
+
+MAGICK_EXE = _find_magick()
+
+
+def patch_anmf_durations(raw: bytes, base_ms: int, target_ms: int) -> bytes:
+    """Rewrite each ANMF frame duration from base_ms ticks to target_ms ticks.
+
+    ImageMagick's animated WebP writer steps delays in 1/100 s ticks, so a 24 fps
+    clip is encoded at 40 ms/frame and then patched to exact 42 ms/frame here.
+    """
+    buf = bytearray(raw)
+    idx = buf.find(b"ANMF")
+    count = 0
+    while idx != -1:
+        if idx + 23 > len(buf):
+            raise ValueError("truncated ANMF chunk")
+        dur = int.from_bytes(buf[idx + 20 : idx + 23], "little")
+        units = max(1, round(dur / base_ms))
+        new_dur = units * target_ms
+        if new_dur > 0xFFFFFF:
+            raise ValueError(f"ANMF duration overflow: {new_dur}")
+        buf[idx + 20 : idx + 23] = new_dur.to_bytes(3, "little")
+        count += 1
+        idx = buf.find(b"ANMF", idx + 4)
+    if count == 0:
+        raise ValueError("no ANMF frames in encoded WebP")
+    return bytes(buf)
+
+
 def encode_clip(frames: list[Image.Image], dst: Path, duration_ms: int, q: int, alpha_q: int, method: int = 4) -> int:
+    if MAGICK_EXE:
+        # ImageMagick exposes libwebp's lossy alpha-quality option for animations,
+        # which Pillow's animated save path ignores (keeping alpha lossless and ~40% larger).
+        base_ms = 40  # `-set delay 4` = 4/100 s per frame, patched to exact duration_ms below
+        with tempfile.TemporaryDirectory(prefix="sunpods-webp-") as td:
+            paths = []
+            for i, fr in enumerate(frames):
+                p = os.path.join(td, f"f{i:04d}.png")
+                fr.save(p, format="PNG", compress_level=1)
+                paths.append(p)
+            cmd = [
+                MAGICK_EXE,
+                *paths,
+                "-set", "delay", str(base_ms // 10),
+                "-loop", "0",
+                "-quality", str(q),
+                "-define", f"webp:alpha-quality={alpha_q}",
+                "-define", "webp:alpha-compression=1",
+                "-define", f"webp:method={method}",
+                str(dst),
+            ]
+            subprocess.run(cmd, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        raw = dst.read_bytes()
+        patched = patch_anmf_durations(raw, base_ms, duration_ms)
+        durs = parse_anmf_durations(patched)
+        exp_total = len(frames) * duration_ms
+        if sum(durs) != exp_total:
+            raise ValueError(f"{dst.name}: patched duration {sum(durs)}ms != expected {exp_total}ms")
+        dst.write_bytes(patched)
+        return dst.stat().st_size
     frames[0].save(
         dst,
         format="WEBP",
@@ -226,6 +303,17 @@ def encode_clip(frames: list[Image.Image], dst: Path, duration_ms: int, q: int, 
         allow_mixed=False,
     )
     return dst.stat().st_size
+
+
+def center_horizontal(im: Image.Image) -> Image.Image:
+    im = im.convert("RGBA")
+    x0, _, x1, _ = tight_bbox(im)
+    shift_x = round(im.width / 2.0 - (x0 + x1) / 2.0)
+    if shift_x == 0:
+        return im
+    out = Image.new("RGBA", im.size, (0, 0, 0, 0))
+    out.alpha_composite(im, (shift_x, 0))
+    return out
 
 
 def pack_clips(
@@ -246,7 +334,7 @@ def pack_clips(
             raise FileNotFoundError(f"Missing clip frames in {src_dir}")
         if len(files) != expected_n:
             raise ValueError(f"{folder}: expected {expected_n} frames, got {len(files)}")
-        frames = [premul_resize(Image.open(f), (360, 360)) for f in files]
+        frames = [premul_resize(center_horizontal(Image.open(f)), (CLIP_OUT_SZ, CLIP_OUT_SZ)) for f in files]
         first_a = np.asarray(frames[0], dtype=np.float32)
         last_a = np.asarray(frames[-1], dtype=np.float32)
         loop_diff = float(np.abs(first_a - last_a).mean())
@@ -257,16 +345,19 @@ def pack_clips(
                 clipped += 1
         dst = dst_dir / fname
         q = q_open if kind == "open" else q_pair
-        sz = encode_clip(frames, dst, dur_ms, q, alpha_q, method=4)
-        # Gentle adaptive fallback only if a busy clip exceeds the hard KB ceiling
-        while sz > max_clip_kb * 1024 and q > 52:
-            q -= 6
-            sz = encode_clip(frames, dst, dur_ms, q, max(68, alpha_q - 6), method=4)
+        qa = alpha_q
+        sz = encode_clip(frames, dst, dur_ms, q, qa, method=4)
+        # Gentle adaptive fallback only if a busy clip exceeds the KB ceiling;
+        # keep quality and alpha high so hard clips never turn blurry or jagged.
+        while sz > max_clip_kb * 1024 and q > 60:
+            q -= 4
+            qa = max(88, qa - 2)
+            sz = encode_clip(frames, dst, dur_ms, q, qa, method=4)
         total += sz
         raw_bytes = dst.read_bytes()
         anmf = parse_anmf_durations(raw_bytes)
         print(
-            f"RAW {fname:<32s} {len(frames):2d}f@{dur_ms}ms  q={q}  {sz/1024:5.1f} KB  "
+            f"RAW {fname:<32s} {len(frames):2d}f@{dur_ms}ms  q={q} aq={qa}  {sz/1024:5.1f} KB  "
             f"clipped={clipped} loop_diff={loop_diff:.2f} anmf={len(anmf)}"
         )
     print(f"--> Raw clips total: {len(CLIP_SPECS)} files, {total/1048576:.3f} MB")
@@ -338,9 +429,9 @@ def build_contact_sheet(repo: Path, sheet_path: Path) -> None:
             fr = im.convert("RGBA").copy()
             paste_rgba(fr, 16 + j * (tw3 + 8), y + 22, tw3, 215, bg, f"f{fi_c}/{im.n_frames}")
 
-    clip_row(508, "CLIP: anim_open.webp (XM5 Black Open - 32f @ 78ms)", "anim_open.webp", [0, 5, 10, 14, 18, 22, 27, 31], dark_bg)
-    clip_row(762, "CLIP: wf1000xm4_anim_pair_black.webp (44f @ 83ms - lift, touch hold, pulse)", "wf1000xm4_anim_pair_black.webp", [0, 8, 15, 22, 28, 34, 38, 43], dark_bg)
-    clip_row(1016, "CLIP: wh1000xm6_anim_pair_black.webp (44f @ 83ms - button hold, blue LED flash)", "wh1000xm6_anim_pair_black.webp", [0, 6, 14, 22, 29, 32, 35, 43], light_bg)
+    clip_row(508, "CLIP: anim_open.webp (XM5 Black Open - 96f @ 42ms / 24 fps)", "anim_open.webp", [0, 12, 24, 40, 52, 62, 78, 92], dark_bg)
+    clip_row(762, "CLIP: wf1000xm4_anim_pair_black.webp (132f @ 42ms - lift, touch hold, pulse)", "wf1000xm4_anim_pair_black.webp", [0, 18, 38, 58, 72, 88, 95, 120], dark_bg)
+    clip_row(1016, "CLIP: wh1000xm6_anim_pair_black.webp (132f @ 42ms - button hold, blue LED flash)", "wh1000xm6_anim_pair_black.webp", [0, 16, 34, 50, 74, 86, 96, 124], light_bg)
 
     sheet_path.parent.mkdir(parents=True, exist_ok=True)
     sheet.convert("RGB").save(sheet_path, optimize=True)
@@ -403,7 +494,7 @@ def verify(repo: Path, baseline_path: Path | None, sheet_path: Path | None) -> N
             # libwebp coalesces consecutive identical hold frames into longer ANMF durations.
             if (
                 im.format != "WEBP"
-                or im.size != (360, 360)
+                or im.size != (CLIP_OUT_SZ, CLIP_OUT_SZ)
                 or im.n_frames != len(anmf)
                 or im.n_frames < max(16, exp_n // 2)
                 or im.n_frames > exp_n
@@ -456,11 +547,11 @@ def main() -> None:
     pk.add_argument("--q-tt", type=int, default=82)
     pk.add_argument("--q-pair", type=int, default=82)
     pk.add_argument("--q-small", type=int, default=84)
-    pk.add_argument("--q-open", type=int, default=70)
-    pk.add_argument("--q-anim-pair", type=int, default=68)
+    pk.add_argument("--q-open", type=int, default=76)
+    pk.add_argument("--q-anim-pair", type=int, default=74)
     pk.add_argument("--alpha-q-still", type=int, default=88)
-    pk.add_argument("--alpha-q-clip", type=int, default=80)
-    pk.add_argument("--max-clip-kb", type=int, default=260)
+    pk.add_argument("--alpha-q-clip", type=int, default=92)
+    pk.add_argument("--max-clip-kb", type=int, default=900)
     pk.add_argument("--replace-nodpi", action="store_true")
 
     vf = sub.add_parser("verify")

@@ -137,9 +137,12 @@ internal fun SolarHero(
     device: String = "xm5",
     animateEntrance: Boolean = false,
     onEntrancePlayed: () -> Unit = {},
+    /** Demo-only override for the pack/unpack pose: true closed, false open, null follows [connected]. */
+    caseOverride: Boolean? = null,
     onCycle: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
+    val packed = caseOverride ?: !connected
     val glow by animateFloatAsState(
         when {
             !connected -> 0.08f
@@ -164,13 +167,15 @@ internal fun SolarHero(
 
     val reduceMotion = rememberReduceMotion()
     // Keep full opacity while playUnpack()/playPack() is in flight, and gate taps until unpacked.
-    var prevConnected by remember { mutableStateOf(connected) }
+    var prevPacked by remember { mutableStateOf(packed) }
     var settling by remember { mutableStateOf(connected && animateEntrance && !reduceMotion) }
-    LaunchedEffect(connected, reduceMotion) {
-        if (connected != prevConnected) {
-            prevConnected = connected
+    LaunchedEffect(packed, reduceMotion) {
+        if (packed != prevPacked) {
+            prevPacked = packed
             settling = !reduceMotion
         }
+    }
+    LaunchedEffect(packed, settling) {
         // Fallback timeout in case the WebView pauses mid-animation before reporting unpacked()/packed().
         if (settling) {
             delay(4_200)
@@ -225,12 +230,12 @@ internal fun SolarHero(
             Hero3D(
                 device = device,
                 color = color,
-                caseProgress = if (connected) 0f else 1f,
+                caseProgress = if (packed) 1f else 0f,
                 animateEntrance = animateEntrance,
                 onEntrancePlayed = onEntrancePlayed,
-                onUnpacked = { if (connected) settling = false },
-                onPacked = { if (!connected) settling = false },
-                onTap = if (connected && !settling) onCycle else null,
+                onUnpacked = { if (!packed) settling = false },
+                onPacked = { if (packed) settling = false },
+                onTap = if (!packed && !settling) onCycle else null,
                 modifier = heroLayer
             )
         }

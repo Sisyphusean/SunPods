@@ -45,7 +45,12 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.RequestMultiplePermissions()
     ) {
         hasPermission = hasBluetoothPermission()
-        if (!onboarding && hasPermission) vm.refreshAll()
+        if (!onboarding && hasPermission) {
+            vm.refreshAll()
+            if (Build.VERSION.SDK_INT >= 31 &&
+                checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED
+            ) ServiceLinkManager.sync(this)
+        }
         BackgroundAccess.askOnce(this)
     }
 
@@ -187,7 +192,10 @@ class MainActivity : ComponentActivity() {
         vm.reloadCached()
         if (SpokenNotificationStore.enabled(this)) NotificationBridge.syncConfigAsync(this)
         vm.checkUpdates()
-        if (!onboarding && hasPermission) vm.refreshIfStale()
+        if (!onboarding && hasPermission) {
+            vm.refreshIfStale()
+            ServiceLinkManager.sync(this)
+        }
         StartupLog.mark("resume done")
     }
 
@@ -203,7 +211,14 @@ class MainActivity : ComponentActivity() {
 
     private fun askForPermissions() {
         val wanted = buildList {
-            if (Build.VERSION.SDK_INT >= 31) add(Manifest.permission.BLUETOOTH_CONNECT)
+            if (Build.VERSION.SDK_INT >= 31) {
+                if (checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+                    add(Manifest.permission.BLUETOOTH_CONNECT)
+                }
+                if (checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) != PackageManager.PERMISSION_GRANTED) {
+                    add(Manifest.permission.BLUETOOTH_SCAN)
+                }
+            }
             if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
         }
         if (wanted.isEmpty()) {

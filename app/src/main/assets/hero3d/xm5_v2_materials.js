@@ -17,200 +17,232 @@ const TEX_CAP = Math.min(
 const XM5_TUNING = {
   black: {
     id: 'black',
-    glossLin: [0.0072, 0.0074, 0.0078],
-    glossRough: 0.070,
+    // Deep velvety matte black under the Astra 5-softbox dome (gloss black accent body rim, satin faceplate)
+    glossLin: [0.006, 0.0065, 0.0075],
+    glossRough: 0.125,
     glossSpec: 0.50,
-    glossClearcoat: 0.94,
-    glossClearcoatRough: 0.058,
-    glossEnv: 1.24,
-    // Dual-finish +8 L* matte touch faceplate vs piano-gloss body (neutral carbon, zero blue cast)
-    satinLin: [0.052, 0.053, 0.054],
-    satinRough: 0.78,
+    glossClearcoat: 0.80,
+    glossClearcoatRough: 0.10,
+    glossEnv: 1.05,
+    // Matte touch faceplate: deep velvety black (NOT light grey charcoal)
+    satinLin: [0.018, 0.019, 0.021],
+    satinRough: 0.43,
     satinSpec: 0.045,
-    satinSheen: 0.16,
-    satinSheenHex: '#303133',
+    satinSheen: 0.0,
+    satinSheenHex: '#181a1d',
     satinSheenRough: 0.90,
-    satinGrainStrength: 0.055,
-    ridgeLin: [0.015, 0.015, 0.016],
-    ridgeRough: 0.44,
-    seamLin: [0.0040, 0.0040, 0.0045],
-    nozzleLin: [0.0065, 0.0068, 0.0072],
-    nozzleRough: 0.45,
-    nubHoleLin: [0.003, 0.003, 0.003],
+    satinGrainStrength: 0.0,
+    ridgeLin: [0.016, 0.017, 0.019],
+    ridgeRough: 0.58,
+    seamLin: [0.012, 0.013, 0.015],
+    seamRough: 0.52,
+    nozzleLin: [0.015, 0.016, 0.018],
+    nozzleRough: 0.43,
+    nubHoleLin: [0.009, 0.009, 0.010],
     aoMin: 0.48,
-    grilleLin: [0.540, 0.300, 0.180], // warm copper-bronze
-    grilleEnv: 1.70,
-    sonyLin: [0.520, 0.330, 0.195],
-    sonyMetal: 0.30,
-    sonyRough: 0.64,
+    // Rich champagne gold / warm bronze mic grille & wordmark popping against deep black
+    grilleLin: [0.620, 0.400, 0.200],
+    grilleMetal: 0.88,
+    grilleEnv: 1.85,
+    sonyLin: [0.580, 0.400, 0.200],
+    sonyMetal: 0.45,
+    sonyRough: 0.52,
+    sonyEnv: 1.05,
     badgeBgR: '#762825',
     badgeFgR: '#1a1f1f',
     badgeBgL: '#5a5c5e',
     badgeFgL: '#e2e2e0',
-    tipLin: [0.017, 0.0175, 0.018],
-    tipSheen: 0.72,
-    tipSheenHex: '#3c3d40',
+    tipLin: [0.014, 0.0145, 0.0155],
+    tipSheen: 0.0,
+    tipSheenHex: '#181a1d',
     tipSheenRough: 0.86,
-    tipNormalScale: 0.72,
-    tipEnv: 0.48,
+    tipNormalScale: 0.0,
+    tipEnv: 0.95,
     waxTintHex: '#8d919a',
     waxEmissive: 0.54,
-    pinLin: [0.80, 0.60, 0.28],
-    wellLin: [0.003, 0.003, 0.0035],
-    sensorLin: [0.018, 0.020, 0.023],
-    caseShellLin: [0.0305, 0.0308, 0.0312],
-    caseInnerLin: [0.0175, 0.0178, 0.0182],
-    caseLogoLin: [0.58, 0.295, 0.172],
-    caseLogoEm: [0.012, 0.006, 0.003],
-    caseLedLin: [0.012, 0.012, 0.013],
-    usbBezelLin: [0.046, 0.047, 0.052],
-    caseRoughMin: 0.78,
-    caseRoughMax: 0.86,
-    caseRough: 0.80,
-    caseSpec: 0.09,
-    caseSheen: 0.08,
-    caseSheenHex: '#28282a',
-    caseNormalScale: 0.05,
-    caseInnerNormalScale: 0.04,
-    speckleAmt: 0.035,
-    caseEnv: 1.36,
-    usbRough: 0.72,
-    usbMetal: 0.80,
+    pinLin: [0.82, 0.62, 0.28],
+    pinMetal: 0.80,
+    pinEnv: 1.05,
+    wellLin: [0.008, 0.009, 0.010],
+    wellRough: 0.72,
+    sensorLin: [0.010, 0.012, 0.015],
+    sensorRough: 0.12,
+    sensorClearcoat: 0.92,
+    sensorClearcoatRough: 0.06,
+    sensorEnv: 1.60,
+    caseShellLin: [0.016, 0.017, 0.019],
+    caseInnerLin: [0.010, 0.011, 0.013],
+    caseLogoLin: [0.620, 0.400, 0.200],
+    caseLogoEm: [0, 0, 0],
+    caseLedLin: [0.028, 0.028, 0.030],
+    usbBezelLin: [0.060, 0.062, 0.068],
+    caseRoughMin: 0.39,
+    caseRoughMax: 0.45,
+    caseRough: 1.0,
+    caseSpec: 0.30,
+    caseSheen: 0.0,
+    caseSheenHex: '#181a1d',
+    caseNormalScale: 0.0,
+    caseInnerNormalScale: 0.0,
+    speckleAmt: 0.0,
+    caseEnv: 1.02,
+    usbRough: 1.0,
+    usbMetal: 0.94,
     usbAniso: 0.45,
-    usbNormScale: 0.30,
+    usbNormScale: 0.34,
   },
   silver: {
     id: 'silver',
-    glossLin: [0.402, 0.412, 0.378],
-    glossRough: 0.088,
+    glossLin: [0.620, 0.602, 0.556],
+    glossRough: 0.110,
     glossSpec: 0.48,
-    glossClearcoat: 0.94,
-    glossClearcoatRough: 0.068,
-    glossEnv: 1.12,
-    satinLin: [0.625, 0.634, 0.608],
-    satinRough: 0.78,
+    glossClearcoat: 0.76,
+    glossClearcoatRough: 0.115,
+    glossEnv: 0.64,
+    satinLin: [0.840, 0.818, 0.770],
+    satinRough: 0.45,
     satinSpec: 0.04,
-    satinSheen: 0.22,
+    satinSheen: 0.0,
     satinSheenHex: '#e6e7e0',
     satinSheenRough: 0.88,
-    satinGrainStrength: 0.15,
-    ridgeLin: [0.252, 0.258, 0.235],
-    ridgeRough: 0.48,
-    seamLin: [0.245, 0.248, 0.230],
-    nozzleLin: [0.330, 0.338, 0.312],
-    nozzleRough: 0.45,
+    satinGrainStrength: 0.0,
+    ridgeLin: [0.380, 0.366, 0.334],
+    ridgeRough: 0.58,
+    seamLin: [0.360, 0.348, 0.320],
+    seamRough: 0.52,
+    nozzleLin: [0.500, 0.484, 0.446],
+    nozzleRough: 0.40,
     nubHoleLin: [0.080, 0.080, 0.075],
     aoMin: 0.66,
-    grilleLin: [0.680, 0.635, 0.340], // olive-brass / champagne gold
+    grilleLin: [0.680, 0.635, 0.340],
+    grilleMetal: 0.88,
     grilleEnv: 1.95,
     sonyLin: [0.415, 0.342, 0.148],
     sonyMetal: 0.30,
     sonyRough: 0.64,
+    sonyEnv: 0.40,
     badgeBgR: '#862f2c',
     badgeFgR: '#dadbd5',
     badgeBgL: '#8d8f89',
     badgeFgL: '#ecece8',
-    tipLin: [0.255, 0.264, 0.242],
-    tipSheen: 0.72,
+    tipLin: [0.390, 0.392, 0.360],
+    tipSheen: 0.0,
     tipSheenHex: '#d2d3cc',
     tipSheenRough: 0.85,
-    tipNormalScale: 0.70,
+    tipNormalScale: 0.28,
     tipEnv: 0.46,
     waxTintHex: '#aeb2bc',
     waxEmissive: 0.65,
-    pinLin: [0.80, 0.60, 0.28],
+    pinLin: [0.84, 0.63, 0.26],
+    pinMetal: 0.80,
+    pinEnv: 0.82,
     wellLin: [0.140, 0.134, 0.120],
-    sensorLin: [0.026, 0.029, 0.034],
-    caseShellLin: [0.512, 0.500, 0.476], // warm stone-pewter Platinum Silver
-    caseInnerLin: [0.408, 0.400, 0.380],
-    caseLogoLin: [0.215, 0.152, 0.042],
+    wellRough: 0.72,
+    sensorLin: [0.022, 0.024, 0.026],
+    sensorRough: 0.12,
+    sensorClearcoat: 0.92,
+    sensorClearcoatRough: 0.06,
+    sensorEnv: 1.95,
+    caseShellLin: [0.680, 0.652, 0.610],
+    caseInnerLin: [0.555, 0.532, 0.497],
+    caseLogoLin: [0.200, 0.138, 0.040],
     caseLogoEm: [0, 0, 0],
     caseLedLin: [0.265, 0.265, 0.258],
-    usbBezelLin: [0.32, 0.325, 0.335],
-    caseRoughMin: 0.78,
-    caseRoughMax: 0.86,
-    caseRough: 0.80,
-    caseSpec: 0.10,
-    caseSheen: 0.10,
-    caseSheenHex: '#dfdfd7',
-    caseNormalScale: 0.16,
-    caseInnerNormalScale: 0.12,
-    speckleAmt: 0.85,
-    caseEnv: 1.12,
-    usbRough: 0.72,
-    usbMetal: 0.80,
+    usbBezelLin: [0.46, 0.456, 0.455],
+    caseRoughMin: 0.38,
+    caseRoughMax: 0.62,
+    caseRough: 1.0,
+    caseSpec: 0.32,
+    caseSheen: 0.0,
+    caseSheenHex: '#ece4d6',
+    caseNormalScale: 0.0,
+    caseInnerNormalScale: 0.0,
+    speckleAmt: 0.06,
+    caseEnv: 0.92,
+    usbRough: 1.0,
+    usbMetal: 0.94,
     usbAniso: 0.45,
-    usbNormScale: 0.30,
+    usbNormScale: 0.34,
   },
   pink: {
     id: 'pink',
-    glossLin: [0.308, 0.246, 0.248],
-    glossRough: 0.084,
+    glossLin: [0.390, 0.312, 0.316],
+    glossRough: 0.110,
     glossSpec: 0.48,
-    glossClearcoat: 0.94,
-    glossClearcoatRough: 0.068,
-    glossEnv: 1.14,
-    satinLin: [0.478, 0.386, 0.388],
-    satinRough: 0.78,
+    glossClearcoat: 0.76,
+    glossClearcoatRough: 0.115,
+    glossEnv: 0.64,
+    satinLin: [0.590, 0.480, 0.484],
+    satinRough: 0.44,
     satinSpec: 0.04,
-    satinSheen: 0.24,
+    satinSheen: 0.0,
     satinSheenHex: '#d4c6c6',
     satinSheenRough: 0.88,
-    satinGrainStrength: 0.15,
-    ridgeLin: [0.178, 0.140, 0.142],
-    ridgeRough: 0.48,
-    seamLin: [0.180, 0.142, 0.144],
-    nozzleLin: [0.255, 0.205, 0.208],
-    nozzleRough: 0.45,
+    satinGrainStrength: 0.0,
+    ridgeLin: [0.240, 0.192, 0.195],
+    ridgeRough: 0.58,
+    seamLin: [0.232, 0.186, 0.188],
+    seamRough: 0.52,
+    nozzleLin: [0.330, 0.266, 0.270],
+    nozzleRough: 0.40,
     nubHoleLin: [0.065, 0.052, 0.052],
     aoMin: 0.66,
-    grilleLin: [0.680, 0.440, 0.350], // rose-bronze
+    grilleLin: [0.680, 0.440, 0.350],
+    grilleMetal: 0.88,
     grilleEnv: 1.85,
     sonyLin: [0.515, 0.360, 0.250],
     sonyMetal: 0.30,
     sonyRough: 0.64,
+    sonyEnv: 0.40,
     badgeBgR: '#a55236',
     badgeFgR: '#ccc2c3',
     badgeBgL: '#9a8e90',
     badgeFgL: '#ece6e6',
-    tipLin: [0.195, 0.164, 0.164],
-    tipSheen: 0.72,
+    tipLin: [0.265, 0.225, 0.225],
+    tipSheen: 0.0,
     tipSheenHex: '#cababa',
     tipSheenRough: 0.85,
-    tipNormalScale: 0.70,
+    tipNormalScale: 0.28,
     tipEnv: 0.46,
     waxTintHex: '#aba8b2',
     waxEmissive: 0.65,
-    pinLin: [0.80, 0.60, 0.28],
+    pinLin: [0.82, 0.61, 0.25],
+    pinMetal: 0.80,
+    pinEnv: 0.82,
     wellLin: [0.110, 0.086, 0.088],
-    sensorLin: [0.022, 0.024, 0.028],
-    caseShellLin: [0.380, 0.310, 0.314], // dusty muted mauve-taupe Smoky Pink
-    caseInnerLin: [0.302, 0.248, 0.251],
+    wellRough: 0.72,
+    sensorLin: [0.018, 0.019, 0.021],
+    sensorRough: 0.12,
+    sensorClearcoat: 0.92,
+    sensorClearcoatRough: 0.06,
+    sensorEnv: 1.95,
+    caseShellLin: [0.430, 0.344, 0.350],
+    caseInnerLin: [0.338, 0.272, 0.278],
     caseLogoLin: [0.37, 0.215, 0.145],
-    caseLogoEm: [0.008, 0.004, 0.003],
+    caseLogoEm: [0, 0, 0],
     caseLedLin: [0.220, 0.200, 0.200],
     usbBezelLin: [0.27, 0.20, 0.20],
-    caseRoughMin: 0.78,
-    caseRoughMax: 0.87,
-    caseRough: 0.81,
-    caseSpec: 0.09,
-    caseSheen: 0.14,
-    caseSheenHex: '#d4c0c0',
-    caseNormalScale: 0.13,
-    caseInnerNormalScale: 0.10,
-    speckleAmt: 0.24,
-    caseEnv: 1.14,
-    usbRough: 0.72,
-    usbMetal: 0.78,
+    caseRoughMin: 0.38,
+    caseRoughMax: 0.62,
+    caseRough: 1.0,
+    caseSpec: 0.32,
+    caseSheen: 0.0,
+    caseSheenHex: '#dccaca',
+    caseNormalScale: 0.0,
+    caseInnerNormalScale: 0.0,
+    speckleAmt: 0.05,
+    caseEnv: 0.92,
+    usbRough: 1.0,
+    usbMetal: 0.94,
     usbAniso: 0.45,
-    usbNormScale: 0.30,
+    usbNormScale: 0.34,
   },
 };
 
 export const XM5_V2_LIGHTING = {
-  black: { exposure: 1.18, rearFill: 2.38, lowBounce: 2.12, key: 2.35, fill: 2.12, rim: 1.32, env: 1.36 },
-  silver: { exposure: 0.99, rearFill: 2.02, lowBounce: 1.78, key: 1.48, fill: 1.88, rim: 1.02, env: 1.12 },
-  pink: { exposure: 1.00, rearFill: 2.02, lowBounce: 1.78, key: 1.52, fill: 1.90, rim: 1.04, env: 1.14 },
+  black: { exposure: 1.05, env: 1.0, key: 0.70, fill: 0.35, sideFill: 0.20, lowBounce: 0.25, rearFill: 0.32, rim: 0.60 },
+  silver: { exposure: 1.05, env: 0.78, key: 2.15, fill: 0.85, lowBounce: 0.65, rearFill: 0.70, rim: 1.85 },
+  pink: { exposure: 1.04, env: 0.80, key: 2.18, fill: 0.85, lowBounce: 0.65, rearFill: 0.70, rim: 1.85 },
 };
 
 // Numeric-triple dictionary compatible with hero3d.js finish crossfade interpolation.
@@ -579,8 +611,11 @@ function createFoamTexSet(THREE, size = TEX_CAP) {
       const fuzz = periodicHash2D(px, py, size, 404);
       const hVal = clamp01(0.72 + (fbm - 0.5) * 0.14 + (fuzz - 0.5) * 0.10 + wall1 * 0.05 - pore1 * 0.24 - pore2 * 0.13);
       heightField[py * size + px] = hVal;
-      const mByte = Math.round(clamp01(0.99 - pore1 * 0.08 - pore2 * 0.045 + (fuzz - 0.5) * 0.03) * 255);
-      const rByte = Math.round(clamp01(0.935 + (1.0 - hVal) * 0.05 + pore1 * 0.025) * 255);
+      let mVal = 0.99 - pore1 * 0.10 - pore2 * 0.06 + (fuzz - 0.5) * 0.03;
+      const speckHash = periodicHash2D(Math.floor(px / 2), Math.floor(py / 2), Math.max(1, Math.floor(size / 2)), 709);
+      if (speckHash > 0.975) mVal -= 0.04; else if (speckHash < 0.020) mVal += 0.025;
+      const mByte = Math.round(clamp01(mVal) * 255);
+      const rByte = Math.round(clamp01(0.95 - hVal * 0.23 + pore1 * 0.03 - wall1 * 0.02) * 255);
       const idx = (py * size + px) * 4;
       mapData[idx] = mapData[idx + 1] = mapData[idx + 2] = mByte;
       mapData[idx + 3] = 255;
@@ -588,10 +623,74 @@ function createFoamTexSet(THREE, size = TEX_CAP) {
       roughData[idx + 3] = 255;
     }
   }
-  const normData = buildSobelNormalData(heightField, size, size, 1.9, true);
+  const normData = buildSobelNormalData(heightField, size, size, 2.6 * (size / 1024), true);
   return {
     map: makeTex(THREE, size, size, (d) => d.set(mapData), true, THREE.RepeatWrapping, 4),
     normalMap: makeTex(THREE, size, size, (d) => d.set(normData), false, THREE.RepeatWrapping, 4),
+    roughnessMap: makeTex(THREE, size, size, (d) => d.set(roughData), false, THREE.RepeatWrapping, 4),
+  };
+}
+
+// Sony SORPLAS VDI 24 tactile micro-stipple maps: bead-blast normal + contrasting roughness [0.38..0.62]
+function createVdiGrainTexSet(THREE, size = TEX_CAP) {
+  const height = new Float32Array(size * size);
+  const bumpData = new Uint8ClampedArray(size * size * 4);
+  const roughData = new Uint8ClampedArray(size * size * 4);
+  let hMin = Infinity, hMax = -Infinity;
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const micro = periodicHash2D(x, y, size, 11);
+      const stipple = periodicValueNoise(u, v, 512, 512, 17);
+      const grain2 = periodicValueNoise(u, v, 256, 256, 23);
+      const pebble = periodicValueNoise(u, v, 128, 128, 37);
+      const soft = periodicValueNoise(u, v, 48, 48, 53);
+      const macro = periodicValueNoise(u, v, 12, 12, 71);
+      const h = 0.34 * micro + 0.20 * stipple + 0.18 * grain2 + 0.18 * pebble + 0.08 * soft + 0.02 * macro;
+      height[y * size + x] = h;
+      if (h < hMin) hMin = h; if (h > hMax) hMax = h;
+    }
+  }
+  const span = Math.max(1e-6, hMax - hMin);
+  for (let i = 0; i < size * size; i++) {
+    const hn = clamp01((height[i] - hMin) / span);
+    height[i] = hn;
+    const bByte = Math.round(hn * 255);
+    const rByte = Math.round((0.38 + hn * 0.24) * 255);
+    const o = i * 4;
+    bumpData[o] = bumpData[o + 1] = bumpData[o + 2] = bByte; bumpData[o + 3] = 255;
+    roughData[o] = roughData[o + 1] = roughData[o + 2] = rByte; roughData[o + 3] = 255;
+  }
+  const normalData = buildSobelNormalData(height, size, size, 2.75 * (size / 1024), true);
+  return {
+    normalMap: makeTex(THREE, size, size, (d) => d.set(normalData), false, THREE.RepeatWrapping, 4),
+    roughnessMap: makeTex(THREE, size, size, (d) => d.set(roughData), false, THREE.RepeatWrapping, 4),
+    bumpMap: makeTex(THREE, size, size, (d) => d.set(bumpData), false, THREE.RepeatWrapping, 4),
+  };
+}
+
+function createRadialBrushTexSet(THREE, size = 256) {
+  const height = new Float32Array(size * size);
+  const roughData = new Uint8ClampedArray(size * size * 4);
+  for (let py = 0; py < size; py++) {
+    const ny = (py / size) * 2.0 - 1.0;
+    for (let px = 0; px < size; px++) {
+      const nx = (px / size) * 2.0 - 1.0;
+      const rad = Math.hypot(nx, ny);
+      const band = Math.sin(rad * 140.0) * 0.18 + Math.sin(rad * 62.0) * 0.12
+        + (periodicValueNoise((rad * 1.4) % 48, ((Math.atan2(ny, nx) / (Math.PI * 2) + 0.5) * 0.25) % 48, 48, 48, 515) - 0.5) * 0.25;
+      const micro = (periodicHash2D(px, py, size, 616) - 0.5) * 0.10;
+      const h = clamp01(0.5 + band * 0.35 + micro);
+      height[py * size + px] = h;
+      const rb = Math.round(clamp01(0.18 + (1.0 - h) * 0.08) * 255);
+      const o = (py * size + px) * 4;
+      roughData[o] = roughData[o + 1] = roughData[o + 2] = rb; roughData[o + 3] = 255;
+    }
+  }
+  const normalData = buildSobelNormalData(height, size, size, 0.9, false);
+  return {
+    normalMap: makeTex(THREE, size, size, (d) => d.set(normalData), false, THREE.RepeatWrapping, 4),
     roughnessMap: makeTex(THREE, size, size, (d) => d.set(roughData), false, THREE.RepeatWrapping, 4),
   };
 }
@@ -652,9 +751,9 @@ function buildRecycledSpeckleData(size, opts) {
   return data;
 }
 
-function buildBrushedMetalMaps(THREE, w, h, seed = 151) {
+function buildBrushedMetalMaps(THREE, w, h, seed = 151, normalStrength = 1.65, rMin = 0.18, rMax = 0.26) {
   const height = new Float32Array(w * h);
-  const roughData = new Uint8Array(w * h * 4);
+  const roughData = new Uint8ClampedArray(w * h * 4);
   for (let y = 0; y < h; y++) {
     const v = y / h;
     for (let x = 0; x < w; x++) {
@@ -662,15 +761,15 @@ function buildBrushedMetalMaps(THREE, w, h, seed = 151) {
       const lineBase = periodicHash2D(y, 0, h, seed);
       const lineFine = periodicValueNoise(v, u, 160, 5, seed + 5);
       const lineMed = periodicValueNoise(v, u, 80, 3, seed + 13);
-      const s = 0.44 * lineBase + 0.34 * lineFine + 0.22 * lineMed;
-      height[y * w + x] = s;
-      const rByte = Math.round((0.46 + (1.0 - s) * 0.12) * 255);
+      const lineDrift = periodicValueNoise(v, u, 40, 2, seed + 29);
+      const sVal = 0.42 * lineBase + 0.34 * lineFine + 0.20 * lineMed + 0.04 * lineDrift;
+      height[y * w + x] = sVal;
+      const rByte = Math.round(clamp01(rMin + (1.0 - sVal) * (rMax - rMin)) * 255);
       const i = (y * w + x) * 4;
-      roughData[i] = roughData[i + 1] = roughData[i + 2] = rByte;
-      roughData[i + 3] = 255;
+      roughData[i] = roughData[i + 1] = roughData[i + 2] = rByte; roughData[i + 3] = 255;
     }
   }
-  const normData = buildSobelNormalData(height, w, h, 1.55, true);
+  const normData = buildSobelNormalData(height, w, h, normalStrength, true);
   return {
     normalMap: makeTex(THREE, w, h, (d) => d.set(normData), false, THREE.RepeatWrapping, 4),
     roughnessMap: makeTex(THREE, w, h, (d) => d.set(roughData), false, THREE.RepeatWrapping, 4),
@@ -912,8 +1011,16 @@ export function createXm5V2Enhancer(ctx) {
   const foamTex = createFoamTexSet(THREE, TEX_CAP);
   ownTextures.push(foamTex.map, foamTex.normalMap, foamTex.roughnessMap);
   const waxTex = trackTex(createBoreWaxGuardTex(THREE, 256));
-  const usbBrush = buildBrushedMetalMaps(THREE, 512, 256, 151);
-  ownTextures.push(usbBrush.normalMap, usbBrush.roughnessMap);
+  const usbBrush = buildBrushedMetalMaps(THREE, 512, 256, 151, 1.65, 0.18, 0.26);
+  const fineBrush = buildBrushedMetalMaps(THREE, 512, 256, 181, 1.15, 0.18, 0.24);
+  const radialBrush = createRadialBrushTexSet(THREE, 256);
+  const grainTex = createVdiGrainTexSet(THREE, TEX_CAP);
+  ownTextures.push(
+    usbBrush.normalMap, usbBrush.roughnessMap,
+    fineBrush.normalMap, fineBrush.roughnessMap,
+    radialBrush.normalMap, radialBrush.roughnessMap,
+    grainTex.normalMap, grainTex.roughnessMap, grainTex.bumpMap,
+  );
   const usbTongueTex = trackTex(createUsbTongueTex(THREE));
 
   const speckleSize = TEX_CAP;
@@ -991,29 +1098,35 @@ export function createXm5V2Enhancer(ctx) {
     uSatinSheen: { value: t0.satinSheen },
     uSatinSheenCol: { value: new THREE.Color(t0.satinSheenHex) },
     uGrainStrength: { value: t0.satinGrainStrength },
+    uStippleNormal: { value: grainTex.normalMap },
+    uStippleRough: { value: grainTex.roughnessMap },
+    uStippleScale: { value: 1.7 },
     uAoMin: { value: t0.aoMin },
   };
   const MAT_Bud_Shell = chainShader(
     new THREE.MeshPhysicalMaterial({
       name: 'MAT_Bud_Shell', color: 0xffffff, roughness: t0.glossRough, metalness: 0, ior: 1.52,
       specularIntensity: t0.glossSpec, clearcoat: t0.glossClearcoat, clearcoatRoughness: t0.glossClearcoatRough,
-      sheen: 1.0, sheenColor: new THREE.Color(t0.satinSheenHex), sheenRoughness: t0.satinSheenRough,
+      sheen: 0.0, sheenColor: new THREE.Color(t0.satinSheenHex), sheenRoughness: t0.satinSheenRough,
       envMapIntensity: t0.glossEnv, vertexColors: false, side: THREE.FrontSide,
     }),
     'xm5-v2-dual-shell',
     shellU,
     (shader) => {
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute float aOcc;\nvarying float vXm5Occ;\nvarying vec3 vXm5Pos;\nvarying vec3 vXm5N;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvXm5Occ = clamp(1.0 - aOcc, 0.0, 1.0);\nvXm5Pos = position;\nvXm5N = normal;');
+        .replace('#include <common>', '#include <common>\nattribute float aOcc;\nvarying float vXm5Occ;\nvarying vec3 vXm5Pos;\nvarying vec3 vXm5N;\nvarying vec3 vXm5AxisX, vXm5AxisY, vXm5AxisZ;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvXm5Occ = clamp(1.0 - aOcc, 0.0, 1.0);\nvXm5Pos = position;\nvXm5N = normal;\nvXm5AxisX = normalize(normalMatrix * vec3(1.0, 0.0, 0.0));\nvXm5AxisY = normalize(normalMatrix * vec3(0.0, 1.0, 0.0));\nvXm5AxisZ = normalize(normalMatrix * vec3(0.0, 0.0, 1.0));');
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', `#include <common>
 uniform sampler2D uMask;
 uniform vec3 uGloss, uSatin, uRidge, uSatinSheenCol;
-uniform float uGlossRough, uSatinRough, uRidgeRough, uGlossSpec, uSatinSpec, uGlossCC, uGlossCCRough, uSatinSheen, uGrainStrength, uAoMin;
+uniform float uGlossRough, uSatinRough, uRidgeRough, uGlossSpec, uSatinSpec, uGlossCC, uGlossCCRough, uSatinSheen, uGrainStrength, uStippleScale, uAoMin;
+uniform sampler2D uStippleNormal, uStippleRough;
 varying float vXm5Occ;
 varying vec3 vXm5Pos, vXm5N;
-float xm5Face, xm5Hair, xm5StepH, xm5Rough, xm5Spec, xm5CC, xm5CCRough, xm5Sheen;
+varying vec3 vXm5AxisX, vXm5AxisY, vXm5AxisZ;
+vec3 xm5TriW(vec3 n) { vec3 w = pow(abs(normalize(n)), vec3(4.0)); return w / max(w.x + w.y + w.z, 1e-5); }
+float xm5Face, xm5Hair, xm5Rough, xm5Spec, xm5CC, xm5CCRough, xm5Sheen;
 float xm5Hash31(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453123); }
 float xm5Noise3(vec3 p) {
   vec3 i = floor(p); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -1042,40 +1155,64 @@ float m4 = xm5AaStep(0.12, na), m5 = xm5AaStep(0.24, nb), m6 = (1.0 - xm5AaStep(
 xm5Face = maskSample.r * max(m5, m6) * outerHemi;
 float ridgeSlope = max(1.0 - abs(nb - 0.24) / 0.016, 0.0) * maskSample.r * outerHemi;
 float ridgeRim = maskSample.g * max(m5, m6) * outerHemi;
-xm5StepH = clamp(max(m4 * m5 * outerHemi, max(ridgeSlope * 0.48, ridgeRim * 0.88)), 0.0, 1.0);
 xm5Hair = clamp(0.42 * max(m4 * m5 * outerHemi, ridgeSlope * 0.72) + 0.56 * ridgeRim, 0.0, 0.88);
+float grainK = clamp(uGrainStrength * 6.5, 0.0, 1.0);
 float gC = xm5Noise3(vXm5Pos * 140.0), gF = xm5Noise3(vXm5Pos * 310.0 + 4.7);
-float satinGrain = 1.0 + ((gC * 0.55 + gF * 0.45) - 0.5) * mix(0.010, 0.028, clamp(uGrainStrength * 6.5, 0.0, 1.0));
-float glossMicro = 1.0 + (xm5Noise3(vXm5Pos * 28.0 + 1.9) - 0.5) * 0.006;
+float satinGrain = 1.0 + ((gC * 0.55 + gF * 0.45) - 0.5) * mix(0.0, 0.028, grainK);
+float glossMicro = 1.0 + (xm5Noise3(vXm5Pos * 28.0 + 1.9) - 0.5) * 0.006 * grainK;
 float aoFac = mix(uAoMin, 1.0, smoothstep(0.18, 0.96, vXm5Occ));
 float nozPocketAo = mix(0.62, 1.0, smoothstep(0.32, 0.76, length(vXm5Pos - vec3(-0.26, -0.37, -0.43))));
-float creaseAo = mix(1.0, maskSample.b, 0.55 * max(m5, m6) * outerHemi);
+float creaseAo = mix(1.0, maskSample.b, 0.55 * max(m5, m6) * outerHemi) * (1.0 - 0.16 * xm5Hair);
 diffuseColor.rgb = mix(mix(uGloss * glossMicro, uSatin * satinGrain, xm5Face), uRidge, xm5Hair) * aoFac * nozPocketAo * creaseAo;
-xm5Rough = mix(mix(clamp(uGlossRough + (gC - 0.5) * 0.012, 0.032, 0.11), clamp(uSatinRough + (gF - 0.5) * 0.06, 0.64, 0.80), xm5Face), uRidgeRough, xm5Hair);
-xm5Spec = mix(mix(uGlossSpec, uSatinSpec, xm5Face), uSatinSpec * 0.85, xm5Hair);
-xm5CC = uGlossCC * (1.0 - smoothstep(0.0, 0.20, max(xm5Face, xm5Hair)));
-xm5CCRough = uGlossCCRough + (gC - 0.5) * 0.008;
+xm5Rough = mix(mix(clamp(uGlossRough + (gC - 0.5) * 0.012 * grainK, 0.032, 0.24), clamp(uSatinRough + (gF - 0.5) * 0.04 * grainK, 0.42, 0.48), xm5Face), uRidgeRough, xm5Hair);
+xm5Spec = mix(mix(uGlossSpec, uSatinSpec, xm5Face), min(uSatinSpec * 0.6, 0.020), xm5Hair);
+xm5CC = uGlossCC * (1.0 - smoothstep(0.0, 0.22, max(xm5Face, xm5Hair)));
+xm5CCRough = uGlossCCRough + (gC - 0.5) * 0.008 * grainK;
 xm5Sheen = mix(mix(0.0, uSatinSheen, xm5Face), 0.0, xm5Hair);`)
-        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = xm5Rough;')
+        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+{
+  vec3 twS = xm5TriW(vXm5N);
+  float sr = texture2D(uStippleRough, vXm5Pos.zy * uStippleScale).g * twS.x
+    + texture2D(uStippleRough, vXm5Pos.xz * uStippleScale).g * twS.y
+    + texture2D(uStippleRough, vXm5Pos.xy * uStippleScale).g * twS.z;
+  float satinBand = mix(0.42, 0.48, clamp((sr - 0.38) / 0.24, 0.0, 1.0));
+  float faceMask = xm5Face * (1.0 - smoothstep(0.0, 0.20, xm5Hair));
+  float grainRoughK = clamp(uGrainStrength * 6.5, 0.0, 1.0);
+  roughnessFactor = mix(xm5Rough, mix(uSatinRough, satinBand, grainRoughK), faceMask);
+  roughnessFactor = mix(roughnessFactor, max(roughnessFactor, 0.55), smoothstep(0.12, 0.42, xm5Hair));
+}`)
         .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = 0.0;')
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-normal = xm5BumpNormal(-vViewPosition, normal, xm5StepH, 0.028);
 {
   float fp = length(dFdx(-vViewPosition)) + length(dFdy(-vViewPosition));
   float fade = (1.0 - smoothstep(0.18, 0.85, fp)) * xm5Face * (1.0 - xm5Hair);
   if (fade > 0.01) {
     float gh = 0.55 * xm5Noise3(vXm5Pos * 95.0) + 0.45 * xm5Noise3(vXm5Pos * 210.0 + 7.1);
-    normal = xm5BumpNormal(-vViewPosition, normal, gh, uGrainStrength * fade * 0.022);
+    normal = xm5BumpNormal(-vViewPosition, normal, gh, uGrainStrength * fade * 0.010);
+  }
+  float sFade = (1.0 - smoothstep(0.22, 0.95, fp)) * xm5Face * (1.0 - xm5Hair);
+  if (sFade > 0.01) {
+    vec3 twN = xm5TriW(vXm5N);
+    vec3 tX = texture2D(uStippleNormal, vXm5Pos.zy * uStippleScale).xyz * 2.0 - 1.0;
+    vec3 tY = texture2D(uStippleNormal, vXm5Pos.xz * uStippleScale).xyz * 2.0 - 1.0;
+    vec3 tZ = texture2D(uStippleNormal, vXm5Pos.xy * uStippleScale).xyz * 2.0 - 1.0;
+    vec3 nd = vec3(0.0, tX.y, tX.x) * twN.x + vec3(tY.x, 0.0, tY.y) * twN.y + vec3(tZ.x, tZ.y, 0.0) * twN.z;
+    float nLen = length(nd);
+    if (nLen > 1e-4) {
+      vec3 vd = vXm5AxisX * nd.x + vXm5AxisY * nd.y + vXm5AxisZ * nd.z;
+      float vLen = length(vd);
+      if (vLen > 1e-5) normal = normalize(normal + (vd / vLen) * min(nLen, 1.0) * (uGrainStrength * 0.30) * sFade);
+    }
   }
 }`)
-        .replace('#include <clearcoat_normal_fragment_maps>', '#include <clearcoat_normal_fragment_maps>\nclearcoatNormal = normal;')
+        .replace('#include <clearcoat_normal_fragment_maps>', '#include <clearcoat_normal_fragment_maps>\nclearcoatNormal = nonPerturbedNormal;')
         .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
 #ifdef USE_CLEARCOAT
 material.clearcoat = xm5CC;
 material.clearcoatRoughness = clamp(xm5CCRough, 0.03, 1.0);
 #endif
 material.specularColor = vec3(xm5Spec * 0.055);
-material.specularF90 = mix(1.0, 0.25, smoothstep(0.0, 0.30, max(xm5Face, xm5Hair)));
+material.specularF90 = mix(1.0, 0.25, smoothstep(0.0, 0.55, max(xm5Face, xm5Hair)));
 #ifdef USE_SHEEN
 material.sheenColor = uSatinSheenCol * xm5Sheen;
 #endif`);
@@ -1088,13 +1225,13 @@ material.sheenColor = uSatinSheenCol * xm5Sheen;
     color: new THREE.Color().setRGB(...t0.grilleLin),
     map: grilleTex.map,
     normalMap: grilleTex.normalMap,
-    normalScale: new THREE.Vector2(1.4, 1.4),
+    normalScale: new THREE.Vector2(1.05, 1.05),
     roughnessMap: grilleTex.roughnessMap,
     alphaMap: grilleTex.alphaMap,
     alphaTest: 0.45,
     roughness: 1.0,
-    metalness: 0.88,
-    specularIntensity: 0.78,
+    metalness: t0.grilleMetal,
+    specularIntensity: 0.85,
     envMapIntensity: t0.grilleEnv,
     side: THREE.DoubleSide,
   }), 'xm5-v2-grille', {}, {}, { vertex: false, rim: false, aces: true });
@@ -1141,7 +1278,7 @@ diffuseColor.rgb = mix(uTipCol * (0.82 + 0.24 * fm) * aoFac, vec3(0.015, 0.015, 
         .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
 float fsr = 1.95; vec3 twR = xm5TriW(vXm5TipN);
 float fr = texture2D(uFoamRough, vXm5TipPos.zy * fsr).r * twR.x + texture2D(uFoamRough, vXm5TipPos.xz * fsr).r * twR.y + texture2D(uFoamRough, vXm5TipPos.xy * fsr).r * twR.z;
-roughnessFactor = clamp(mix(0.935, 0.995, fr), 0.935, 0.995);`)
+roughnessFactor = clamp(fr, 0.72, 0.95);`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 {
   float fp = length(dFdx(-vViewPosition)) + length(dFdy(-vViewPosition));
@@ -1180,13 +1317,16 @@ roughnessFactor = clamp(mix(0.935, 0.995, fr), 0.935, 0.995);`)
       uGrainNormalStrength: { value: inner ? t0.caseInnerNormalScale : t0.caseNormalScale },
       uRoughMin: { value: inner ? Math.min(0.95, t0.caseRoughMin + 0.06) : t0.caseRoughMin },
       uRoughMax: { value: inner ? Math.min(0.98, t0.caseRoughMax + 0.08) : t0.caseRoughMax },
+      uStippleNormal: { value: grainTex.normalMap },
+      uStippleRough: { value: grainTex.roughnessMap },
+      uStippleScale: { value: 0.165 },
       uUnitToMm: { value: 10.0 },
     };
     return chainShader(
       new THREE.MeshPhysicalMaterial({
-        name, color: 0xffffff, roughness: inner ? 0.82 : t0.caseRough, metalness: 0.0, ior: 1.48,
+        name, color: 0xffffff, roughness: 1.0, metalness: 0.0, ior: 1.48,
         specularIntensity: inner ? Math.max(0.05, t0.caseSpec - 0.02) : t0.caseSpec,
-        sheen: inner ? t0.caseSheen * 0.65 : t0.caseSheen, sheenRoughness: 0.90,
+        sheen: inner ? t0.caseSheen * 0.65 : t0.caseSheen, sheenRoughness: inner ? 0.90 : 0.65,
         sheenColor: new THREE.Color(t0.caseSheenHex), clearcoat: 0.0,
         envMapIntensity: inner ? t0.caseEnv * 0.78 : t0.caseEnv, side: THREE.DoubleSide,
       }),
@@ -1194,14 +1334,16 @@ roughnessFactor = clamp(mix(0.935, 0.995, fr), 0.935, 0.995);`)
       u,
       (shader) => {
         shader.vertexShader = shader.vertexShader
-          .replace('#include <common>', '#include <common>\nuniform float uUnitToMm;\nvarying vec3 vXm5CaseMm, vXm5CaseN;')
-          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvXm5CaseMm = position * uUnitToMm;\nvXm5CaseN = normal;');
+          .replace('#include <common>', '#include <common>\nuniform float uUnitToMm;\nvarying vec3 vXm5CaseMm, vXm5CaseN;\nvarying vec3 vXm5CaseAxisX, vXm5CaseAxisY, vXm5CaseAxisZ;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvXm5CaseMm = position * uUnitToMm;\nvXm5CaseN = normal;\nvXm5CaseAxisX = normalize(normalMatrix * vec3(1.0, 0.0, 0.0));\nvXm5CaseAxisY = normalize(normalMatrix * vec3(0.0, 1.0, 0.0));\nvXm5CaseAxisZ = normalize(normalMatrix * vec3(0.0, 0.0, 1.0));');
         shader.fragmentShader = shader.fragmentShader
           .replace('#include <common>', `#include <common>
 uniform vec3 uCaseCol;
-uniform sampler2D uSpeckleTex;
-uniform float uSpeckleAmt, uGrainNormalStrength, uRoughMin, uRoughMax;
+uniform sampler2D uSpeckleTex, uStippleNormal, uStippleRough;
+uniform float uSpeckleAmt, uGrainNormalStrength, uRoughMin, uRoughMax, uStippleScale;
 varying vec3 vXm5CaseMm, vXm5CaseN;
+varying vec3 vXm5CaseAxisX, vXm5CaseAxisY, vXm5CaseAxisZ;
+vec3 xm5CTriW(vec3 n) { vec3 w = pow(abs(normalize(n)), vec3(4.0)); return w / max(w.x + w.y + w.z, 1e-5); }
 float xm5CHash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453123); }
 float xm5CNoise(vec3 p) {
   vec3 i = floor(p); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -1216,20 +1358,43 @@ vec3 xm5CTri(sampler2D tex, vec3 pMm, vec3 nrm) {
   return texture2D(tex, pMm.zy * s).rgb * w.x + texture2D(tex, pMm.xz * s).rgb * w.y + texture2D(tex, pMm.xy * s).rgb * w.z;
 }`)
           .replace('#include <color_fragment>', `#include <color_fragment>
-float mgAmp = mix(0.009, 0.030, clamp(uSpeckleAmt * 2.5, 0.0, 1.0));
-float mg = 1.0 + ((xm5CNoise(vXm5CaseMm * 12.0) * 0.56 + xm5CNoise(vXm5CaseMm * 28.0 + 4.7) * 0.44) - 0.5) * mgAmp;
+float speckleK = clamp(max(uSpeckleAmt * 4.0, uGrainNormalStrength * 4.0), 0.0, 1.0);
+float mgAmp = mix(0.0, 0.030, clamp(uSpeckleAmt * 2.5, 0.0, 1.0));
+float mg = 1.0 + ((xm5CNoise(vXm5CaseMm * 12.0) * 0.56 + xm5CNoise(vXm5CaseMm * 28.0 + 4.7) * 0.44) - 0.5) * mgAmp * speckleK;
 vec3 sp = mix(vec3(1.0), xm5CTri(uSpeckleTex, vXm5CaseMm, vXm5CaseN), uSpeckleAmt);
 diffuseColor.rgb = uCaseCol * mg * sp;`)
-          .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(uRoughMin, uRoughMax, xm5CNoise(vXm5CaseMm * 18.0 + 9.3));')
+          .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+{
+  float rg = xm5CNoise(vXm5CaseMm * 18.0 + 9.3);
+  vec3 twR = xm5CTriW(vXm5CaseN);
+  float sr = texture2D(uStippleRough, vXm5CaseMm.zy * uStippleScale).g * twR.x
+    + texture2D(uStippleRough, vXm5CaseMm.xz * uStippleScale).g * twR.y
+    + texture2D(uStippleRough, vXm5CaseMm.xy * uStippleScale).g * twR.z;
+  float roughK = clamp(max(uSpeckleAmt * 2.0, uGrainNormalStrength * 8.0), 0.0, 1.0);
+  float baseRough = mix(uRoughMin, uRoughMax, mix(0.5, rg, roughK));
+  roughnessFactor = clamp(mix(baseRough, sr * (0.94 + 0.12 * rg), 0.35 * roughK), 0.36, 0.62);
+}`)
           .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 {
-  vec3 dPx = dFdx(-vViewPosition), dPy = dFdy(-vViewPosition);
-  float fade = 1.0 - smoothstep(0.10, 0.42, length(dPx) + length(dPy));
+  vec3 dPosX = dFdx(-vViewPosition), dPosY = dFdy(-vViewPosition);
+  float pxFootprint = length(dPosX) + length(dPosY);
+  float fade = 1.0 - smoothstep(0.26, 1.05, pxFootprint);
   if (fade > 0.01) {
     float gh = 0.55 * xm5CNoise(vXm5CaseMm * 14.0) + 0.45 * xm5CNoise(vXm5CaseMm * 30.0 + 3.1);
-    vec3 vR1 = cross(dPy, normal), vR2 = cross(normal, dPx);
-    float fDet = dot(dPx, vR1);
+    vec3 vR1 = cross(dPosY, normal), vR2 = cross(normal, dPosX);
+    float fDet = dot(dPosX, vR1);
     if (abs(fDet) > 1e-10) normal = normalize(abs(fDet) * normal - (uGrainNormalStrength * fade * 0.13) * sign(fDet) * (dFdx(gh) * vR1 + dFdy(gh) * vR2));
+    vec3 twN = xm5CTriW(vXm5CaseN);
+    vec3 tnX = texture2D(uStippleNormal, vXm5CaseMm.zy * uStippleScale).xyz * 2.0 - 1.0;
+    vec3 tnY = texture2D(uStippleNormal, vXm5CaseMm.xz * uStippleScale).xyz * 2.0 - 1.0;
+    vec3 tnZ = texture2D(uStippleNormal, vXm5CaseMm.xy * uStippleScale).xyz * 2.0 - 1.0;
+    vec3 nObjDelta = vec3(0.0, tnX.y, tnX.x) * twN.x + vec3(tnY.x, 0.0, tnY.y) * twN.y + vec3(tnZ.x, tnZ.y, 0.0) * twN.z;
+    float nLen = length(nObjDelta);
+    if (nLen > 1e-4) {
+      vec3 vDir = vXm5CaseAxisX * nObjDelta.x + vXm5CaseAxisY * nObjDelta.y + vXm5CaseAxisZ * nObjDelta.z;
+      float vLen = length(vDir);
+      if (vLen > 1e-5) normal = normalize(normal + (vDir / vLen) * (min(nLen, 1.0) * uGrainNormalStrength * fade));
+    }
   }
 }`);
       },
@@ -1240,8 +1405,8 @@ diffuseColor.rgb = uCaseCol * mg * sp;`)
   const sensorU = { uSensorCol: { value: new THREE.Color().setRGB(...t0.sensorLin) } };
   const MAT_Bud_Sensor = chainShader(
     new THREE.MeshPhysicalMaterial({
-      name: 'MAT_Bud_Sensor', color: 0xffffff, roughness: 0.12, metalness: 0.0, ior: 1.52,
-      specularIntensity: 0.36, clearcoat: 0.92, clearcoatRoughness: 0.06, envMapIntensity: 1.95,
+      name: 'MAT_Bud_Sensor', color: 0xffffff, roughness: t0.sensorRough, metalness: 0.0, ior: 1.52,
+      specularIntensity: 0.90, clearcoat: t0.sensorClearcoat, clearcoatRoughness: t0.sensorClearcoatRough, envMapIntensity: t0.sensorEnv,
       polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
     }),
     'xm5-v2-ar-sensor',
@@ -1266,7 +1431,7 @@ diffuseColor.rgb = uCaseCol * mg * sp;`)
     new THREE.MeshPhysicalMaterial({
       name: 'MAT_Bud_Nozzle', color: new THREE.Color().setRGB(...t0.nozzleLin),
       roughness: t0.nozzleRough, metalness: 0.0, ior: 1.52, specularIntensity: 0.48,
-      clearcoat: 0.0, envMapIntensity: 1.05, vertexColors: false,
+      clearcoat: 0.0, clearcoatRoughness: 0.35, envMapIntensity: t0.glossEnv * 0.85, vertexColors: false,
     }),
     'xm5-v2-nozzle-ao',
     nozzleU,
@@ -1307,17 +1472,17 @@ diffuseColor.rgb = uCaseCol * mg * sp;`)
     MAT_Bud_Badge: plain(new THREE.MeshStandardMaterial({ name: 'MAT_Bud_Badge', color: 0xffffff, map: badgeTex.black.L, roughness: 0.78, metalness: 0.0, transparent: true, alphaTest: 0.4 }), 'xm5-v2-badge'),
     MAT_Bud_BadgeR: plain(new THREE.MeshStandardMaterial({ name: 'MAT_Bud_BadgeR', color: 0xffffff, map: badgeTex.black.R, roughness: 0.80, metalness: 0.0, transparent: true, alphaTest: 0.4 }), 'xm5-v2-badge'),
     MAT_Bud_BadgeL: plain(new THREE.MeshStandardMaterial({ name: 'MAT_Bud_BadgeL', color: new THREE.Color(t0.badgeFgL), roughness: 0.78 }), 'xm5-v2-plain'),
-    MAT_Bud_Contact: plain(new THREE.MeshPhysicalMaterial({ name: 'MAT_Bud_Contact', color: new THREE.Color().setRGB(...t0.pinLin), metalness: 0.80, roughness: 0.26, specularIntensity: 0.78, envMapIntensity: 0.82 }), 'xm5-v2-pin'),
-    MAT_Bud_Dimple: plain(new THREE.MeshStandardMaterial({ name: 'MAT_Bud_Dimple', color: new THREE.Color().setRGB(...t0.nubHoleLin), roughness: 0.65 }), 'xm5-v2-plain'),
-    MAT_Bud_Logo: plain(new THREE.MeshPhysicalMaterial({ name: 'MAT_Bud_Logo', color: new THREE.Color().setRGB(...t0.sonyLin), roughness: t0.sonyRough, metalness: t0.sonyMetal, envMapIntensity: 0.40 }), 'xm5-v2-logo'),
+    MAT_Bud_Contact: plain(new THREE.MeshPhysicalMaterial({ name: 'MAT_Bud_Contact', color: new THREE.Color().setRGB(...t0.pinLin), metalness: t0.pinMetal, roughness: 1.0, roughnessMap: radialBrush.roughnessMap, normalMap: radialBrush.normalMap, normalScale: new THREE.Vector2(0.08, 0.08), specularIntensity: 0.55, envMapIntensity: t0.pinEnv, side: THREE.DoubleSide }), 'xm5-v2-pin'),
+    MAT_Bud_Dimple: plain(new THREE.MeshStandardMaterial({ name: 'MAT_Bud_Dimple', color: new THREE.Color().setRGB(...t0.nubHoleLin), roughness: 0.90 }), 'xm5-v2-plain'),
+    MAT_Bud_Logo: plain(new THREE.MeshPhysicalMaterial({ name: 'MAT_Bud_Logo', color: new THREE.Color().setRGB(...t0.sonyLin), roughness: t0.sonyRough, metalness: t0.sonyMetal, specularIntensity: 0.12, normalMap: fineBrush.normalMap, normalScale: new THREE.Vector2(0.10, 0.10), envMapIntensity: t0.sonyEnv, side: THREE.DoubleSide }), 'xm5-v2-logo'),
     MAT_Bud_Nozzle,
-    MAT_Bud_Seam: plain(new THREE.MeshStandardMaterial({ name: 'MAT_Bud_Seam', color: new THREE.Color().setRGB(...t0.seamLin), roughness: 0.52 }), 'xm5-v2-plain'),
+    MAT_Bud_Seam: plain(new THREE.MeshStandardMaterial({ name: 'MAT_Bud_Seam', color: new THREE.Color().setRGB(...t0.seamLin), roughness: t0.seamRough }), 'xm5-v2-plain'),
     MAT_Bud_Sensor,
-    MAT_Bud_Socket: plain(new THREE.MeshStandardMaterial({ name: 'MAT_Bud_Socket', color: new THREE.Color().setRGB(...t0.wellLin), roughness: 0.72 }), 'xm5-v2-plain'),
+    MAT_Bud_Socket: plain(new THREE.MeshStandardMaterial({ name: 'MAT_Bud_Socket', color: new THREE.Color().setRGB(...t0.wellLin), roughness: t0.wellRough }), 'xm5-v2-plain'),
     MAT_Case_Shell: makeCaseTriplanar('MAT_Case_Shell', 'xm5-v2-case-shell', t0.caseShellLin, speckleMaps.black.outer, false),
     MAT_Case_Inner: makeCaseTriplanar('MAT_Case_Inner', 'xm5-v2-case-inner', t0.caseInnerLin, speckleMaps.black.inner, true),
     MAT_Case_LED: plain(new THREE.MeshPhysicalMaterial({ name: 'MAT_Case_LED', color: new THREE.Color().setRGB(...t0.caseLedLin), roughness: 0.34, clearcoat: 0.28, clearcoatRoughness: 0.22, envMapIntensity: 0.14 }), 'xm5-v2-led'),
-    MAT_Case_Logo: plain(new THREE.MeshPhysicalMaterial({ name: 'MAT_Case_Logo', color: new THREE.Color().setRGB(...t0.caseLogoLin), emissive: new THREE.Color().setRGB(...t0.caseLogoEm), emissiveIntensity: 1.0, roughness: 0.48, metalness: 0.44, specularIntensity: 0.16, envMapIntensity: 0.32, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide }), 'xm5-v2-case-logo'),
+    MAT_Case_Logo: plain(new THREE.MeshPhysicalMaterial({ name: 'MAT_Case_Logo', color: new THREE.Color().setRGB(...t0.caseLogoLin), emissive: new THREE.Color().setRGB(...t0.caseLogoEm), emissiveIntensity: 0.0, roughness: 1.0, roughnessMap: fineBrush.roughnessMap, metalness: 0.94, specularIntensity: 0.62, normalMap: fineBrush.normalMap, normalScale: new THREE.Vector2(0.10, 0.10), envMapIntensity: 1.65, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide }), 'xm5-v2-case-logo'),
     MAT_Case_Port: usbCavityMat,
     MAT_Case_PortTongue: usbTongueMat,
   };
@@ -1344,7 +1509,23 @@ diffuseColor.rgb = uCaseCol * mg * sp;`)
     MATERIALS.MAT_Bud_Shell.userData.uniforms.uSatinSheenCol.value.set(t.satinSheenHex);
     MATERIALS.MAT_Bud_Shell.userData.uniforms.uSatinSheen.value = t.satinSheen;
     MATERIALS.MAT_Bud_Shell.userData.uniforms.uGrainStrength.value = t.satinGrainStrength;
+    MATERIALS.MAT_Bud_Shell.sheenColor.set(t.satinSheenHex);
+    MATERIALS.MAT_Bud_Shell.sheenRoughness = t.satinSheenRough;
     MATERIALS.MAT_Bud_Shell.envMapIntensity = t.glossEnv;
+    MATERIALS.MAT_Bud_Grille.metalness = t.grilleMetal;
+    MATERIALS.MAT_Bud_Logo.roughness = t.sonyRough;
+    MATERIALS.MAT_Bud_Logo.metalness = t.sonyMetal;
+    MATERIALS.MAT_Bud_Logo.envMapIntensity = t.sonyEnv;
+    MATERIALS.MAT_Bud_Contact.metalness = t.pinMetal;
+    MATERIALS.MAT_Bud_Contact.envMapIntensity = t.pinEnv;
+    MATERIALS.MAT_Bud_Seam.roughness = t.seamRough;
+    MATERIALS.MAT_Bud_Socket.roughness = t.wellRough;
+    MATERIALS.MAT_Bud_Sensor.roughness = t.sensorRough;
+    MATERIALS.MAT_Bud_Sensor.clearcoat = t.sensorClearcoat;
+    MATERIALS.MAT_Bud_Sensor.clearcoatRoughness = t.sensorClearcoatRough;
+    MATERIALS.MAT_Bud_Sensor.envMapIntensity = t.sensorEnv;
+    MATERIALS.MAT_Bud_Nozzle.roughness = t.nozzleRough;
+    MATERIALS.MAT_Bud_Nozzle.envMapIntensity = t.glossEnv * 0.85;
     MATERIALS.MAT_Bud_Tip.sheenColor.set(t.tipSheenHex);
     MATERIALS.MAT_Bud_Tip.sheen = t.tipSheen;
     MATERIALS.MAT_Bud_Tip.sheenRoughness = t.tipSheenRough;
@@ -1392,6 +1573,10 @@ diffuseColor.rgb = uCaseCol * mg * sp;`)
     if (f.usbBezel) set(usbBezelMat.color, f.usbBezel);
     set(MATERIALS.MAT_Case_Logo.color, f.caseLogo);
     set(MATERIALS.MAT_Case_Logo.emissive, f.caseLogoEm);
+    MATERIALS.MAT_Case_Logo.emissiveIntensity = 0.0;
+    MATERIALS.MAT_Case_Logo.roughness = 1.0;
+    MATERIALS.MAT_Case_Logo.metalness = 0.94;
+    MATERIALS.MAT_Case_Logo.envMapIntensity = 1.65;
     set(MATERIALS.MAT_Case_LED.color, f.led);
   }
 

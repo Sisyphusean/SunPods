@@ -49,11 +49,20 @@ class SunpodsViewModel(application: Application) : AndroidViewModel(application)
     val unregisteredConnected: StateFlow<EarbudModel?> = _unregisteredConnected.asStateFlow()
 
     private var observedBatteryPrefs: android.content.SharedPreferences? = null
+    private var observedSettingsPrefs: android.content.SharedPreferences? = null
 
     // Background refreshes (earbuds connecting, polling, the widget) save to BatteryStore. Follow
     // those saves so the open screen updates by itself instead of waiting for a pull.
     private val batteryListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
         _battery.value = BatteryStore.load(app)
+    }
+
+    // Quick Access shortcuts and automations write directly to SettingsStore; mirror those saves
+    // immediately into _settings so Controls/Sound toggles flip without leaving the screen.
+    private val settingsListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+        val active = _activeDeviceId.value
+        val latest = SettingsStore.load(app, active)
+        if (_settings.value != latest) _settings.value = latest
     }
 
     private val savedDevicesListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
@@ -63,6 +72,7 @@ class SunpodsViewModel(application: Application) : AndroidViewModel(application)
         if (_activeDeviceId.value != active) {
             _activeDeviceId.value = active
             attachBatteryListener(active)
+            attachSettingsListener(active)
         }
         _battery.value = BatteryStore.load(app, active)
         _settings.value = SettingsStore.load(app, active)
@@ -73,6 +83,13 @@ class SunpodsViewModel(application: Application) : AndroidViewModel(application)
         val nextPrefs = BatteryStore.prefs(app, deviceId)
         nextPrefs.registerOnSharedPreferenceChangeListener(batteryListener)
         observedBatteryPrefs = nextPrefs
+    }
+
+    private fun attachSettingsListener(deviceId: String?) {
+        observedSettingsPrefs?.unregisterOnSharedPreferenceChangeListener(settingsListener)
+        val nextPrefs = SettingsStore.prefs(app, deviceId)
+        nextPrefs.registerOnSharedPreferenceChangeListener(settingsListener)
+        observedSettingsPrefs = nextPrefs
     }
 
     /** Bumps whenever the earbuds connect or disconnect, so the screen re-checks the link. */
@@ -104,6 +121,7 @@ class SunpodsViewModel(application: Application) : AndroidViewModel(application)
         ClassicRepair.check(application, "SunPods opened")
         SavedDevices.prefs(application).registerOnSharedPreferenceChangeListener(savedDevicesListener)
         attachBatteryListener(_activeDeviceId.value)
+        attachSettingsListener(_activeDeviceId.value)
         EarbudConnectionStateStore.prefs(application).registerOnSharedPreferenceChangeListener(connectionListener)
         StartupLog.mark("viewmodel init done")
     }
@@ -131,6 +149,7 @@ class SunpodsViewModel(application: Application) : AndroidViewModel(application)
     override fun onCleared() {
         SavedDevices.prefs(app).unregisterOnSharedPreferenceChangeListener(savedDevicesListener)
         observedBatteryPrefs?.unregisterOnSharedPreferenceChangeListener(batteryListener)
+        observedSettingsPrefs?.unregisterOnSharedPreferenceChangeListener(settingsListener)
         EarbudConnectionStateStore.prefs(app).unregisterOnSharedPreferenceChangeListener(connectionListener)
     }
 
@@ -160,6 +179,7 @@ class SunpodsViewModel(application: Application) : AndroidViewModel(application)
         if (_activeDeviceId.value != active) {
             _activeDeviceId.value = active
             attachBatteryListener(active)
+            attachSettingsListener(active)
         }
         _battery.value = BatteryStore.load(app, active)
         _settings.value = SettingsStore.load(app, active)
@@ -182,6 +202,14 @@ class SunpodsViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             if ((BuildConfig.TOOLS && SimMode.active(app)) || modelAudioLinkUp(app, chosen.model)) refreshAll()
         }
+    }
+
+    /** Demo (TOOLS) only: cut or restore the simulated earbuds' link, like a real disconnect/connect. */
+    fun setSimConnected(connected: Boolean) {
+        if (!BuildConfig.TOOLS || !SimMode.active(app)) return
+        SimMode.setConnected(app, connected)
+        syncDevices()
+        if (connected) refreshAll()
     }
 
     fun renameDevice(id: String, nickname: String?) {
@@ -585,9 +613,28 @@ class SunpodsViewModel(application: Application) : AndroidViewModel(application)
         SonyFeatures.setNoiseCycle(s, r, cycle)
     }
 
+    fun setQuickAccessDouble(
+        action: QuickAccessAction,
+        appPackage: String? = if (action == QuickAccessAction.LAUNCH_APP) _settings.value.quickAccessDoubleApp else null
+    ) = change(
+        "Quick Access",
+        { it.copy(quickAccessDouble = action, quickAccessDoubleApp = appPackage) },
+        onStored = { ServiceLinkManager.retryNow(app) }
+    ) { s, r -> QuickAccessMdr.apply(s, r.copy(quickAccessDoubleApp = appPackage), action, r.quickAccessTriple) }
+
+    fun setQuickAccessTriple(
+        action: QuickAccessAction,
+        appPackage: String? = if (action == QuickAccessAction.LAUNCH_APP) _settings.value.quickAccessTripleApp else null
+    ) = change(
+        "Quick Access",
+        { it.copy(quickAccessTriple = action, quickAccessTripleApp = appPackage) },
+        onStored = { ServiceLinkManager.retryNow(app) }
+    ) { s, r -> QuickAccessMdr.apply(s, r.copy(quickAccessTripleApp = appPackage), r.quickAccessDouble, action) }
+
     private fun change(
         label: String,
         optimistic: (DeviceSettings) -> DeviceSettings,
+        onStored: (DeviceSettings) -> Unit = {},
         action: (SonyBatteryClient.SonySession, DeviceSettings) -> DeviceSettings
     ) {
         val targetId = _activeDeviceId.value ?: SavedDevices.activeId(app)
@@ -599,7 +646,7 @@ class SunpodsViewModel(application: Application) : AndroidViewModel(application)
                 settingsLock.withLock {
                     if (_activeDeviceId.value != targetId) return@withLock
                     RefreshCoordinator.awaitSession(app, label, bothEarbuds = true) { session -> action(session, before) }
-                        .onSuccess { storeSettings(it, targetId) }
+                        .onSuccess { storeSettings(it, targetId); onStored(it) }
                         .onFailure { error ->
                             if (_activeDeviceId.value == targetId) {
                                 _settings.value = before

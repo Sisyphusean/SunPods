@@ -233,6 +233,16 @@ class SpokenNotificationsTest {
     }
 
     @Test
+    fun speechTimeout_hasFloorCeiling_andGrowsWithMessageLength() {
+        assertEquals(10_000L, speechTimeoutMs(""))
+        assertEquals(10_300L, speechTimeoutMs("Hi"))
+        val medium = speechTimeoutMs("a".repeat(100))
+        assertTrue(medium > 10_000L && medium < 120_000L)
+        assertTrue(medium > speechTimeoutMs("a".repeat(50)))
+        assertEquals(120_000L, speechTimeoutMs("a".repeat(10_000)))
+    }
+
+    @Test
     fun isSonyAudioDevice_matchesModelName_orSavedAddress_onlyOnBluetoothOutputs() {
         val saved = listOf(SavedDevice("wf1000xm6", EarbudModel.WF_1000XM6, address = "AA:BB:CC:DD:EE:01"))
         val addrs = mapOf("wf1000xm6" to listOf("11:22:33:44:55:66"))

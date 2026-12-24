@@ -23,12 +23,14 @@ const TEX_CAP = Math.min(
 
 const FINISHES = {
   black: {
-    shell: [0.0324, 0.0325, 0.0327], face: [0.0304, 0.0305, 0.0307], tip: [0.068, 0.074, 0.084],
-    grille: [0.032, 0.0325, 0.0335], print: [0.18, 0.18, 0.19],
-    caseShell: [0.0324, 0.0325, 0.0327], caseInner: [0.0173, 0.0174, 0.0177], casePrint: [0.082, 0.082, 0.086],
-    usbBezel: [0.40, 0.405, 0.415], hinge: [0.0264, 0.0265, 0.0268], ledOff: [0.010, 0.010, 0.012],
-    glass: [0, 0, 0], intTint: [0.018, 0.022, 0.028], lift: [0, 0, 0], seatShade: [0.58, 0.58, 0.58],
+    shell: [0.014, 0.015, 0.017], face: [0.017, 0.018, 0.020], tip: [0.014, 0.0145, 0.0155],
+    grille: [0.011, 0.012, 0.013], print: [0.56, 0.40, 0.19],
+    caseShell: [0.014, 0.015, 0.017], caseInner: [0.008, 0.009, 0.010], casePrint: [0.56, 0.40, 0.19],
+    usbBezel: [0.40, 0.405, 0.415], hinge: [0.011, 0.012, 0.014], ledOff: [0.024, 0.024, 0.027],
+    glass: [0, 0, 0], intTint: [0.012, 0.015, 0.020], lift: [0, 0, 0], seatShade: [0.58, 0.58, 0.58],
     seamK: [0.28, 0.28, 0.28], rimK: [0.36, 0.36, 0.36], innerLift: [0, 0, 0], tipEdge: [0.28, 0.28, 0.28],
+    spec: [0.28, 0.28, 0.28], sheenAmt: [0, 0, 0], sheenCol: [0, 0, 0],
+    coat: [0.0, 0.0, 0.0], coatR: [0.42, 0.42, 0.42], normalS: [0.0, 0.0, 0.0],
   },
   white: {
     shell: [0.888, 0.885, 0.869], face: [0.862, 0.860, 0.844], tip: [0.680, 0.720, 0.755],
@@ -37,24 +39,31 @@ const FINISHES = {
     usbBezel: [0.64, 0.645, 0.65], hinge: [0.59, 0.595, 0.60], ledOff: [0.085, 0.087, 0.092],
     glass: [0, 0, 0], intTint: [0.5, 0.5, 0.5], lift: [0, 0, 0], seatShade: [0.90, 0.90, 0.90],
     seamK: [0.12, 0.12, 0.12], rimK: [0.88, 0.88, 0.88], innerLift: [0, 0, 0], tipEdge: [0.24, 0.24, 0.24],
+    spec: [0.30, 0.30, 0.30], sheenAmt: [0, 0, 0], sheenCol: [0, 0, 0],
+    coat: [0.04, 0.04, 0.04], coatR: [0.40, 0.40, 0.40], normalS: [0.06, 0.06, 0.06],
   },
   pink: {
-    shell: [0.680, 0.365, 0.335], face: [0.660, 0.355, 0.326], tip: [0.740, 0.575, 0.550],
+    shell: [0.700, 0.350, 0.320], face: [0.660, 0.355, 0.326], tip: [0.740, 0.575, 0.550],
     grille: [0.680, 0.365, 0.335], print: [0.360, 0.155, 0.145],
-    caseShell: [0.680, 0.365, 0.335], caseInner: [0.490, 0.240, 0.220], casePrint: [0.380, 0.160, 0.150],
+    caseShell: [0.700, 0.350, 0.320], caseInner: [0.490, 0.240, 0.220], casePrint: [0.380, 0.160, 0.150],
     usbBezel: [0.62, 0.585, 0.570], hinge: [0.58, 0.295, 0.270], ledOff: [0.11, 0.070, 0.068],
     glass: [0, 0, 0], intTint: [0.45, 0.28, 0.28], lift: [0, 0, 0], seatShade: [0.84, 0.84, 0.84],
     seamK: [0.22, 0.22, 0.22], rimK: [0.78, 0.78, 0.78], innerLift: [0, 0, 0], tipEdge: [0.22, 0.22, 0.22],
+    spec: [0.30, 0.30, 0.30], sheenAmt: [0, 0, 0], sheenCol: [0, 0, 0],
+    coat: [0.04, 0.04, 0.04], coatR: [0.40, 0.40, 0.40], normalS: [0.06, 0.06, 0.06],
   },
   blue: {
-    shell: [0.068, 0.205, 0.285], face: [0.024, 0.056, 0.105], tip: [0.125, 0.210, 0.288],
-    grille: [0.500, 0.640, 0.740], print: [0.820, 0.880, 0.920],
-    caseShell: [0.068, 0.205, 0.285], caseInner: [0.052, 0.175, 0.248], casePrint: [0.340, 0.490, 0.580],
+    shell: [0.052, 0.355, 0.560], face: [0.040, 0.150, 0.240], tip: [0.120, 0.210, 0.280],
+    grille: [0.560, 0.720, 0.840], print: [0.820, 0.880, 0.920],
+    caseShell: [0.050, 0.355, 0.565], caseInner: [0.025, 0.265, 0.450], casePrint: [0.340, 0.490, 0.580],
     usbBezel: [0.58, 0.62, 0.65], hinge: [0.072, 0.205, 0.282], ledOff: [0.010, 0.016, 0.024],
     glass: [1, 1, 1], intTint: [0.036, 0.074, 0.115], lift: [0, 0, 0], seatShade: [0.85, 0.85, 0.85],
     seamK: [0.28, 0.28, 0.28], rimK: [0.30, 0.30, 0.30], innerLift: [0, 0, 0], tipEdge: [0.26, 0.26, 0.26],
+    spec: [0.85, 0.85, 0.85], sheenAmt: [0, 0, 0], sheenCol: [0, 0, 0],
+    coat: [1.0, 1.0, 1.0], coatR: [0.04, 0.04, 0.04], normalS: [0.0, 0.0, 0.0],
   },
 };
+
 const KEYS = Object.keys(FINISHES.black);
 
 const BH = 1.90;
@@ -177,74 +186,71 @@ function makeTex(THREE, w, h, fillFn, isSrgb = false, wrap = THREE.RepeatWrappin
   return tex;
 }
 
-function drawSonyWordmark(ctx, w, h) {
-  const padX = w * 0.055, padY = h * 0.14, iw = w - padX * 2, ih = h - padY * 2;
-  const gap = iw * 0.045, gw = (iw - gap * 3) / 4;
-  // S
-  {
-    const x = padX, sx = (p) => x + p * gw, sy = (p) => padY + p * ih;
-    ctx.beginPath();
-    ctx.moveTo(sx(0.88), sy(0.02)); ctx.lineTo(sx(0.88), sy(0.30)); ctx.lineTo(sx(0.75), sy(0.30));
-    ctx.bezierCurveTo(sx(0.72), sy(0.14), sx(0.61), sy(0.10), sx(0.46), sy(0.10));
-    ctx.bezierCurveTo(sx(0.31), sy(0.10), sx(0.22), sy(0.15), sx(0.22), sy(0.23));
-    ctx.bezierCurveTo(sx(0.22), sy(0.33), sx(0.35), sy(0.37), sx(0.55), sy(0.41));
-    ctx.bezierCurveTo(sx(0.78), sy(0.46), sx(0.93), sy(0.53), sx(0.93), sy(0.71));
-    ctx.bezierCurveTo(sx(0.93), sy(0.90), sx(0.75), sy(1.00), sx(0.50), sy(1.00));
-    ctx.bezierCurveTo(sx(0.37), sy(1.00), sx(0.27), sy(0.96), sx(0.20), sy(0.90));
-    ctx.lineTo(sx(0.17), sy(0.98)); ctx.lineTo(sx(0.08), sy(0.98)); ctx.lineTo(sx(0.08), sy(0.66)); ctx.lineTo(sx(0.21), sy(0.66));
-    ctx.bezierCurveTo(sx(0.24), sy(0.84), sx(0.36), sy(0.90), sx(0.52), sy(0.90));
-    ctx.bezierCurveTo(sx(0.67), sy(0.90), sx(0.78), sy(0.84), sx(0.78), sy(0.74));
-    ctx.bezierCurveTo(sx(0.78), sy(0.63), sx(0.66), sy(0.58), sx(0.45), sy(0.54));
-    ctx.bezierCurveTo(sx(0.22), sy(0.49), sx(0.08), sy(0.42), sx(0.08), sy(0.25));
-    ctx.bezierCurveTo(sx(0.08), sy(0.09), sx(0.24), sy(0.00), sx(0.46), sy(0.00));
-    ctx.bezierCurveTo(sx(0.59), sy(0.00), sx(0.69), sy(0.04), sx(0.75), sy(0.10));
-    ctx.lineTo(sx(0.78), sy(0.02)); ctx.closePath(); ctx.fill();
+/* --------------------------------------------------------------------------
+ * Official Sony wordmark — font-free Canvas 2D vector outlines.
+ * ViewBox 1280 x 225.28 (4 glyph contours, official Clarendon-style slab-serif).
+ * Explicit M/L/C/Z commands guarantee identical crisp rendering on headless
+ * Chrome and Android WebView (no Georgia/Times/Droid Serif fallback).
+ * ------------------------------------------------------------------------ */
+const SONY_WM_PATH = "M 456 225.3 C 409.6 225.3 366.6 211.5 337.9 185.7 C 327.7 176.5 319.5 165.2 314 152.5 C 308.4 139.9 305.6 126.3 305.8 112.5 C 305.8 98.8 308.6 85.2 314.1 72.6 C 319.7 60.1 327.8 48.8 337.9 39.6 C 364.5 15.4 411.6 0 456 0 C 505.1 0 544.4 12.4 574.4 39.6 C 584.5 48.8 592.6 60.1 598 72.7 C 603.5 85.2 606.2 98.8 606.1 112.5 C 606 126.2 603.2 139.7 597.7 152.3 C 592.3 164.9 584.4 176.2 574.4 185.7 C 546.4 211.6 502.5 225.3 456 225.3 L 456 195.6 C 480.6 195.6 503.4 187.1 519.4 171.3 C 535.3 155.4 542.6 136.1 542.6 112.4 C 542.6 89.7 534.6 68.5 519.4 53.5 C 503.7 38 480.3 29.3 456 29.3 C 431.7 29.3 408.3 37.9 392.5 53.5 C 377.3 68.5 369.5 89.8 369.5 112.4 C 369.3 123.2 371.2 134 375.1 144.1 C 379.1 154.2 385 163.5 392.5 171.3 C 408.3 187 431.6 195.6 456 195.6 L 456 225.3 Z M 117.1 0 C 92.3 0 64.1 4.7 40.3 15.4 C 18.1 25.3 0 41.2 0 67.7 C 0 74.5 1.3 81.4 3.8 87.7 C 6.3 94.1 10 100 14.7 105 C 21.1 110.9 31.5 121 58.6 126.9 C 70.7 129.5 96.6 133.6 122.4 136.3 C 148.1 139 173.1 141.4 183.4 144.2 C 191.5 146.3 205.2 149.1 205.2 164.4 C 205.2 179.8 190.8 184.4 188.3 185.4 C 185.8 186.4 168.5 194.3 137.4 194.3 C 127.1 194 116.9 193 106.7 191.3 C 96.6 189.5 86.6 187.1 76.8 183.9 C 65.2 179.8 53 174.3 41.7 160.5 C 39.4 157.2 37.6 153.7 36.4 149.9 C 35.2 146.1 34.5 142.2 34.4 138.2 L 6.2 138.2 L 6.2 217.1 L 37.5 217.1 L 37.5 206.4 C 37.5 204.8 38.4 203.3 39.8 202.5 C 41.2 201.7 42.9 201.7 44.3 202.6 C 51.7 205.8 59.2 208.6 66.8 211.1 C 74.5 213.6 82.2 215.7 90.1 217.4 C 106.5 220.8 117.1 223.3 137.5 223.3 C 148.3 223.5 159.1 222.8 169.7 221.3 C 180.4 219.8 190.9 217.5 201.2 214.3 C 208 212.4 214.6 209.9 221 206.8 C 227.3 203.6 233.4 199.9 239 195.6 C 245.4 190.8 250.5 184.5 254 177.3 C 257.5 170.1 259.3 162.1 259.3 154.1 C 259.3 146.6 257.9 139.1 255.1 132.1 C 252.3 125.1 248.1 118.7 242.9 113.3 C 240 110.5 236.8 107.9 233.4 105.6 C 230 103.3 226.4 101.2 222.7 99.5 C 218.7 97.7 214.6 96.1 210.5 94.6 C 206.3 93.2 202.1 91.9 197.8 90.9 C 181.6 86.9 145.2 81.9 127.7 80.2 C 109.4 78.3 77.7 75.6 65 71.7 C 61.2 70.5 53.4 66.8 53.4 57.7 C 53.4 51.3 57 45.8 64 41.3 C 75.3 34.3 97.9 29.9 121.6 29.9 C 133 29.8 144.4 30.8 155.6 33 C 166.8 35.2 177.8 38.5 188.3 43 C 191.1 44.2 193.9 45.6 196.6 47.2 C 199.2 48.8 201.8 50.5 204.2 52.4 C 208.1 55.8 211.5 59.8 214.2 64.2 C 216.8 68.7 218.7 73.5 219.8 78.6 L 245.1 78.6 L 245.1 10 L 216.9 10 L 216.9 17.9 C 216.9 20.5 214.4 23.9 209.3 21.1 C 196.6 14.5 160.9 0.2 117.1 0 Z M 735.3 12.6 L 873 136.8 L 871.6 53.2 C 871.4 42.2 869.4 37.6 857.5 37.6 L 831.7 37.6 L 831.7 12.6 L 949.4 12.6 L 949.4 37.6 L 924.2 37.6 C 912.1 37.6 911.4 41.5 911.2 53.2 L 913.3 212.9 L 873 212.9 L 714.4 71.5 L 714.4 171.9 C 714.5 182.8 715.1 187.9 726.3 187.9 L 754.5 187.9 L 754.5 212.9 L 639 212.9 L 639 187.9 L 666.1 187.9 C 676.1 187.9 675.7 178.3 675.7 171.3 L 675.7 54.1 C 675.7 46.4 674.7 37.6 658.8 37.6 L 636.9 37.6 L 636.9 12.6 L 735.3 12.6 Z M 1083.8 187.9 C 1084.9 187.9 1086.1 187.8 1087.3 187.8 C 1088.4 187.7 1089.6 187.6 1090.7 187.4 C 1091.9 187.1 1093 186.5 1094 185.6 C 1094.9 184.8 1095.7 183.8 1096.2 182.6 C 1096.3 181.7 1096.5 180.8 1096.6 179.9 C 1096.7 179 1096.7 178.1 1096.7 177.2 L 1096.7 137.7 C 1096.7 136.3 1096.7 136.3 1095 134.2 C 1093.3 132.1 1022.9 52.3 1019.7 48.7 C 1015.7 44.4 1008.7 37.6 998 37.6 L 973.6 37.6 L 973.6 12.6 L 1111.6 12.6 L 1111.6 37.6 L 1094.9 37.6 C 1091.1 37.6 1088.5 41.2 1091.8 45.3 C 1091.8 45.3 1138.3 100.8 1138.7 101.4 C 1139.1 102 1139.5 102.1 1140.1 101.6 C 1140.7 101 1187.7 45.8 1188 45.3 C 1189.2 43.8 1189.3 41.8 1188.5 40.1 C 1187.6 38.5 1185.8 37.5 1183.9 37.6 L 1166.9 37.6 L 1166.9 12.6 L 1280 12.6 L 1280 37.6 L 1254.7 37.6 C 1245.6 37.6 1241.9 39.3 1234.9 47.1 L 1158.8 134 C 1158.4 134.5 1158.1 135.1 1158 135.7 C 1157.8 136.4 1157.8 137 1157.9 137.7 L 1157.9 177.2 C 1157.9 178.1 1157.9 179 1158 179.9 C 1158.1 180.8 1158.2 181.7 1158.4 182.6 C 1158.9 183.8 1159.7 184.8 1160.6 185.6 C 1161.5 186.4 1162.6 187.1 1163.8 187.4 C 1165 187.6 1166.1 187.7 1167.3 187.8 C 1168.4 187.8 1169.6 187.9 1170.7 187.9 L 1196.6 187.9 L 1196.6 212.9 L 1059.3 212.9 L 1059.3 187.9 L 1083.8 187.9 Z";
+const SONY_WM_W = 1280;
+const SONY_WM_H = 225.28;
+const SONY_WM_ASPECT = SONY_WM_W / SONY_WM_H; // 5.6818 : 1
+let _sonyWmOps = null;
+function sonyWordmarkOps() {
+  if (_sonyWmOps) return _sonyWmOps;
+  const t = SONY_WM_PATH.split(' ');
+  const ops = [];
+  let i = 0;
+  while (i < t.length) {
+    const c = t[i++];
+    if (c === 'Z') ops.push([c]);
+    else if (c === 'C') ops.push([c, +t[i++], +t[i++], +t[i++], +t[i++], +t[i++], +t[i++]]);
+    else ops.push([c, +t[i++], +t[i++]]);
   }
-  // O
-  {
-    const cx = padX + (gw + gap) + gw * 0.5, cy = padY + ih * 0.5;
-    ctx.beginPath();
-    ctx.ellipse(cx, cy, gw * 0.49, ih * 0.50, 0, 0, Math.PI * 2);
-    ctx.ellipse(cx, cy, gw * 0.255, ih * 0.355, 0, 0, Math.PI * 2, true);
-    ctx.fill('evenodd');
+  _sonyWmOps = ops;
+  return ops;
+}
+// Fill the official wordmark centered at (cx, cy) inside a boxW x boxH target box.
+// Callers size the box to compensate for UV patch aspect so the rendered logo is
+// pixel-identical to the official 5.6818 : 1 Sony wordmark on every model.
+function fillSonyWordmark(ctx, cx, cy, boxW, boxH) {
+  const ops = sonyWordmarkOps();
+  const sx = boxW / SONY_WM_W;
+  const sy = boxH / SONY_WM_H;
+  const x0 = cx - boxW * 0.5;
+  const y0 = cy - boxH * 0.5;
+  ctx.beginPath();
+  for (let i = 0; i < ops.length; i++) {
+    const o = ops[i];
+    const c = o[0];
+    if (c === 'M') ctx.moveTo(x0 + o[1] * sx, y0 + o[2] * sy);
+    else if (c === 'L') ctx.lineTo(x0 + o[1] * sx, y0 + o[2] * sy);
+    else if (c === 'C') ctx.bezierCurveTo(x0 + o[1] * sx, y0 + o[2] * sy, x0 + o[3] * sx, y0 + o[4] * sy, x0 + o[5] * sx, y0 + o[6] * sy);
+    else ctx.closePath();
   }
-  // N
-  {
-    const x = padX + (gw + gap) * 2, sx = (p) => x + p * gw, sy = (p) => padY + p * ih;
-    ctx.fillRect(sx(0.03), sy(0.02), gw * 0.28, ih * 0.11);
-    ctx.fillRect(sx(0.10), sy(0.02), gw * 0.15, ih * 0.96);
-    ctx.fillRect(sx(0.03), sy(0.87), gw * 0.30, ih * 0.11);
-    ctx.fillRect(sx(0.68), sy(0.02), gw * 0.29, ih * 0.11);
-    ctx.fillRect(sx(0.75), sy(0.02), gw * 0.15, ih * 0.96);
-    ctx.fillRect(sx(0.75), sy(0.87), gw * 0.16, ih * 0.11);
-    ctx.beginPath();
-    ctx.moveTo(sx(0.16), sy(0.02)); ctx.lineTo(sx(0.32), sy(0.02)); ctx.lineTo(sx(0.86), sy(0.98)); ctx.lineTo(sx(0.71), sy(0.98));
-    ctx.closePath(); ctx.fill();
-  }
-  // Y
-  {
-    const x = padX + (gw + gap) * 3, sx = (p) => x + p * gw, sy = (p) => padY + p * ih;
-    ctx.fillRect(sx(0.02), sy(0.02), gw * 0.40, ih * 0.11);
-    ctx.fillRect(sx(0.58), sy(0.02), gw * 0.40, ih * 0.11);
-    ctx.beginPath(); ctx.moveTo(sx(0.10), sy(0.02)); ctx.lineTo(sx(0.35), sy(0.02)); ctx.lineTo(sx(0.58), sy(0.54)); ctx.lineTo(sx(0.42), sy(0.54)); ctx.closePath(); ctx.fill();
-    ctx.beginPath(); ctx.moveTo(sx(0.90), sy(0.02)); ctx.lineTo(sx(0.65), sy(0.02)); ctx.lineTo(sx(0.42), sy(0.54)); ctx.lineTo(sx(0.58), sy(0.54)); ctx.closePath(); ctx.fill();
-    ctx.fillRect(sx(0.41), sy(0.48), gw * 0.18, ih * 0.50);
-    ctx.fillRect(sx(0.28), sy(0.87), gw * 0.44, ih * 0.11);
-  }
+  ctx.fill();
 }
 
 function createC710NTextures(THREE, aspectX) {
   const all = [];
   const keep = (t) => { all.push(t); return t; };
 
-  // 1. Vector AA pure-white SONY wordmark (512x128) & circular L/R badges (256px)
+  // 1. Vector AA pure-white SONY wordmark (1024x256, 4:1) & circular L/R badges (256px)
+  // Canvas is exactly 4:1 to match the 4:1 lid quad and earbud logo strip geometry,
+  // so the official 5.6818:1 wordmark inside it renders with zero stretch.
   let sonyTex;
   if (typeof document !== 'undefined') {
-    const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128;
-    const ctx = cv.getContext('2d'); ctx.clearRect(0, 0, 512, 128); ctx.fillStyle = '#ffffff';
-    drawSonyWordmark(ctx, 512, 128);
+    const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 256;
+    const ctx = cv.getContext('2d'); ctx.clearRect(0, 0, 1024, 256); ctx.fillStyle = '#ffffff';
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    const boxH = 256 * 0.68, boxW = boxH * SONY_WM_ASPECT;
+    fillSonyWordmark(ctx, 512, 128, boxW, boxH);
     sonyTex = new THREE.CanvasTexture(cv); sonyTex.colorSpace = THREE.SRGBColorSpace;
-    sonyTex.wrapS = sonyTex.wrapT = THREE.ClampToEdgeWrapping; sonyTex.anisotropy = 4; sonyTex.needsUpdate = true;
+    sonyTex.wrapS = sonyTex.wrapT = THREE.ClampToEdgeWrapping;
+    sonyTex.anisotropy = 4; sonyTex.generateMipmaps = true;
+    sonyTex.minFilter = THREE.LinearMipmapLinearFilter; sonyTex.magFilter = THREE.LinearFilter;
+    sonyTex.needsUpdate = true;
   } else {
     sonyTex = makeTex(THREE, 1, 1, (d) => { d[0] = d[1] = d[2] = d[3] = 255; }, true, THREE.ClampToEdgeWrapping, 4);
   }
@@ -281,7 +287,8 @@ function createC710NTextures(THREE, aspectX) {
   const badgeL = makeBadge('L', '#a0a3a6', '#181a1e');
   const badgeR = makeBadge('R', '#c84b31', '#17191c');
 
-  // 2. Fine satin-matte ABS/PC polymer mold grain (TEX_CAP = 512)
+  // 2. High-frequency micro-stipple ABS/PC injection-mold grain (SORPLAS VDI, TEX_CAP = 512)
+  //    Sobel normalMap + contrasting roughness [0.38..0.62] + subtle albedo tonal breath
   const ps = TEX_CAP;
   const pH = new Float32Array(ps * ps);
   const pRough = new Uint8Array(ps * ps * 4);
@@ -290,24 +297,44 @@ function createC710NTextures(THREE, aspectX) {
     const v = y / ps;
     for (let x = 0; x < ps; x++) {
       const u = x / ps;
-      const h = 0.28 * periodicHash2D(x, y, ps, 17)
-        + 0.30 * periodicValueNoise(u, v, 240, 240, 29)
-        + 0.24 * periodicValueNoise(u, v, 120, 120, 41)
-        + 0.12 * periodicValueNoise(u, v, 48, 48, 67)
-        + 0.06 * periodicValueNoise(u, v, 16, 16, 89);
+      const micro = periodicHash2D(x, y, ps, 19);
+      const pebble = periodicValueNoise(u, v, 384, 384, 53);
+      const fine = periodicValueNoise(u, v, 256, 256, 31);
+      const med = periodicValueNoise(u, v, 112, 112, 47);
+      const soft = periodicValueNoise(u, v, 40, 40, 73);
+      const h = 0.36 * micro + 0.26 * pebble + 0.22 * fine + 0.11 * med + 0.05 * soft;
       pH[y * ps + x] = h;
       const i = (y * ps + x) * 4;
-      const rb = Math.round((0.56 + (1 - h) * 0.10) * 255);
+      const rt = Math.max(0, Math.min(1, (h - 0.24) / 0.52));
+      const rVal = Math.max(0.40, Math.min(0.42, 0.40 + rt * 0.018));
+      const rb = Math.round(clamp01(rVal) * 255);
       pRough[i] = pRough[i + 1] = pRough[i + 2] = rb; pRough[i + 3] = 255;
-      const tb = Math.round((244 + (h - 0.5) * 14));
+      const tb = Math.round(clamp01(244 + (h - 0.5) * 14) * 255);
       pTone[i] = pTone[i + 1] = pTone[i + 2] = tb; pTone[i + 3] = 255;
     }
   }
-  const pNormData = buildSobelNormalData(pH, ps, ps, 1.45, true);
+  const pNormData = buildSobelNormalData(pH, ps, ps, 2.60 * (ps / 1024), true);
   const polyNorm = keep(makeTex(THREE, ps, ps, (d) => d.set(pNormData), false, THREE.RepeatWrapping, 4));
   const polyRough = keep(makeTex(THREE, ps, ps, (d) => d.set(pRough), false, THREE.RepeatWrapping, 4));
   const polyTone = keep(makeTex(THREE, ps, ps, (d) => d.set(pTone), true, THREE.RepeatWrapping, 4));
-  for (const t of [polyNorm, polyRough, polyTone]) t.repeat.set(2.5, 2.5);
+  for (const t of [polyNorm, polyRough, polyTone]) t.repeat.set(4, 4);
+
+  // Ultra-subtle injection-molded optical polish micro-normal map for Glass Blue jewel shells
+  const gps = TEX_CAP;
+  const gpHf = new Float32Array(gps * gps);
+  for (let y = 0; y < gps; y++) {
+    const v = y / gps;
+    for (let x = 0; x < gps; x++) {
+      const u = x / gps;
+      const w1 = periodicValueNoise(u, v, 8, 8, 107);
+      const w2 = periodicValueNoise(u, v, 24, 24, 139);
+      const micro = periodicHash2D(x, y, gps, 163);
+      gpHf[y * gps + x] = 0.62 * w1 + 0.30 * w2 + 0.08 * micro;
+    }
+  }
+  const gpData = buildSobelNormalData(gpHf, gps, gps, 0.38, true);
+  const glassPolishNorm = keep(makeTex(THREE, gps, gps, (d) => d.set(gpData), false, THREE.RepeatWrapping, 4));
+  glassPolishNorm.repeat.set(2, 2);
 
   // 3. Smooth satin silicone ear-tip elastomer textures (NOT foam!)
   const ss = TEX_CAP;
@@ -511,7 +538,7 @@ function createC710NTextures(THREE, aspectX) {
   }, false, THREE.ClampToEdgeWrapping, 4));
 
   return {
-    sonyTex, badgeL, badgeR, polyNorm, polyRough, polyTone,
+    sonyTex, badgeL, badgeR, polyNorm, polyRough, polyTone, glassPolishNorm,
     siliconeMap, siliconeNorm, siliconeRough,
     grilleMap, grilleNorm, grilleRough, grilleMetal, grilleAlpha,
     usbBrushNorm, usbBrushRough, usbTongueTex, pcbTex, batteryTex,
@@ -578,10 +605,10 @@ export function createC710N(ctx) {
   const P = (o) => new THREE.MeshPhysicalMaterial(o);
   const opa = (mat, key, u = {}, f = { after: {} }) => patched(mat, key, u, f, { rim: false, aces: true });
   const plastic = (rough = 1.0, vCol = false) => P({
-    roughness: rough, metalness: 0, specularIntensity: 0.16, sheen: 0.14, sheenRoughness: 0.85,
-    sheenColor: new THREE.Color(0.2, 0.2, 0.2), clearcoat: 0.03, clearcoatRoughness: 0.48,
-    map: T.polyTone, normalMap: T.polyNorm, normalScale: new THREE.Vector2(0.14, 0.14),
-    roughnessMap: T.polyRough, vertexColors: vCol,
+    roughness: 1.0, metalness: 0, specularIntensity: 0.34, sheen: 0.0, sheenRoughness: 0.65,
+    sheenColor: new THREE.Color('#181a1d'), clearcoat: 0.05, clearcoatRoughness: 0.40,
+    map: T.polyTone, normalMap: T.polyNorm, normalScale: new THREE.Vector2(0.10, 0.10),
+    roughnessMap: T.polyRough, vertexColors: vCol, envMapIntensity: 0.84,
   });
 
   // Compact equirect studio reflection map for crisp Glass Blue clearcoat highlights
@@ -643,7 +670,7 @@ export function createC710N(ctx) {
     blendEquationAlpha: THREE.AddEquation, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
 
   function glassMat(key, base, uni, pass = 'back', extra = {}) {
-    const m = P({ envMap: studioEnv, ...base });
+    const m = P({ envMap: studioEnv, normalMap: T.glassPolishNorm, normalScale: new THREE.Vector2(0.012, 0.012), ...base });
     m.transparent = true; m.depthWrite = false;
     if (pass === 'scatter') blendScatter(m);
     if (pass === 'transmit') blendTransmit(m);
@@ -663,10 +690,10 @@ float seamMask() { float d = dot(vObjPos, uSeamN) - uSeamD; float w = max(fwidth
   const seamU = () => ({ uSeamN: { value: seamN.clone() }, uSeamD: { value: BUD.seam.z * BH * seamN.z }, uSeamW: { value: BUD.seam.w * BH }, uSeamK: { value: 0.28 } });
 
   function budShellMat(glass, back = false) {
-    const u = { ...seamU(), ...(glass ? (back ? glassU(0.90, 0.98, 1.4, 0) : glassU(0.48, 0.94, 1.6, 0.85, { Tc: [0.74, 0.86, 0.92], Te: [0.05, 0.13, 0.22], S: [0.02, 0.30] })) : {}) };
+    const u = { ...seamU(), ...(glass ? (back ? glassU(0.60, 0.90, 1.5, 0) : glassU(0.20, 0.78, 1.75, 1.0, { Tc: [0.88, 0.97, 1.0], Te: [0.10, 0.28, 0.44], S: [0.010, 0.16] })) : {}) };
     const base = glass
-      ? { roughness: 0.045, metalness: 0, specularIntensity: 0.7, clearcoat: 1.0, clearcoatRoughness: 0.025, side: THREE.FrontSide }
-      : { roughness: 1.0, metalness: 0, specularIntensity: 0.16, sheen: 0.14, sheenRoughness: 0.85, sheenColor: new THREE.Color(0.2, 0.2, 0.2), clearcoat: 0.03, clearcoatRoughness: 0.48, map: T.polyTone, normalMap: T.polyNorm, normalScale: new THREE.Vector2(0.14, 0.14), roughnessMap: T.polyRough };
+      ? { roughness: 0.035, metalness: 0, specularIntensity: 0.92, clearcoat: 1.0, clearcoatRoughness: 0.04, envMapIntensity: 1.12, side: THREE.FrontSide }
+      : { roughness: 1.0, metalness: 0, specularIntensity: 0.24, sheen: 0.0, sheenRoughness: 0.65, sheenColor: new THREE.Color('#181a1d'), clearcoat: 0.04, clearcoatRoughness: 0.42, map: T.polyTone, normalMap: T.polyNorm, normalScale: new THREE.Vector2(0.10, 0.10), roughnessMap: T.polyRough, envMapIntensity: 0.84 };
     const seamAfter = { color_fragment: 'float sm = seamMask(); diffuseColor.rgb *= 1.0 - uSeamK * sm;', roughnessmap_fragment: 'roughnessFactor = mix(roughnessFactor, 0.82, sm);' };
     return glass
       ? glassMat('c7-v2-shell-glass', base, u, back ? 'back' : 'scatter', { pars: SEAM_PARS, after: seamAfter })
@@ -674,14 +701,14 @@ float seamMask() { float d = dot(vObjPos, uSeamN) - uSeamD; float w = max(fwidth
   }
   M.shell = budShellMat(false);
   M.shellGlass = budShellMat(true);
-  M.shellGlassT = glassMat('c7-v2-shell-glass', { roughness: 0.045, metalness: 0, side: THREE.FrontSide }, M.shellGlass.userData.uniforms, 'transmit',
+  M.shellGlassT = glassMat('c7-v2-shell-glass', { roughness: 0.035, metalness: 0, side: THREE.FrontSide, clearcoat: 1.0, clearcoatRoughness: 0.04, envMapIntensity: 1.12 }, M.shellGlass.userData.uniforms, 'transmit',
     { pars: SEAM_PARS, after: { color_fragment: 'float sm = seamMask();' }, tExtra: '(1.0 - 0.45 * sm)' });
   M.shellGlassBack = budShellMat(true, true); M.shellGlassBack.side = THREE.BackSide;
   M.shellCase = budShellMat(false);
 
-  M.face = plastic(1.0);
-  M.faceSmoke = opa(P({ envMap: studioEnv, roughness: 0.06, metalness: 0.20, clearcoat: 1, clearcoatRoughness: 0.025, transparent: true, opacity: 0.84 }), 'c7-v2-face-smoke');
-  M.faceCase = plastic(1.0);
+  M.face = plastic(1.0); M.face.normalScale.set(0.30, 0.30);
+  M.faceSmoke = opa(P({ envMap: studioEnv, normalMap: T.glassPolishNorm, normalScale: new THREE.Vector2(0.008, 0.008), roughness: 0.035, metalness: 0.0, specularIntensity: 0.92, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1.20, transparent: true, opacity: 0.34 }), 'c7-v2-face-smoke');
+  M.faceCase = plastic(1.0); M.faceCase.normalScale.set(0.30, 0.30);
 
   // ~50-hole oval wind-noise mic grille (procedural Sobel normal + metalness + rough + opaque alphaMap)
   M.grille = opa(P({
@@ -697,7 +724,7 @@ float seamMask() { float d = dot(vObjPos, uSeamN) - uSeamD; float w = max(fwidth
 
   // Vector AA SONY wordmark & L/R badges (outside glass transmission on Glass Blue!)
   M.print = opa(P({
-    map: T.sonyTex, roughness: 0.44, metalness: 0.06, transparent: true, alphaTest: 0.10,
+    map: T.sonyTex, roughness: 0.44, metalness: 0.06, transparent: true, alphaTest: 0.02,
     depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, side: THREE.DoubleSide,
   }), 'c7-v2-print');
   M.markR = opa(P({ map: T.badgeR, roughness: 0.65, transparent: true, alphaTest: 0.2, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), 'c7-v2-badge');
@@ -710,9 +737,9 @@ float seamMask() { float d = dot(vObjPos, uSeamN) - uSeamD; float w = max(fwidth
     return { o, d, ex, ey, R: BUD.tip.r * BH };
   })();
   M.tip = opa(P({
-    map: T.siliconeMap, normalMap: T.siliconeNorm, normalScale: new THREE.Vector2(0.35, 0.35),
+    map: T.siliconeMap, normalMap: T.siliconeNorm, normalScale: new THREE.Vector2(0.18, 0.18),
     roughnessMap: T.siliconeRough, roughness: 1.0, metalness: 0, specularIntensity: 0.36,
-    sheen: 0.32, sheenRoughness: 0.50, sheenColor: new THREE.Color(0.18, 0.18, 0.18),
+    sheen: 0.0, sheenRoughness: 0.50, sheenColor: new THREE.Color(0.18, 0.18, 0.18),
     transparent: false, side: THREE.DoubleSide,
   }), 'c7-v2-silicone-tip', { uTipO: { value: tipAxis.o }, uTipD: { value: tipAxis.d }, uTipX: { value: tipAxis.ex }, uTipY: { value: tipAxis.ey }, uEdgeA: { value: 0.26 } }, {
     pars: 'uniform vec3 uTipO, uTipD, uTipX, uTipY;\nuniform float uEdgeA;\n',
@@ -810,27 +837,27 @@ float seamMask() { float d = dot(vObjPos, uSeamN) - uSeamD; float w = max(fwidth
   M.caseInnerWell = opa(plastic(1.08, true), 'c7-v2-plain'); M.caseInnerWell.side = THREE.DoubleSide;
   M.hingeBody = opa(plastic(0.95), 'c7-v2-plain');
 
-  M.caseShellGlass = glassMat('c7-v2-case-glass', { roughness: 0.045, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.025 },
-    glassU(0.45, 0.94, 1.25, 0.80, { Tc: [0.56, 0.72, 0.82], Te: [0.04, 0.10, 0.19], S: [0.08, 0.32] }), 'scatter');
-  M.caseShellGlassT = glassMat('c7-v2-case-glass', { roughness: 0.045, metalness: 0 }, M.caseShellGlass.userData.uniforms, 'transmit');
-  M.lidShellGlass = glassMat('c7-v2-case-glass', { roughness: 0.045, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.025 },
-    glassU(0.45, 0.94, 1.25, 0.80, { Tc: [0.76, 0.88, 0.94], Te: [0.06, 0.14, 0.24], S: [0.10, 0.34] }), 'scatter');
-  M.lidShellGlassT = glassMat('c7-v2-case-glass', { roughness: 0.045, metalness: 0 }, M.lidShellGlass.userData.uniforms, 'transmit');
-  M.caseShellGlassBack = glassMat('c7-v2-case-glass', { roughness: 0.045, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.025, side: THREE.BackSide }, glassU(0.88, 0.98, 1.4, 0));
+  M.caseShellGlass = glassMat('c7-v2-case-glass', { roughness: 0.035, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1.12 },
+    glassU(0.20, 0.80, 1.5, 1.0, { Tc: [0.84, 0.95, 1.0], Te: [0.08, 0.22, 0.36], S: [0.03, 0.16] }), 'scatter');
+  M.caseShellGlassT = glassMat('c7-v2-case-glass', { roughness: 0.035, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1.12 }, M.caseShellGlass.userData.uniforms, 'transmit');
+  M.lidShellGlass = glassMat('c7-v2-case-glass', { roughness: 0.035, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1.12 },
+    glassU(0.20, 0.80, 1.5, 1.0, { Tc: [0.90, 0.98, 1.0], Te: [0.10, 0.26, 0.40], S: [0.03, 0.18] }), 'scatter');
+  M.lidShellGlassT = glassMat('c7-v2-case-glass', { roughness: 0.035, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1.12 }, M.lidShellGlass.userData.uniforms, 'transmit');
+  M.caseShellGlassBack = glassMat('c7-v2-case-glass', { roughness: 0.035, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.04, side: THREE.BackSide }, glassU(0.58, 0.90, 1.5, 0));
   M.caseRimGlass = opa(P({ envMap: studioEnv, color: lin([0.008, 0.034, 0.064]), roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.05 }), 'c7-v2-plain');
   M.caseInnerGlass = glassMat('c7-v2-inner-glass', { roughness: 0.06, metalness: 0, side: THREE.DoubleSide },
-    glassU(0.35, 0.85, 1.6, 0, { Tc: [0.80, 0.92, 0.97], Te: [0.30, 0.50, 0.62], S: [0.02, 0.24] }), 'scatter');
+    glassU(0.14, 0.46, 1.6, 0, { Tc: [0.82, 0.93, 0.98], Te: [0.20, 0.40, 0.55], S: [0.01, 0.12] }), 'scatter');
   M.caseInnerGlassT = glassMat('c7-v2-inner-glass', { roughness: 0.06, metalness: 0, side: THREE.DoubleSide }, M.caseInnerGlass.userData.uniforms, 'transmit');
   M.casePrint = opa(P({
     map: T.sonyTex, roughness: 0.48, metalness: 0.05, specularIntensity: 0.06, envMapIntensity: 0.08,
-    transparent: true, alphaTest: 0.10, depthWrite: false, side: THREE.DoubleSide,
+    transparent: true, alphaTest: 0.02, depthWrite: false, side: THREE.DoubleSide,
     polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
   }), 'c7-v2-case-print');
 
   M.led = shapeMat({ color: lin(FINISHES.black.ledOff), roughness: 0.30, clearcoat: 0.28, clearcoatRoughness: 0.22, envMapIntensity: 0.14, emissive: new THREE.Color(0, 0, 0) }, 'led', 'pill', CASE.led.w, CASE.led.h);
   M.usbBezel = opa(P({
     color: lin(FINISHES.black.usbBezel), metalness: 0.90, roughness: 0.54, anisotropy: 0.62,
-    normalMap: T.usbBrushNorm, normalScale: new THREE.Vector2(0.28, 0.28),
+    normalMap: T.usbBrushNorm, normalScale: new THREE.Vector2(0.14, 0.14),
     roughnessMap: T.usbBrushRough, side: THREE.DoubleSide,
   }), 'c7-v2-usb-bezel');
   M.usbCavity = opa(P({ color: lin([0.002, 0.0025, 0.003]), roughness: 0.98, metalness: 0, side: THREE.DoubleSide }), 'c7-v2-plain');
@@ -1360,7 +1387,11 @@ float seamMask() { float d = dot(vObjPos, uSeamN) - uSeamD; float w = max(fwidth
     const lidRim = new THREE.Mesh(rimGeometry(C.yP + C.gap / 2, C.wall, -C.lidGrow), M.caseRim);
     const boss = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.37, 0.37, 0.16, 36, 1, false, Math.PI / 2, Math.PI)), M.boss);
     boss.position.set(0, C.yP + C.gap / 2 + 0.10, C.B - C.wall + 0.02); boss.scale.set(1, 1, 1.5);
-    const lidLogo = new THREE.Mesh(conformal(lidOuter, new THREE.Vector3(0, C.H, C.logo.z), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, -1), C.logo.w, C.logo.w * 0.25, { n: 12, off: 0.005 }), M.casePrint);
+    // 4:1 conformal quad matches the 1024x256 sonyTex canvas (full UV 0..1): zero stretch.
+    // +X is u (text left->right), -Z is v-up, with texture.flipY=true giving upright logo.
+    const lidLogoAspect = 1024 / 256;
+    const lidLogoW = C.logo.w, lidLogoH = lidLogoW / lidLogoAspect;
+    const lidLogo = new THREE.Mesh(conformal(lidOuter, new THREE.Vector3(0, C.H, C.logo.z), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, -1), lidLogoW, lidLogoH, { n: 12, off: 0.005 }), M.casePrint);
     lidLogo.name = 'C7_CaseLogo'; lidLogo.renderOrder = 10; // strictly outside Glass Blue transmission!
     lidBody.add(lidOuter, lidOuterBack, lidInner, lidRim, boss, lidLogo);
 
@@ -1468,13 +1499,56 @@ float seamMask() { float d = dot(vObjPos, uSeamN) - uSeamD; float w = max(fwidth
   function applyFinish(f) {
     const set = (c, a) => c.setRGB(a[0], a[1], a[2]);
     const isGlass = f.glass[0] > 0.5;
-    set(M.shell.color, f.shell); set(M.face.color, f.face); set(M.faceSmoke.color, f.face);
+    set(M.shell.color, f.shell); set(M.face.color, f.face);
+    if (isGlass) M.faceSmoke.color.setRGB(0.045, 0.150, 0.230); else set(M.faceSmoke.color, f.face);
+    M.faceSmoke.opacity = isGlass ? 0.34 : 0.84;
     set(M.shellGlassBack.userData.uniforms.uGlassTint.value, f.shell);
-    set(M.shellGlass.userData.uniforms.uGlassTint.value, f.shell.map((v) => v * 0.56));
+    set(M.shellGlass.userData.uniforms.uGlassTint.value, f.shell.map((v) => v * 0.78));
     set(M.caseShellGlassBack.userData.uniforms.uGlassTint.value, f.caseShell);
-    set(M.caseShellGlass.userData.uniforms.uGlassTint.value, f.caseShell.map((v) => v * 0.56));
-    set(M.lidShellGlass.userData.uniforms.uGlassTint.value, f.caseShell.map((v) => v * 0.72));
-    set(M.caseInnerGlass.userData.uniforms.uGlassTint.value, f.caseInner.map((v) => v * 0.55));
+    set(M.caseShellGlass.userData.uniforms.uGlassTint.value, f.caseShell.map((v) => v * 0.78));
+    set(M.lidShellGlass.userData.uniforms.uGlassTint.value, f.caseShell.map((v) => v * 0.86));
+    set(M.caseInnerGlass.userData.uniforms.uGlassTint.value, f.caseInner.map((v) => v * 0.70));
+    // Tactile polymer micro-stipple roughness/normal + per-finish sheen/clearcoat tuning
+    const specV = f.spec ? f.spec[0] : 0.34;
+    const isBlack = !isGlass && f.shell[0] < 0.25 && f.shell[1] < 0.25 && f.shell[2] < 0.25;
+    const sheenV = 0.0;
+    const coatV = f.coat ? f.coat[0] : 0.05;
+    const coatRV = f.coatR ? f.coatR[0] : 0.40;
+    const normV = f.normalS ? f.normalS[0] : 0.42;
+    for (const mat of [M.shell, M.shellCase, M.face, M.faceCase, M.caseShell, M.caseBaseRim, M.caseInner, M.caseInnerWell, M.hingeBody, M.boss, M.caseRim, M.button]) {
+      if (!mat) continue;
+      mat.roughness = 1.0;
+      mat.specularIntensity = mat === M.face || mat === M.faceCase ? specV * 0.92 : specV;
+      mat.sheen = sheenV;
+      mat.sheenRoughness = 0.65;
+      mat.clearcoat = mat === M.face || mat === M.faceCase ? coatV * 1.1 : coatV;
+      mat.clearcoatRoughness = mat === M.face || mat === M.faceCase ? Math.max(0.04, coatRV - 0.02) : coatRV;
+      mat.normalScale?.set(normV, normV);
+      mat.envMapIntensity = isBlack ? 1.02 : (isGlass ? 1.02 : 0.90);
+    }
+    if (isBlack) {
+      // Deep velvety matte black elastomer ear tips (roughness 0.72-0.80)
+      if (M.tip) { M.tip.roughness = 1.52; M.tip.normalScale?.set(0.0, 0.0); M.tip.envMapIntensity = 0.95; }
+      if (M.faceSmoke) M.faceSmoke.envMapIntensity = 0.85;
+    } else if (M.tip) {
+      M.tip.roughness = 1.0; M.tip.normalScale?.set(0.18, 0.18); M.tip.envMapIntensity = 1.0;
+    }
+    if (isGlass) {
+      for (const gm of [M.shellGlass, M.shellGlassT, M.shellGlassBack, M.caseShellGlass, M.caseShellGlassT, M.lidShellGlass, M.lidShellGlassT, M.caseShellGlassBack, M.caseInnerGlass, M.caseInnerGlassT]) {
+        if (!gm) continue;
+        gm.roughness = gm === M.caseInnerGlass || gm === M.caseInnerGlassT ? 0.06 : 0.035;
+        gm.metalness = 0.0;
+        gm.specularIntensity = 0.92;
+        gm.clearcoat = 1.0;
+        gm.clearcoatRoughness = 0.04;
+        gm.envMapIntensity = 1.12;
+        gm.normalScale?.set(0.012, 0.012);
+      }
+    }
+    if (f.sheenCol) {
+      const sc = f.sheenCol;
+      for (const mat of [M.shell, M.shellCase, M.face, M.faceCase, M.caseShell, M.caseInner]) if (mat && mat.sheenColor) mat.sheenColor.setRGB(sc[0], sc[1], sc[2]);
+    }
     const sh = f.seatShade[0];
     M.shellCase.color.setRGB(f.shell[0] * sh, f.shell[1] * sh, f.shell[2] * sh);
     const fc = isGlass ? f.face.map((v) => v * 0.8) : f.shell.map((v) => v * sh * 0.92);

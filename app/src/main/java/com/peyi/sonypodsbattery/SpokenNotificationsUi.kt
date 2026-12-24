@@ -66,7 +66,7 @@ import kotlin.math.roundToInt
 
 private const val INITIAL_APP_LIMIT = 20
 
-private data class LaunchableApp(
+internal data class LaunchableApp(
     val packageName: String,
     val label: String
 )
@@ -442,7 +442,7 @@ private fun AppToggleRow(app: LaunchableApp, checked: Boolean, context: Context)
     }
 }
 
-private fun loadLaunchableApps(context: Context, initialAllowed: Set<String>): List<LaunchableApp> {
+internal fun loadLaunchableApps(context: Context, initialAllowed: Set<String> = emptySet()): List<LaunchableApp> {
     val pm = context.packageManager
     val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
     val resolved = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

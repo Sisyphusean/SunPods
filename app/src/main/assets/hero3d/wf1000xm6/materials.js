@@ -5,74 +5,81 @@ export const WF6_V2_FINISHES = {
   black: {
     id: 'black',
     label: 'Matte Black',
-    bodyLin: [0.0260, 0.0264, 0.0266],
-    bodySmoothLin: [0.0264, 0.0268, 0.0270],
-    lipCleanLin: [0.0228, 0.0231, 0.0233],
-    innerWellLin: [0.0168, 0.0172, 0.0176],
-    seamLin: [0.005, 0.005, 0.0055],
+    bodyLin: [0.014, 0.015, 0.017],
+    bodySmoothLin: [0.016, 0.017, 0.019],
+    lipCleanLin: [0.012, 0.013, 0.015],
+    innerWellLin: [0.008, 0.009, 0.010],
+    seamLin: [0.009, 0.010, 0.011],
     aoUsbOpacity: 0.38,
     aoPairOpacity: 0.36,
     aoLedOpacity: 0.36,
-    pairingRingLin: [0.007, 0.007, 0.008],
-    pinWellLin: [0.008, 0.008, 0.009],
-    hingeMetalLin: [0.072, 0.073, 0.076],
+    pairingRingLin: [0.010, 0.011, 0.012],
+    pinWellLin: [0.011, 0.012, 0.013],
+    hingeMetalLin: [0.082, 0.083, 0.088],
     usbBezelLin: [0.24, 0.24, 0.246],
     usbTongueLin: [1.0, 1.0, 1.0],
     usbCavityLin: [0.002, 0.002, 0.0025],
-    bronzePinLin: [0.80, 0.59, 0.24],
-    obsidianSensorLin: [0.015, 0.017, 0.020],
-    ledOffLin: [0.011, 0.011, 0.012],
+    bronzePinLin: [0.84, 0.63, 0.26],
+    obsidianSensorLin: [0.010, 0.012, 0.016],
+    ledOffLin: [0.024, 0.024, 0.026],
     ledOnLin: [0.95, 0.58, 0.18],
-    foamTipLin: [0.018, 0.018, 0.019],
-    grilleFrameLin: [0.095, 0.10, 0.115],
-    logoLin: [0.19, 0.118, 0.036],
-    envIntensity: 0.88,
-    bodyRoughness: 1.0,
+    foamTipLin: [0.014, 0.0145, 0.0155],
+    grilleFrameLin: [0.46, 0.34, 0.16],
+    logoLin: [0.58, 0.41, 0.18],
+    envIntensity: 1.05,
+    bodyRoughness: 0.40,
     bodyMetalness: 0.0,
-    bodySpecular: 0.11,
-    bodySheen: 0.08,
-    bodySheenRoughness: 0.88,
-    bodySheenHex: '#343436',
-    bodyNormalScale: 0.14,
-    smoothRoughness: 1.0,
-    smoothNormalScale: 0.10,
-    innerRoughness: 1.0,
-    innerNormalScale: 0.10,
-    hingeRoughness: 0.68,
-    hingeMetalness: 0.78,
+    bodySpecular: 0.38,
+    bodyClearcoat: 0.0,
+    bodyClearcoatRoughness: 0.42,
+    bodySheen: 0.0,
+    bodySheenRoughness: 0.65,
+    bodySheenHex: '#181a1d',
+    bodyNormalScale: 0.0,
+    smoothRoughness: 0.42,
+    smoothClearcoat: 0.0,
+    smoothClearcoatRoughness: 0.40,
+    smoothNormalScale: 0.0,
+    innerRoughness: 0.43,
+    innerNormalScale: 0.0,
+    bumpScale: 0.0,
+    hingeRoughness: 1.0,
+    hingeMetalness: 0.94,
     hingeAnisotropy: 0.0,
-    hingeSpecular: 0.62,
-    hingeEnvIntensity: 0.68,
-    hingeNormalScale: 0.22,
-    usbRoughness: 0.68,
-    usbMetalness: 0.82,
+    hingeSpecular: 0.72,
+    hingeEnvIntensity: 1.55,
+    hingeNormalScale: 0.0,
+    usbRoughness: 1.0,
+    usbMetalness: 0.94,
     usbAnisotropy: 0.56,
-    usbNormalScale: 0.30,
-    logoRoughness: 0.46,
-    logoMetalness: 0.58,
-    logoSpecular: 0.30,
-    logoEnvIntensity: 0.30,
+    usbNormalScale: 0.12,
+    logoRoughness: 1.0,
+    logoMetalness: 0.94,
+    logoSpecular: 0.62,
+    logoEnvIntensity: 1.85,
+    logoNormalScale: 0.10,
     ledOffClearcoat: 0.08,
     ledOffClearcoatRough: 0.38,
     ledOffRoughness: 0.50,
     ledOffEnvIntensity: 0.08,
-    bronzeRoughness: 0.27,
+    bronzeRoughness: 1.0,
+    bronzeNormalScale: 0.10,
   },
   silver: {
     id: 'silver',
     label: 'Platinum Silver',
-    bodyLin: [0.500, 0.492, 0.479],
-    bodySmoothLin: [0.503, 0.495, 0.482],
-    lipCleanLin: [0.415, 0.400, 0.378],
-    innerWellLin: [0.422, 0.416, 0.406],
-    seamLin: [0.36, 0.35, 0.335],
+    bodyLin: [0.680, 0.652, 0.606],
+    bodySmoothLin: [0.684, 0.656, 0.610],
+    lipCleanLin: [0.568, 0.542, 0.500],
+    innerWellLin: [0.560, 0.538, 0.500],
+    seamLin: [0.46, 0.44, 0.410],
     aoUsbOpacity: 0.26,
     aoPairOpacity: 0.24,
     aoLedOpacity: 0.26,
-    pairingRingLin: [0.260, 0.248, 0.228],
-    pinWellLin: [0.330, 0.318, 0.298],
-    hingeMetalLin: [0.56, 0.542, 0.518],
-    usbBezelLin: [0.60, 0.585, 0.562],
+    pairingRingLin: [0.330, 0.312, 0.286],
+    pinWellLin: [0.430, 0.412, 0.384],
+    hingeMetalLin: [0.62, 0.602, 0.568],
+    usbBezelLin: [0.64, 0.625, 0.598],
     usbTongueLin: [1.0, 1.0, 1.0],
     usbCavityLin: [0.002, 0.002, 0.0025],
     bronzePinLin: [0.92, 0.72, 0.32],
@@ -81,38 +88,45 @@ export const WF6_V2_FINISHES = {
     ledOnLin: [0.96, 0.62, 0.22],
     foamTipLin: [0.430, 0.418, 0.398],
     grilleFrameLin: [0.88, 0.86, 0.82],
-    logoLin: [0.115, 0.109, 0.099],
-    envIntensity: 0.84,
-    bodyRoughness: 0.97,
+    logoLin: [0.048, 0.046, 0.042],
+    envIntensity: 0.72,
+    bodyRoughness: 0.40,
     bodyMetalness: 0.0,
-    bodySpecular: 0.08,
-    bodySheen: 0.08,
-    bodySheenRoughness: 0.90,
-    bodySheenHex: '#e2ddd4',
-    bodyNormalScale: 0.43,
-    smoothRoughness: 0.97,
-    smoothNormalScale: 0.28,
-    innerRoughness: 0.97,
-    innerNormalScale: 0.32,
-    hingeRoughness: 0.66,
-    hingeMetalness: 0.84,
-    hingeAnisotropy: 0.58,
-    hingeSpecular: 0.48,
-    hingeEnvIntensity: 0.72,
-    hingeNormalScale: 0.28,
-    usbRoughness: 0.62,
-    usbMetalness: 0.86,
+    bodySpecular: 0.38,
+    bodyClearcoat: 0.06,
+    bodyClearcoatRoughness: 0.38,
+    bodySheen: 0.0,
+    bodySheenRoughness: 0.65,
+    bodySheenHex: '#e7dfd3',
+    bodyNormalScale: 0.0,
+    smoothRoughness: 0.40,
+    smoothClearcoat: 0.05,
+    smoothClearcoatRoughness: 0.36,
+    smoothNormalScale: 0.0,
+    innerRoughness: 0.40,
+    innerNormalScale: 0.0,
+    bumpScale: 0.0,
+    hingeRoughness: 1.0,
+    hingeMetalness: 0.94,
+    hingeAnisotropy: 0.62,
+    hingeSpecular: 0.62,
+    hingeEnvIntensity: 1.70,
+    hingeNormalScale: 0.14,
+    usbRoughness: 1.0,
+    usbMetalness: 0.94,
     usbAnisotropy: 0.58,
-    usbNormalScale: 0.28,
-    logoRoughness: 0.56,
-    logoMetalness: 0.24,
-    logoSpecular: 0.14,
-    logoEnvIntensity: 0.14,
+    usbNormalScale: 0.14,
+    logoRoughness: 1.0,
+    logoMetalness: 0.94,
+    logoSpecular: 0.50,
+    logoEnvIntensity: 1.55,
+    logoNormalScale: 0.10,
     ledOffClearcoat: 0.08,
     ledOffClearcoatRough: 0.36,
     ledOffRoughness: 0.50,
     ledOffEnvIntensity: 0.09,
-    bronzeRoughness: 0.26,
+    bronzeRoughness: 1.0,
+    bronzeNormalScale: 0.10,
   },
 };
 
@@ -193,24 +207,42 @@ function heightToNormalData(height, w, h, strength) {
 
 function buildVdi24GrainMaps(size) {
   const height = new Float32Array(size * size);
+  const bumpData = new Uint8Array(size * size * 4);
   const roughData = new Uint8Array(size * size * 4);
+  let hMin = Infinity;
+  let hMax = -Infinity;
   for (let y = 0; y < size; y++) {
     const v = y / size;
     for (let x = 0; x < size; x++) {
       const u = x / size;
-      const h = 0.38 * periodicHash(x, y, size, 11)
-        + 0.30 * periodicValueNoise(u, v, 256, 256, 23)
-        + 0.22 * periodicValueNoise(u, v, 128, 128, 37)
-        + 0.085 * periodicValueNoise(u, v, 48, 48, 53)
-        + 0.015 * periodicValueNoise(u, v, 12, 12, 71);
+      const micro = periodicHash(x, y, size, 11);
+      const stipple = periodicValueNoise(u, v, 512, 512, 17);
+      const grain2 = periodicValueNoise(u, v, 256, 256, 23);
+      const pebble = periodicValueNoise(u, v, 128, 128, 37);
+      const soft = periodicValueNoise(u, v, 48, 48, 53);
+      const macro = periodicValueNoise(u, v, 12, 12, 71);
+      const h = 0.34 * micro + 0.20 * stipple + 0.18 * grain2 + 0.18 * pebble + 0.08 * soft + 0.02 * macro;
       height[y * size + x] = h;
-      const rByte = Math.max(0, Math.min(255, Math.round((0.82 + (1.0 - h) * 0.08) * 255)));
-      const i = (y * size + x) * 4;
+      if (h < hMin) hMin = h;
+      if (h > hMax) hMax = h;
+    }
+  }
+  const hSpan = Math.max(1e-6, hMax - hMin);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const hi = y * size + x;
+      const hn = Math.max(0, Math.min(1, (height[hi] - hMin) / hSpan));
+      height[hi] = hn;
+      const i = hi * 4;
+      const bByte = Math.max(0, Math.min(255, Math.round(hn * 255)));
+      bumpData[i] = bumpData[i + 1] = bumpData[i + 2] = bByte;
+      bumpData[i + 3] = 255;
+      const rByte = Math.max(0, Math.min(255, Math.round((0.36 + hn * 0.08) * 255)));
       roughData[i] = roughData[i + 1] = roughData[i + 2] = rByte;
       roughData[i + 3] = 255;
     }
   }
-  return { normalData: heightToNormalData(height, size, size, 2.0), roughData };
+  return { normalData: heightToNormalData(height, size, size, 2.75 * (size / 1024)), bumpData, roughData };
 }
 
 function buildRecycledSpeckleData(size, opts) {
@@ -260,7 +292,7 @@ function buildRecycledSpeckleData(size, opts) {
   return data;
 }
 
-function buildBrushedMetalMaps(w, h, streaksAlongV, seed, normalStrength) {
+function buildBrushedMetalMaps(w, h, streaksAlongV, seed = 101, normalStrength = 0.85, rMin = 0.18, rMax = 0.26) {
   const height = new Float32Array(w * h);
   const roughData = new Uint8Array(w * h * 4);
   for (let y = 0; y < h; y++) {
@@ -276,7 +308,8 @@ function buildBrushedMetalMaps(w, h, streaksAlongV, seed, normalStrength) {
         + 0.18 * periodicValueNoise(across, along, 128, 4, seed + 13)
         + 0.015 * periodicValueNoise(across, along, 40, 2, seed + 29);
       height[y * w + x] = s;
-      const rByte = Math.max(0, Math.min(255, Math.round((0.48 + (1.0 - s) * 0.07) * 255)));
+      const rVal = rMin + (1.0 - s) * (rMax - rMin);
+      const rByte = Math.max(0, Math.min(255, Math.round(rVal * 255)));
       const i = (y * w + x) * 4;
       roughData[i] = roughData[i + 1] = roughData[i + 2] = rByte;
       roughData[i + 3] = 255;
@@ -348,25 +381,26 @@ function wrapRepeat(tex, rx, ry, aniso = 4) {
 export function createResinGrainTextures() {
   const s = TEX_CAP;
   const maxAniso = 4;
-  const { normalData, roughData } = buildVdi24GrainMaps(s);
+  const { normalData, bumpData, roughData } = buildVdi24GrainMaps(s);
   const normalMap = wrapRepeat(makeTex(s, s, (d) => d.set(normalData), THREE.NoColorSpace), 7, 7, maxAniso);
   const roughnessMap = wrapRepeat(makeTex(s, s, (d) => d.set(roughData), THREE.NoColorSpace), 7, 7, maxAniso);
+  const bumpMap = wrapRepeat(makeTex(s, s, (d) => d.set(bumpData), THREE.NoColorSpace), 7, 7, maxAniso);
 
   const silverOuter = buildRecycledSpeckleData(s, {
-    baseRgb: [236, 234, 231], mottleAmp: 2.8, count: 2200, rMin: 0.9, rMax: 2.1, strength: 1.0, seed: 19,
+    baseRgb: [236, 234, 231], mottleAmp: 0.8, count: 2600, rMin: 0.9, rMax: 2.2, strength: 0.06, seed: 19,
     palette: [{ w: 0.44, rgb: [168, 158, 142], alpha: 0.64 }, { w: 0.20, rgb: [162, 158, 152], alpha: 0.36 }, { w: 0.36, rgb: [255, 253, 248], alpha: 0.88 }],
   });
   const silverInner = buildRecycledSpeckleData(s, {
-    baseRgb: [239, 237, 234], mottleAmp: 2.2, count: 1450, rMin: 0.9, rMax: 2.0, strength: 0.80, seed: 31,
+    baseRgb: [239, 237, 234], mottleAmp: 0.5, count: 1450, rMin: 0.9, rMax: 2.0, strength: 0.05, seed: 31,
     palette: [{ w: 0.46, rgb: [172, 162, 148], alpha: 0.60 }, { w: 0.18, rgb: [142, 138, 132], alpha: 0.42 }, { w: 0.36, rgb: [255, 253, 249], alpha: 0.78 }],
   });
   const blackOuter = buildRecycledSpeckleData(s, {
-    baseRgb: [240, 240, 240], mottleAmp: 0.5, count: 700, rMin: 0.8, rMax: 1.7, strength: 0.12, seed: 43,
-    palette: [{ w: 0.52, rgb: [214, 214, 216], alpha: 0.45 }, { w: 0.34, rgb: [232, 232, 234], alpha: 0.28 }, { w: 0.14, rgb: [242, 240, 236], alpha: 0.24 }],
+    baseRgb: [255, 255, 255], mottleAmp: 0.0, count: 1550, rMin: 0.9, rMax: 2.1, strength: 0.0, seed: 43,
+    palette: [{ w: 0.52, rgb: [178, 178, 180], alpha: 0.70 }, { w: 0.34, rgb: [248, 248, 248], alpha: 0.38 }, { w: 0.14, rgb: [248, 242, 232], alpha: 0.34 }],
   });
   const blackInner = buildRecycledSpeckleData(s, {
-    baseRgb: [243, 243, 243], mottleAmp: 0.4, count: 480, rMin: 0.8, rMax: 1.6, strength: 0.09, seed: 59,
-    palette: [{ w: 0.60, rgb: [222, 222, 224], alpha: 0.40 }, { w: 0.40, rgb: [244, 244, 244], alpha: 0.30 }],
+    baseRgb: [255, 255, 255], mottleAmp: 0.0, count: 980, rMin: 0.9, rMax: 1.9, strength: 0.0, seed: 59,
+    palette: [{ w: 0.60, rgb: [188, 188, 190], alpha: 0.62 }, { w: 0.40, rgb: [255, 255, 255], alpha: 0.52 }],
   });
 
   const speckleSilverMap = wrapRepeat(makeTex(s, s, (d) => d.set(silverOuter), THREE.SRGBColorSpace), 4.2, 4.2, maxAniso);
@@ -382,6 +416,10 @@ export function createResinGrainTextures() {
   const brushedUsbNormalMap = wrapRepeat(makeTex(s, s >> 1, (d) => d.set(ub.normalData), THREE.NoColorSpace), 2, 1, maxAniso);
   const brushedUsbRoughnessMap = wrapRepeat(makeTex(s, s >> 1, (d) => d.set(ub.roughData), THREE.NoColorSpace), 2, 1, maxAniso);
 
+  const fb = buildBrushedMetalMaps(s, s >> 1, false, 181, 1.15, 0.18, 0.24);
+  const brushedFineNormalMap = wrapRepeat(makeTex(s, s >> 1, (d) => d.set(fb.normalData), THREE.NoColorSpace), 2, 2, maxAniso);
+  const brushedFineRoughnessMap = wrapRepeat(makeTex(s, s >> 1, (d) => d.set(fb.roughData), THREE.NoColorSpace), 2, 2, maxAniso);
+
   const tm = buildUsbTongueMaps(s, s >> 2);
   const usbTongueMap = makeTex(s, s >> 2, (d) => d.set(tm.albedo), THREE.SRGBColorSpace);
   const usbTongueRoughnessMap = makeTex(s, s >> 2, (d) => d.set(tm.rough), THREE.NoColorSpace);
@@ -392,15 +430,18 @@ export function createResinGrainTextures() {
   }
 
   const allTex = [
-    normalMap, roughnessMap,
+    normalMap, roughnessMap, bumpMap,
     speckleSilverMap, speckleSilverInnerMap, speckleBlackMap, speckleBlackInnerMap,
     brushedHingeNormalMap, brushedHingeRoughnessMap, brushedUsbNormalMap, brushedUsbRoughnessMap,
+    brushedFineNormalMap, brushedFineRoughnessMap,
     usbTongueMap, usbTongueRoughnessMap, usbTongueMetalnessMap,
   ];
   return {
-    normalMap, roughnessMap,
+    normalMap, roughnessMap, bumpMap,
+    speckleMap: speckleSilverMap,
     speckleSilverMap, speckleSilverInnerMap, speckleBlackMap, speckleBlackInnerMap,
     brushedHingeNormalMap, brushedHingeRoughnessMap, brushedUsbNormalMap, brushedUsbRoughnessMap,
+    brushedFineNormalMap, brushedFineRoughnessMap,
     usbTongueMap, usbTongueRoughnessMap, usbTongueMetalnessMap,
     dispose() { for (const t of allTex) t.dispose(); },
   };
@@ -426,26 +467,28 @@ export function createMaterialSet(patched, finishId = 'black', grainTextures = n
     name: 'WF6_Body', color: 0xffffff, map: g.speckleBlackMap ?? null,
     roughness: f.bodyRoughness, metalness: 0.0, ior: 1.48,
     specularIntensity: f.bodySpecular, sheen: f.bodySheen, sheenRoughness: f.bodySheenRoughness,
-    sheenColor: new THREE.Color(f.bodySheenHex), clearcoat: 0.0,
-    normalMap: g.normalMap ?? null, normalScale: new THREE.Vector2(f.bodyNormalScale, f.bodyNormalScale),
-    roughnessMap: g.roughnessMap ?? null, envMapIntensity: f.envIntensity,
+    sheenColor: new THREE.Color(f.bodySheenHex), clearcoat: f.bodyClearcoat ?? 0.0,
+    clearcoatRoughness: f.bodyClearcoatRoughness ?? 0.35,
+    normalMap: null, normalScale: new THREE.Vector2(0, 0),
+    roughnessMap: null, envMapIntensity: f.envIntensity,
   }), 'wf6-v2-body');
 
   const bodySmooth = pm(new THREE.MeshPhysicalMaterial({
     name: 'WF6_BodySmooth', color: 0xffffff, map: g.speckleBlackMap ?? null,
     roughness: f.smoothRoughness, metalness: 0.0, ior: 1.48,
     specularIntensity: f.bodySpecular, sheen: f.bodySheen * 0.75, sheenRoughness: f.bodySheenRoughness,
-    sheenColor: new THREE.Color(f.bodySheenHex), clearcoat: 0.0,
-    normalMap: g.normalMap ?? null, normalScale: new THREE.Vector2(f.smoothNormalScale, f.smoothNormalScale),
-    roughnessMap: g.roughnessMap ?? null, envMapIntensity: f.envIntensity,
+    sheenColor: new THREE.Color(f.bodySheenHex), clearcoat: f.smoothClearcoat ?? 0.0,
+    clearcoatRoughness: f.smoothClearcoatRoughness ?? 0.34,
+    normalMap: null, normalScale: new THREE.Vector2(0, 0),
+    roughnessMap: null, envMapIntensity: f.envIntensity,
   }), 'wf6-v2-bodysmooth');
 
   const innerWell = pm(new THREE.MeshPhysicalMaterial({
     name: 'WF6_InnerWell', color: 0xffffff, map: g.speckleBlackInnerMap ?? null,
     roughness: f.innerRoughness, metalness: 0.0, ior: 1.48,
     specularIntensity: Math.max(0.05, f.bodySpecular - 0.01), clearcoat: 0.0,
-    normalMap: g.normalMap ?? null, normalScale: new THREE.Vector2(f.innerNormalScale, f.innerNormalScale),
-    roughnessMap: g.roughnessMap ?? null, envMapIntensity: f.envIntensity * 0.85,
+    normalMap: null, normalScale: new THREE.Vector2(0, 0),
+    roughnessMap: null, envMapIntensity: f.envIntensity * 0.85,
   }), 'wf6-v2-inner');
 
   const innerWellAo = pm(innerWell.clone(), 'wf6-v2-inner-ao');
@@ -456,9 +499,10 @@ export function createMaterialSet(patched, finishId = 'black', grainTextures = n
     name: 'WF6_LipClean', color: 0xffffff, map: null,
     roughness: f.smoothRoughness, metalness: 0.0, ior: 1.48,
     specularIntensity: f.bodySpecular, sheen: f.bodySheen * 0.70, sheenRoughness: f.bodySheenRoughness,
-    sheenColor: new THREE.Color(f.bodySheenHex), clearcoat: 0.0,
-    normalMap: g.normalMap ?? null, normalScale: new THREE.Vector2(f.smoothNormalScale * 0.65, f.smoothNormalScale * 0.65),
-    roughnessMap: g.roughnessMap ?? null, envMapIntensity: f.envIntensity,
+    sheenColor: new THREE.Color(f.bodySheenHex), clearcoat: (f.smoothClearcoat ?? 0.0) * 0.8,
+    clearcoatRoughness: f.smoothClearcoatRoughness ?? 0.34,
+    normalMap: null, normalScale: new THREE.Vector2(0, 0),
+    roughnessMap: null, envMapIntensity: f.envIntensity,
   }), 'wf6-v2-lip');
 
   const makeAo = (name, opacity) => new THREE.MeshBasicMaterial({
@@ -507,8 +551,10 @@ export function createMaterialSet(patched, finishId = 'black', grainTextures = n
   }), 'wf6-v2-usb-cav');
 
   const bronzePin = pm(new THREE.MeshPhysicalMaterial({
-    name: 'WF6_BronzePin', color: 0xffffff, roughness: f.bronzeRoughness, metalness: 0.94,
-    specularIntensity: 0.78, envMapIntensity: 0.95, side: THREE.DoubleSide,
+    name: 'WF6_BronzePin', color: 0xffffff, roughness: f.bronzeRoughness, roughnessMap: g.brushedFineRoughnessMap ?? null,
+    metalness: 0.94, specularIntensity: 0.82, normalMap: g.brushedFineNormalMap ?? null,
+    normalScale: new THREE.Vector2(f.bronzeNormalScale ?? 0.10, f.bronzeNormalScale ?? 0.10),
+    envMapIntensity: 1.35, side: THREE.DoubleSide,
     polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
   }), 'wf6-v2-bronze');
 
@@ -532,21 +578,23 @@ export function createMaterialSet(patched, finishId = 'black', grainTextures = n
   }), 'wf6-v2-ledon');
 
   const foamTip = pm(new THREE.MeshPhysicalMaterial({
-    name: 'WF6_FoamTip', color: 0xffffff, roughness: 0.96, metalness: 0.0,
-    specularIntensity: 0.02, sheen: 0.55, sheenRoughness: 0.88,
+    name: 'WF6_FoamTip', color: 0xffffff, roughness: 0.78, metalness: 0.0,
+    specularIntensity: 0.02, sheen: 0.0, sheenRoughness: 0.88,
     sheenColor: new THREE.Color('#2a2a2c'), clearcoat: 0.0, envMapIntensity: f.envIntensity * 0.65,
   }), 'wf6-v2-foam-base');
 
   const grilleFrame = pm(new THREE.MeshPhysicalMaterial({
-    name: 'WF6_GrilleFrame', color: 0xffffff, roughness: 0.26, metalness: 0.86,
-    specularIntensity: 0.75, envMapIntensity: f.envIntensity * 1.45, side: THREE.DoubleSide,
+    name: 'WF6_GrilleFrame', color: 0xffffff, roughness: 1.0, roughnessMap: g.brushedFineRoughnessMap ?? null,
+    metalness: 0.94, normalMap: g.brushedFineNormalMap ?? null, normalScale: new THREE.Vector2(0.12, 0.12),
+    specularIntensity: 0.82, envMapIntensity: f.envIntensity * 1.75, side: THREE.DoubleSide,
     polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
   }), 'wf6-v2-grille-frame');
 
   const lidLogo = pm(new THREE.MeshPhysicalMaterial({
-    name: 'WF6_LidLogo', color: 0xffffff, roughness: f.logoRoughness, metalness: f.logoMetalness,
-    specularIntensity: f.logoSpecular, clearcoat: 0.0, envMapIntensity: f.logoEnvIntensity,
-    transparent: true, alphaTest: 0.05, depthWrite: false,
+    name: 'WF6_LidLogo', color: 0xffffff, roughness: f.logoRoughness, roughnessMap: g.brushedFineRoughnessMap ?? null,
+    metalness: f.logoMetalness, specularIntensity: f.logoSpecular, clearcoat: 0.0,
+    normalMap: g.brushedFineNormalMap ?? null, normalScale: new THREE.Vector2(f.logoNormalScale ?? 0.10, f.logoNormalScale ?? 0.10),
+    envMapIntensity: f.logoEnvIntensity, transparent: true, alphaTest: 0.05, depthWrite: false,
     polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
   }), 'wf6-v2-lidlogo');
 
@@ -579,6 +627,8 @@ export function applyV2Finish(materialSet, finishId) {
   if (g.speckleSilverMap && g.speckleBlackMap) materialSet.body.map = isSilver ? g.speckleSilverMap : g.speckleBlackMap;
   materialSet.body.roughness = f.bodyRoughness;
   materialSet.body.specularIntensity = f.bodySpecular;
+  materialSet.body.clearcoat = f.bodyClearcoat ?? 0.0;
+  materialSet.body.clearcoatRoughness = f.bodyClearcoatRoughness ?? 0.35;
   materialSet.body.sheen = f.bodySheen;
   materialSet.body.sheenRoughness = f.bodySheenRoughness;
   materialSet.body.sheenColor.set(f.bodySheenHex);
@@ -589,6 +639,8 @@ export function applyV2Finish(materialSet, finishId) {
   if (g.speckleSilverMap && g.speckleBlackMap) materialSet.bodySmooth.map = isSilver ? g.speckleSilverMap : g.speckleBlackMap;
   materialSet.bodySmooth.roughness = f.smoothRoughness;
   materialSet.bodySmooth.specularIntensity = f.bodySpecular;
+  materialSet.bodySmooth.clearcoat = f.smoothClearcoat ?? 0.0;
+  materialSet.bodySmooth.clearcoatRoughness = f.smoothClearcoatRoughness ?? 0.34;
   materialSet.bodySmooth.sheen = f.bodySheen * 0.75;
   materialSet.bodySmooth.sheenColor.set(f.bodySheenHex);
   materialSet.bodySmooth.normalScale?.set(f.smoothNormalScale, f.smoothNormalScale);
@@ -597,6 +649,8 @@ export function applyV2Finish(materialSet, finishId) {
   setLin(materialSet.lipClean.color, f.lipCleanLin);
   materialSet.lipClean.roughness = f.smoothRoughness;
   materialSet.lipClean.specularIntensity = f.bodySpecular;
+  materialSet.lipClean.clearcoat = (f.smoothClearcoat ?? 0.0) * 0.8;
+  materialSet.lipClean.clearcoatRoughness = f.smoothClearcoatRoughness ?? 0.34;
   materialSet.lipClean.sheen = f.bodySheen * 0.70;
   materialSet.lipClean.sheenColor.set(f.bodySheenHex);
   materialSet.lipClean.normalScale?.set(f.smoothNormalScale * 0.65, f.smoothNormalScale * 0.65);
@@ -636,6 +690,9 @@ export function applyV2Finish(materialSet, finishId) {
   setLin(materialSet.usbCavity.color, f.usbCavityLin);
   setLin(materialSet.bronzePin.color, f.bronzePinLin);
   materialSet.bronzePin.roughness = f.bronzeRoughness;
+  materialSet.bronzePin.metalness = 0.94;
+  materialSet.bronzePin.envMapIntensity = 1.35;
+  materialSet.bronzePin.normalScale?.set(f.bronzeNormalScale ?? 0.32, f.bronzeNormalScale ?? 0.32);
   setLin(materialSet.obsidianSensor.color, f.obsidianSensorLin);
 
   setLin(materialSet.ledOff.color, f.ledOffLin);
@@ -648,19 +705,22 @@ export function applyV2Finish(materialSet, finishId) {
   materialSet.ledOn.emissive.copy(materialSet.ledOn.color);
 
   setLin(materialSet.foamTip.color, f.foamTipLin);
-  materialSet.foamTip.sheen = isSilver ? 0.68 : 0.55;
-  materialSet.foamTip.sheenRoughness = isSilver ? 0.85 : 0.88;
+  materialSet.foamTip.sheen = 0.0;
+  materialSet.foamTip.sheenRoughness = 0.80;
   materialSet.foamTip.sheenColor.set(isSilver ? '#dcd7cf' : '#2a2a2c');
   materialSet.foamTip.envMapIntensity = f.envIntensity * 0.65;
 
   setLin(materialSet.grilleFrame.color, f.grilleFrameLin);
-  materialSet.grilleFrame.envMapIntensity = f.envIntensity * 1.45;
+  materialSet.grilleFrame.metalness = 0.94;
+  materialSet.grilleFrame.roughness = 1.0;
+  materialSet.grilleFrame.envMapIntensity = f.envIntensity * 1.75;
 
   setLin(materialSet.lidLogo.color, f.logoLin);
   materialSet.lidLogo.roughness = f.logoRoughness;
   materialSet.lidLogo.metalness = f.logoMetalness;
   materialSet.lidLogo.specularIntensity = f.logoSpecular;
   materialSet.lidLogo.envMapIntensity = f.logoEnvIntensity;
+  materialSet.lidLogo.normalScale?.set(f.logoNormalScale ?? 0.26, f.logoNormalScale ?? 0.26);
 }
 
 // Adapter FINISHES table for hero3d.js crossfade interpolation

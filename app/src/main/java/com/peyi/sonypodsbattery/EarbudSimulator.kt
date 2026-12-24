@@ -286,6 +286,40 @@ internal object SimMode {
 
     fun active(context: android.content.Context): Boolean = model(context) != null
 
+    /** Demo-only link state: when false the simulated earbuds behave as disconnected. */
+    fun isConnected(context: android.content.Context): Boolean {
+        if (!BuildConfig.TOOLS) return false
+        return context.getSharedPreferences("sunpods_ui", android.content.Context.MODE_PRIVATE)
+            .getBoolean("sim_connected", true)
+    }
+
+    /** Demo-only: cut or restore the simulated link so pack/unpack animations can be exercised. */
+    fun setConnected(context: android.content.Context, connected: Boolean) {
+        if (!BuildConfig.TOOLS) return
+        val app = context.applicationContext
+        app.getSharedPreferences("sunpods_ui", android.content.Context.MODE_PRIVATE).edit()
+            .putBoolean("sim_connected", connected).apply()
+        val device = device(app)
+        if (connected) {
+            if (device != null) {
+                EarbudConnectionStateStore.markWithDiagnostics(app, EarbudConnectionState.CONNECTED, device)
+                EarbudConnectionStateStore.markA2dp(app, A2dpConnectionState.CONNECTED, device)
+            }
+            EarbudConnectionStateStore.touchLink(app)
+            if (device != null) BatteryStore.markCaseFresh(app)
+        } else {
+            SonyControlSessionManager.closeForA2dpDisconnect(app)
+            BatteryStore.clearBatteryValues(app, status = "Simulated disconnect")
+            if (device != null) {
+                EarbudConnectionStateStore.markA2dp(app, A2dpConnectionState.DISCONNECTED, device)
+                EarbudConnectionStateStore.markWithDiagnostics(app, EarbudConnectionState.DISCONNECTED, device)
+            }
+            BatteryPollingService.stop(app)
+            SpokenNotifications.stopSpeaking()
+            ServiceLinkManager.disconnect(app, "simulated disconnect")
+        }
+    }
+
     @android.annotation.SuppressLint("MissingPermission")
     fun device(context: android.content.Context): android.bluetooth.BluetoothDevice? {
         if (!active(context)) return null
@@ -307,7 +341,8 @@ internal object SimMode {
 internal fun SimMode.startDemo(context: android.content.Context, model: EarbudModel) {
     if (!BuildConfig.TOOLS) return
     context.getSharedPreferences("sunpods_ui", android.content.Context.MODE_PRIVATE).edit()
-        .putString("sim_model", model.id).putInt("sim_color", 0x01).apply()
+        .putString("sim_model", model.id).putInt("sim_color", 0x01)
+        .putBoolean("sim_connected", true).apply()
     resetDemoDevice(context)
 }
 
@@ -315,7 +350,10 @@ internal fun SimMode.startDemo(context: android.content.Context, model: EarbudMo
 internal fun SimMode.switchModel(context: android.content.Context, model: EarbudModel) {
     if (!BuildConfig.TOOLS) return
     context.getSharedPreferences("sunpods_ui", android.content.Context.MODE_PRIVATE).edit()
-        .putString("sim_model", model.id).putInt("sim_color", 0x01).apply()
+        .putString("sim_model", model.id).putInt("sim_color", 0x01)
+        // A model picked/switched from onboarding always starts connected, even if the previous
+        // demo device was left in "Simulate Disconnect".
+        .putBoolean("sim_connected", true).apply()
     SimMode.forgetState()
 }
 
@@ -323,7 +361,7 @@ internal fun SimMode.switchModel(context: android.content.Context, model: Earbud
 internal fun SimMode.stopDemo(context: android.content.Context) {
     if (!BuildConfig.TOOLS) return
     context.getSharedPreferences("sunpods_ui", android.content.Context.MODE_PRIVATE).edit()
-        .remove("sim_model").remove("chosen_model").apply()
+        .remove("sim_model").remove("chosen_model").remove("sim_connected").apply()
     resetDemoDevice(context)
 }
 

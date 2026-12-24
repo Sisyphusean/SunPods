@@ -102,11 +102,11 @@ function createHeadbandMaterial(leatherNormTex, shellNormTex, decorate) {
   const mat = new THREE.MeshPhysicalMaterial({
     name: 'WH4_HP_HeadbandUnified',
     color: 0xffffff,
-    roughness: 0.72,
+    roughness: 0.42,
     metalness: 0.0,
     ior: 1.44,
-    specularIntensity: 0.085,
-    sheen: 0.08,
+    specularIntensity: 0.42,
+    sheen: 0,
     sheenRoughness: 0.88,
     sheenColor: new THREE.Color(f0.leatherSheen),
     clearcoat: 0.0,
@@ -192,11 +192,11 @@ function createHeadbandMaterial(leatherNormTex, shellNormTex, decorate) {
         `#include <roughnessmap_fragment>
         float wh4RL, wh4RC, wh4RS, wh4RCh;
         wh4HbMasks(vWh4Pos, wh4RL, wh4RC, wh4RS, wh4RCh);
-        float lr = 0.76 + (1.0 - texture2D(uLeatherNorm, vWh4Pos.xz * 2.2).z) * 0.08;
-        roughnessFactor = mix(0.71, 0.60, wh4RC);
+        float lr = 0.42 + (1.0 - texture2D(uLeatherNorm, vWh4Pos.xz * 2.2).z) * 0.03;
+        roughnessFactor = mix(0.44, 0.38, wh4RC);
         roughnessFactor = mix(roughnessFactor, lr, wh4RL);
-        roughnessFactor = mix(roughnessFactor, max(0.46, roughnessFactor - 0.08), wh4RCh * 0.75);
-        roughnessFactor = mix(roughnessFactor, 0.94, wh4RS);`,
+        roughnessFactor = mix(roughnessFactor, max(0.36, roughnessFactor - 0.06), wh4RCh * 0.75);
+        roughnessFactor = mix(roughnessFactor, 0.88, wh4RS);`,
       )
       .replace(
         '#include <metalnessmap_fragment>',
@@ -213,8 +213,8 @@ function createHeadbandMaterial(leatherNormTex, shellNormTex, decorate) {
           wh4HbMasks(vWh4Pos, wh4NL, wh4NC, wh4NS, wh4NCh);
           float faceSign = gl_FrontFacing ? 1.0 : -1.0;
           vec3 nObj = normalize(vWh4Nrm) * faceSign;
-          vec3 dShell = wh4TriplanarNormalDelta(uShellNorm, vWh4Pos, nObj, 5.4, mix(0.11, 0.075, wh4NC));
-          vec3 dLeath = wh4TriplanarNormalDelta(uLeatherNorm, vWh4Pos, nObj, 2.55, 0.27);
+          vec3 dShell = wh4TriplanarNormalDelta(uShellNorm, vWh4Pos, nObj, 5.4, mix(0.025, 0.02, wh4NC));
+          vec3 dLeath = wh4TriplanarNormalDelta(uLeatherNorm, vWh4Pos, nObj, 2.55, 0.05);
           vec3 dObj = mix(dShell, dLeath, wh4NL) * (1.0 - wh4NS);
           vec3 pView = vVX * dObj.x + vVY * dObj.y + vVZ * dObj.z;
           normal = normalize(normal + pView);
@@ -238,11 +238,11 @@ function createCupMaterial(sideSign, leatherNormTex, shellNormTex, wrinkleNormTe
   const mat = new THREE.MeshPhysicalMaterial({
     name: `WH4_HP_CupUnified_${sideSign > 0 ? 'L' : 'R'}`,
     color: 0xffffff,
-    roughness: 0.72,
+    roughness: 0.42,
     metalness: 0.02,
     ior: 1.44,
-    specularIntensity: 0.085,
-    sheen: 0.075,
+    specularIntensity: 0.42,
+    sheen: 0,
     sheenRoughness: 0.88,
     sheenColor: new THREE.Color(f0.leatherSheen),
     clearcoat: 0.0,
@@ -348,13 +348,14 @@ function createCupMaterial(sideSign, leatherNormTex, shellNormTex, wrinkleNormTe
         `#include <roughnessmap_fragment>
         float rPad, rWell, rTouch, rSeam, ruC, reR, reAng;
         wh4CupMasks(vWh4Pos, vWh4Nrm, rPad, rWell, rTouch, rSeam, ruC, reR, reAng);
-        float rBase = mix(0.71, 0.65, rTouch);
+        float rBase = mix(0.44, 0.38, rTouch);
         vec2 rWrUv = clamp(vec2(dot(vWh4Pos - uWellCenter, uZAxis), dot(vWh4Pos - uWellCenter, uYAxis) / 1.24) * 1.48 + 0.5, 0.004, 0.996);
         float rWrCrease = clamp((0.52 - texture2D(uWrinkleNorm, rWrUv).a) * 2.2, 0.0, 1.0);
         float rInner = rPad * smoothstep(0.145, 0.21, reR) * (1.0 - smoothstep(0.28, 0.39, reR)) * (1.0 - smoothstep(-0.09, 0.015, ruC));
-        rBase = mix(rBase, 0.75 + rWrCrease * rInner * 0.12, rPad);
-        rBase = mix(rBase, 0.97, rWell);
-        roughnessFactor = mix(rBase, 0.94, rSeam);`,
+        float rPadBase = clamp(0.44 + (1.0 - texture2D(uLeatherNorm, vWh4Pos.xz * 2.55).z) * 0.015 + rWrCrease * rInner * 0.015, 0.40, 0.50);
+        rBase = mix(rBase, rPadBase, rPad);
+        rBase = mix(rBase, 0.96, rWell);
+        roughnessFactor = mix(rBase, 0.86, rSeam);`,
       )
       .replace(
         '#include <normal_fragment_maps>',
@@ -364,12 +365,12 @@ function createCupMaterial(sideSign, leatherNormTex, shellNormTex, wrinkleNormTe
           float faceSign = gl_FrontFacing ? 1.0 : -1.0;
           vec3 nObj = normalize(vWh4Nrm) * faceSign;
           wh4CupMasks(vWh4Pos, nObj, nPad, nWell, nTouch, nSeam, nuC, neR, neAng);
-          vec3 dShell = wh4TriplanarNormalDelta(uShellNorm, vWh4Pos, nObj, 5.6, mix(0.115, 0.08, nTouch));
-          vec3 dLeath = wh4TriplanarNormalDelta(uLeatherNorm, vWh4Pos, nObj, 2.55, 0.28);
+          vec3 dShell = wh4TriplanarNormalDelta(uShellNorm, vWh4Pos, nObj, 5.6, mix(0.025, 0.02, nTouch));
+          vec3 dLeath = wh4TriplanarNormalDelta(uLeatherNorm, vWh4Pos, nObj, 2.55, 0.05);
           float innerEnv = nPad * smoothstep(0.145, 0.21, neR) * (1.0 - smoothstep(0.28, 0.39, neR)) * (1.0 - smoothstep(-0.09, 0.015, nuC));
           vec2 wrUvN = clamp(vec2(dot(vWh4Pos - uWellCenter, uZAxis), dot(vWh4Pos - uWellCenter, uYAxis) / 1.24) * 1.48 + 0.5, 0.004, 0.996);
           vec2 wrNxy = texture2D(uWrinkleNorm, wrUvN).xy * 2.0 - 1.0;
-          vec3 dWrinkle = (uZAxis * wrNxy.x + uYAxis * (-wrNxy.y)) * (innerEnv * 0.42);
+          vec3 dWrinkle = (uZAxis * wrNxy.x + uYAxis * (-wrNxy.y)) * (innerEnv * 0.10);
           vec3 dObj = mix(dShell, dLeath + dWrinkle, nPad) * (1.0 - nWell) * (1.0 - nSeam);
           vec3 pView = vVX * dObj.x + vVY * dObj.y + vVZ * dObj.z;
           normal = normalize(normal + pView);
@@ -822,7 +823,7 @@ export function createWh1000Xm4Model(initialColorway = 'black', options = {}) {
     roughness: 0.72,
     metalness: 0.86,
     normalMap: brushedTex.normalMap,
-    normalScale: new THREE.Vector2(0.18, 0.18),
+    normalScale: new THREE.Vector2(0.08, 0.08),
     roughnessMap: brushedTex.roughnessMap,
   })));
 
@@ -833,8 +834,8 @@ export function createWh1000Xm4Model(initialColorway = 'black', options = {}) {
     metalness: 0.88,
     specularIntensity: 0.80,
     normalMap: brushedTex.normalMap,
-    normalScale: new THREE.Vector2(0.08, 0.08),
-    envMapIntensity: 1.35,
+    normalScale: new THREE.Vector2(0.06, 0.06),
+    envMapIntensity: 1.02,
   })));
 
   const wordmarkMat = track(decorate(new THREE.MeshPhysicalMaterial({
@@ -843,8 +844,8 @@ export function createWh1000Xm4Model(initialColorway = 'black', options = {}) {
     map: sonyWordmarkTex,
     transparent: true,
     alphaTest: 0.015,
-    roughness: 0.25,
-    metalness: 0.84,
+    roughness: 0.24,
+    metalness: 0.86,
     normalMap: brushedTex.normalMap,
     normalScale: new THREE.Vector2(0.04, 0.04),
     emissive: 0x000000,
@@ -853,7 +854,7 @@ export function createWh1000Xm4Model(initialColorway = 'black', options = {}) {
     polygonOffset: true,
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -2,
-    envMapIntensity: 1.55,
+    envMapIntensity: 1.05,
   })));
 
   const micGrilleMat = track(decorate(new THREE.MeshStandardMaterial({
@@ -861,7 +862,7 @@ export function createWh1000Xm4Model(initialColorway = 'black', options = {}) {
     color: 0xffffff,
     map: micGrilleTex.colorMap,
     normalMap: micGrilleTex.normalMap,
-    normalScale: new THREE.Vector2(0.92, 0.92),
+    normalScale: new THREE.Vector2(0.45, 0.45),
     roughnessMap: micGrilleTex.roughnessMap,
     roughness: 0.86,
     metalness: 0.48,
@@ -872,11 +873,11 @@ export function createWh1000Xm4Model(initialColorway = 'black', options = {}) {
     color: 0xffffff,
     map: scrimTex.colorTexture,
     normalMap: scrimTex.normalMap,
-    normalScale: new THREE.Vector2(0.58, 0.58),
+    normalScale: new THREE.Vector2(0.16, 0.16),
     roughnessMap: scrimTex.roughnessMap,
     roughness: 0.98,
     metalness: 0.0,
-    sheen: 0.08,
+    sheen: 0,
     sheenRoughness: 0.94,
     sheenColor: new THREE.Color(f0.scrimSheen),
     envMapIntensity: 0.25,
@@ -917,7 +918,7 @@ export function createWh1000Xm4Model(initialColorway = 'black', options = {}) {
     roughness: 0.48,
     metalness: 0.06,
     normalMap: shellTex.normalMap,
-    normalScale: new THREE.Vector2(0.10, 0.10),
+    normalScale: new THREE.Vector2(0.04, 0.04),
   })));
   const jackRingMat = track(decorate(new THREE.MeshPhysicalMaterial({
     name: 'WH4_HP_JackRing',
@@ -925,7 +926,7 @@ export function createWh1000Xm4Model(initialColorway = 'black', options = {}) {
     roughness: 0.28,
     metalness: 0.84,
     normalMap: brushedTex.normalMap,
-    normalScale: new THREE.Vector2(0.10, 0.10),
+    normalScale: new THREE.Vector2(0.08, 0.08),
   })));
   const usbBezelMat = track(decorate(new THREE.MeshPhysicalMaterial({
     name: 'WH4_HP_UsbBezel',
@@ -933,7 +934,7 @@ export function createWh1000Xm4Model(initialColorway = 'black', options = {}) {
     roughness: 0.26,
     metalness: 0.88,
     normalMap: brushedTex.normalMap,
-    normalScale: new THREE.Vector2(0.12, 0.12),
+    normalScale: new THREE.Vector2(0.08, 0.08),
   })));
   const usbTongueMat = track(decorate(new THREE.MeshStandardMaterial({
     name: 'WH4_HP_UsbTongue',
@@ -1092,7 +1093,7 @@ export function createWh1000Xm4Model(initialColorway = 'black', options = {}) {
     setLin(wordmarkMat.color, f.foilLin);
     wordmarkMat.emissive.setRGB(0, 0, 0);
     wordmarkMat.emissiveIntensity = 0.0;
-    wordmarkMat.envMapIntensity = 1.55 * f.envMult;
+    wordmarkMat.envMapIntensity = 1.05 * f.envMult;
 
     setLin(micGrilleMat.color, f.micGrilleLin);
     setLin(scrimMat.color, f.scrimLin);

@@ -50,7 +50,7 @@ internal fun widgetSnapshot(context: Context, pinnedDeviceId: String? = null): W
     val isActiveWidget = pinned == null || pinned.id == activeId
     val linkUp = when {
         isActiveWidget -> audioLinkUp(context)
-        SimMode.active(context) -> SimMode.model(context) == pinned.model
+        SimMode.active(context) -> SimMode.isConnected(context) && SimMode.model(context) == pinned.model
         else -> runCatching {
             val a2dpMatch = A2dpConnectionHelper.connectedNow().any {
                 runCatching { pinned.model.matches(it.name) }.getOrDefault(false)

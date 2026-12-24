@@ -93,7 +93,10 @@ internal object Fn {
     const val RESET = 0xf9
     const val HEAD_GESTURE = 0xff
     const val AUTO_PLAY = 0xb1
+    const val GATT_CONNECTABLE = 0xb2
     const val INTEGRATED_AUTO_PLAY = 0xb8
+    /** Quick Access slots configured over MDR, tapped over BLE Service Link (FT 0xfd, type 0d). */
+    const val QUICK_ACCESS = 0xfd
 
     // Table 2
     val T2_VOICE_GUIDANCE = 0x40..0x48

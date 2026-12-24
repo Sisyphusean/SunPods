@@ -9,7 +9,7 @@
 // Then run branding/render/pack_v2_webp.py to encode compact WebPs into:
 //   app/src/main/assets/turntable/*.webp       (21 files, 800x570)
 //   app/src/main/res/drawable-nodpi/*.webp     (92 files, 720x512 / 280x236 / 240x194)
-//   app/src/main/res/raw/*.webp                (16 animated WebPs, 360x360)
+//   app/src/main/res/raw/*.webp                (16 animated WebPs, 512x512)
 //
 // Usage:
 //   node branding/render/wire_v2_assets.mjs --out <rawDir> [--only=stills,clips] [--devices=xm5,...]
@@ -94,17 +94,18 @@ const STILL_POSES = {
   },
 };
 
-const OPEN_FRAMES = 32; // ~2.50s @ 78ms/frame
-const PAIR_FRAMES = 44; // ~3.65s @ 83ms/frame
+const OPEN_FRAMES = 96; // ~4.03s @ 42ms/frame (24 fps)
+const PAIR_FRAMES = 132; // ~5.54s @ 42ms/frame (24 fps)
+const CLIP_FRAME_MS = 42; // 24 fps for all onboarding clips
 const STILL_PAIR_W = 1600;
 const STILL_PAIR_H = 1140; // exact 1000:712 aspect (2x SSAA for 800x570 turntable & 720x512 pair)
 const STILL_SINGLE_SZ = 840; // ~3x SSAA for 280x236 / 240x194 drawables
-const CLIP_RENDER_SZ = 720;  // 2x SSAA for 360x360 animated WebP
+const CLIP_RENDER_SZ = 1024; // clean 2x SSAA for 512x512 animated WebP
 
 const MIME = {
   '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.wasm': 'application/wasm',
   '.glb': 'model/gltf-binary', '.png': 'image/png', '.jpg': 'image/jpeg', '.json': 'application/json',
-  '.txt': 'text/plain', '.webp': 'image/webp',
+  '.txt': 'text/plain', '.webp': 'image/webp', '.hdr': 'application/octet-stream',
 };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -133,10 +134,12 @@ function linTrack(keys, f) {
   return keys[keys.length - 1][1];
 }
 
-// Explicit 12 fps double-flash LED cadence (2 frames ON = 166ms, 2 OFF = 166ms, 2 ON, 2 OFF, 2 ON)
-function ledFlash44(f) {
-  if (f === 28 || f === 29 || f === 32 || f === 33 || f === 36 || f === 37) return 1.0;
-  return 0.0;
+// Explicit 24 fps triple-flash blue LED cadence (5 frames ON = 210ms, 5 OFF = 210ms, x3 pulses)
+const PAIR_LED_START = 84;
+function ledFlashAt(f) {
+  const s = f - PAIR_LED_START;
+  if (s < 0 || s >= 25) return 0.0;
+  return Math.floor(s / 5) % 2 === 0 ? 1.0 : 0.0;
 }
 
 function savePng(file, dataUrl) {
@@ -147,10 +150,14 @@ function savePng(file, dataUrl) {
 // ---------------------------------------------------------------------------
 // Headless Chrome CDP helper (runs strictly inside withRenderSlot)
 async function openHero(query, width, height) {
+  const httpFailures = [];
   const server = http.createServer((req, res) => {
     const u = decodeURIComponent(new URL(req.url, 'http://127.0.0.1').pathname);
     const p = path.join(HERO, u);
     if (!p.startsWith(HERO) || !fs.existsSync(p) || fs.statSync(p).isDirectory()) {
+      const msg = `HTTP 404 ${u}`;
+      httpFailures.push(msg);
+      console.error('[http]', msg);
       res.writeHead(404); res.end(); return;
     }
     res.writeHead(200, { 'Content-Type': MIME[path.extname(p)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
@@ -227,6 +234,15 @@ async function openHero(query, width, height) {
     if (!ok) await sleep(100);
   }
   if (!ok) throw new Error(`hero3d page not ready for ${query}`);
+  // Wait for the photographic HDRI environment map (PMREM) to replace the fallback studio env.
+  let hdri = null;
+  for (let i = 0; i < 300; i++) {
+    hdri = await evaluate('({ ready: !!window.sunpods.hdriReady, error: window.sunpods.hdriError || null, hasEnv: !!(window.sunpods.state) })').catch(() => null);
+    if (hdri && (hdri.ready || hdri.error)) break;
+    await sleep(100);
+  }
+  if (!hdri || !hdri.ready) throw new Error(`hero3d HDRI not ready for ${query}: ${hdri ? hdri.error : 'timeout'}`);
+  console.log(`[hdri] ${query} loaded`);
 
   const close = () => new Promise((r) => {
     try { ws.close(); } catch { /* ignore */ }
@@ -238,7 +254,7 @@ async function openHero(query, width, height) {
     }, 450);
   });
   const injectFile = async (absPath) => evaluate(fs.readFileSync(absPath, 'utf8') + '\n;true');
-  return { evaluate, send, close, injectFile, pageErrors };
+  return { evaluate, send, close, injectFile, pageErrors, httpFailures };
 }
 
 // ---------------------------------------------------------------------------
@@ -423,12 +439,13 @@ window.WF6V2 = (() => {
     if (restore) restore();
     rig.position.set(0, 0, 0);
   }
-  return { init, shot, initClip, clipFrame, project, doneClip };
+  return { init, shot, initClip, clipFrame, project, doneClip,
+    get d() { return d; }, get rig() { return rig; }, get cam() { return cam; } };
 })();
 ;true`;
 
 // ---------------------------------------------------------------------------
-// Inline XM5 adapter for single buds, closed case, anim_open (32f) & anim_pair (44f)
+// Inline XM5 adapter for single buds, closed case, anim_open (96f) & anim_pair (132f)
 const XM5_HELPER_JS = `
 window.XM5V2 = (() => {
   let d = null, T = null, rig = null, cam = null, restore = null;
@@ -610,80 +627,261 @@ window.XM5V2 = (() => {
     if (restore) restore();
     rig.position.set(0, 0, 0);
   }
-  return { init, shot, initClip, clipFrame, doneClip };
+  return { init, shot, initClip, clipFrame, doneClip,
+    get d() { return d; }, get rig() { return rig; }, get cam() { return cam; } };
 })();
 ;true`;
 
 // ---------------------------------------------------------------------------
-// Compact 32-frame open & 44-frame pair timelines (clean seamless loops!)
+// Per-frame clip centering: every rendered onboarding clip frame locks the subject's
+// true live projected bounding box (visible product meshes only, effects excluded) to
+// screen center x=0 so rotation never swings the hero off-center.
+const CLIP_CENTER_JS = `
+window.__CLIPCENTER = (() => {
+  let active = null;
+  const EPS = 1e-5;
+  function bounds(d, cam, roots) {
+    const T = d.THREE;
+    const tanH = Math.tan(cam.fov * Math.PI / 360);
+    const aspect = cam.aspect || 1;
+    cam.updateMatrixWorld();
+    cam.matrixWorldInverse.copy(cam.matrixWorld).invert();
+    const inv = cam.matrixWorldInverse;
+    const v = new T.Vector3();
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    let minZ = Infinity, maxZ = -Infinity;
+    const seen = new Set();
+    for (const root of roots) {
+      if (!root) continue;
+      root.traverse((o) => {
+        if (!o.isMesh || !o.geometry) return;
+        if ((o.renderOrder || 0) >= 20) return;
+        for (let p = o; p; p = p.parent) if (!p.visible) return;
+        if (seen.has(o)) return;
+        seen.add(o);
+        const geo = o.geometry;
+        if (!geo.boundingBox) geo.computeBoundingBox();
+        const bb = geo.boundingBox;
+        if (!bb) return;
+        for (let i = 0; i < 8; i++) {
+          v.set(
+            (i & 1) ? bb.max.x : bb.min.x,
+            (i & 2) ? bb.max.y : bb.min.y,
+            (i & 4) ? bb.max.z : bb.min.z
+          ).applyMatrix4(o.matrixWorld).applyMatrix4(inv);
+          if (!isFinite(v.x) || !isFinite(v.y) || v.z >= 0) continue;
+          const z = -v.z;
+          const nx = v.x / (z * tanH * aspect);
+          const ny = v.y / (z * tanH);
+          if (nx < minX) minX = nx;
+          if (nx > maxX) maxX = nx;
+          if (ny < minY) minY = ny;
+          if (ny > maxY) maxY = ny;
+          if (v.z < minZ) minZ = v.z;
+          if (v.z > maxZ) maxZ = v.z;
+        }
+      });
+    }
+    if (!isFinite(minX)) return null;
+    return { cx: (minX + maxX) / 2, cy: (minY + maxY) / 2, depth: Math.max(0.1, -(minZ + maxZ) / 2) };
+  }
+  function apply(cfg) {
+    const d = cfg.d, T = d.THREE;
+    const cam = cfg.getCamera();
+    if (!cam) return;
+    const roots = (cfg.getRoots() || []).filter(Boolean);
+    if (!roots.length) return;
+    d.scene.updateMatrixWorld(true);
+    const right = new T.Vector3(1, 0, 0).transformDirection(cam.matrixWorld);
+    const up = new T.Vector3(0, 1, 0).transformDirection(cam.matrixWorld);
+    const tanH = Math.tan(cam.fov * Math.PI / 360);
+    for (let it = 0; it < 4; it++) {
+      const b = bounds(d, cam, roots);
+      if (!b) break;
+      const lockY = !!cfg.lockY;
+      if (Math.abs(b.cx) < EPS && (!lockY || Math.abs(b.cy) < EPS)) break;
+      const scale = b.depth * tanH;
+      const dx = -b.cx * scale;
+      const dy = lockY ? -b.cy * scale : 0;
+      for (const r of roots) r.position.addScaledVector(right, dx).addScaledVector(up, dy);
+      d.scene.updateMatrixWorld(true);
+    }
+    cam.updateMatrixWorld();
+    const last = bounds(d, cam, roots);
+    if (last) {
+      cfg.last = last;
+      cfg.maxAbsCx = Math.max(cfg.maxAbsCx || 0, Math.abs(last.cx));
+      cfg.frames = (cfg.frames || 0) + 1;
+    }
+  }
+  function attach(cfg) {
+    detach();
+    const d = cfg.d;
+    const renderer = d.renderer;
+    const orig = renderer.render;
+    const wrapped = function (scene, camera) {
+      try {
+        if (!cfg.getCamera || camera === cfg.getCamera()) apply(cfg);
+      } catch (err) { console.error('[clipcenter]', err && err.message || err); }
+      return orig.call(this, scene, camera);
+    };
+    renderer.render = wrapped;
+    active = { cfg, renderer, orig, wrapped };
+    return true;
+  }
+  function detach() {
+    if (!active) return;
+    if (active.renderer.render === active.wrapped) active.renderer.render = active.orig;
+    active = null;
+  }
+  function stats() {
+    if (!active) return null;
+    const c = active.cfg;
+    return { frames: c.frames || 0, maxAbsCx: c.maxAbsCx || 0, last: c.last || null };
+  }
+  return { attach, detach, stats, get d() { return active ? active.cfg.d : null; } };
+})();
+;true`;
+
+const WF4_LED_PATCH_RE = /ledGlow = new T\.Mesh\(new T\.PlaneGeometry\(0\.62, 0\.36\), ledMat\);\s*ledGlow\.position\.set\(0, C\.led\.y, C\.B \+ 0\.03\); ledGlow\.renderOrder = 20;\s*X4\.kase\.base\.add\(ledGlow\);/;
+
+function patchWf4ClipPageSource(src) {
+  // Anchor the XM4 front LED glow on the live front-exterior LED mesh instead of hard-coded lip constants.
+  const replacement = `const ledMesh = X4.kase.parts && X4.kase.parts.led;
+    let ledPos = new T.Vector3(0, C.led.y, C.B + 0.002);
+    let ledSize = new T.Vector3(C.led.w, C.led.h, 0.03);
+    if (ledMesh) {
+      ledMesh.updateWorldMatrix(true, false);
+      X4.kase.base.updateWorldMatrix(true, false);
+      const lb = new T.Box3().setFromObject(ledMesh, true);
+      const lc = lb.getCenter(new T.Vector3()), ls = lb.getSize(new T.Vector3());
+      X4.kase.base.worldToLocal(lc);
+      ledPos.copy(lc); ledSize.copy(ls);
+    }
+    ledGlow = new T.Mesh(new T.PlaneGeometry(Math.max(0.48, ledSize.x * 1.5), Math.max(0.20, ledSize.y * 2.4)), ledMat);
+    ledGlow.position.set(ledPos.x, ledPos.y, ledPos.z + ledSize.z * 0.5 + 0.012); ledGlow.renderOrder = 20;
+    X4.kase.base.add(ledGlow);`;
+  if (!WF4_LED_PATCH_RE.test(src)) {
+    console.warn('[wf1000xm4] ledGlow patch target not found; using clip_page.js as-is');
+    return src;
+  }
+  return src.replace(WF4_LED_PATCH_RE, replacement);
+}
+
+async function attachClipCenter(page, label, { dExpr, rootsExpr, camExpr }) {
+  await page.evaluate(`(async () => {
+    const d = ${dExpr};
+    window.__CLIPCENTER.attach({
+      d,
+      getRoots: () => (${rootsExpr}),
+      getCamera: () => (${camExpr}),
+      lockY: false,
+    });
+    return true;
+  })()`);
+  return label;
+}
+
+async function detachClipCenter(page, label) {
+  const st = await page.evaluate(`(() => { const s = window.__CLIPCENTER.stats(); window.__CLIPCENTER.detach(); return s; })()`);
+  if (st && st.maxAbsCx > 0.02) {
+    throw new Error(`${label}: horizontal center drift maxAbsCx=${st.maxAbsCx.toFixed(4)} NDC over ${st.frames} frames`);
+  }
+  return st;
+}
+
+// ---------------------------------------------------------------------------
+// Calm 24 fps timelines: 96-frame open (~4.03s) & 132-frame pair (~5.54s), clean seamless loops!
+// Shared open cadence (96f): 0..6 closed hold, 6..32 eased camera open, lid opens 24..42 while the
+// camera settles, lift rises 40..54, clear open/awake pause 54..72, then lift lowers 72..84,
+// lid closes 72..86, camera returns 76..95, closed hold 95->0 (seamless loop).
+const OPEN_T = {
+  closedHoldEnd: 6,
+  poseOpenEnd: 32,
+  poseHoldEnd: 76,
+  poseCloseEnd: 95,
+  end: 95,
+};
+
+// Shared pair cadence (132f): front hold -> eased orbit to button -> calm button-press hold ->
+// eased orbit to LED -> LED view hold with triple blue flash -> eased orbit back to front.
+const PAIR_T = {
+  frontHoldEnd: 6,
+  btnStart: 28,
+  btnEnd: 62,
+  ledStart: 84,
+  ledHoldEnd: 110,
+  end: 131,
+};
+
+function openMotion(f) {
+  return {
+    lid: track([[0, 0], [24, 0], [42, 1], [72, 1], [86, 0], [95, 0]], f),
+    liftFull: track([[0, 0], [40, 0], [54, 1], [72, 1], [84, 0], [95, 0]], f),
+    liftSoft: track([[0, 0], [40, 0], [54, 0.85], [72, 0.85], [84, 0], [95, 0]], f),
+  };
+}
+
+function buttonGlow(f, b0, b1) {
+  if (f < b0 || f > b1) return { glow: 0, ringGrow: 0 };
+  const span = b1 - b0;
+  const t = (f - b0) / span;
+  const envIn = Math.min(1, (f - b0 + 1) / 3);
+  const envOut = f > b1 - 3 ? Math.max(0, (b1 - f) / 3) : 1;
+  const breath = 0.68 + 0.32 * Math.sin(t * Math.PI * 4); // 2 calm pulses across the hold
+  const glow = Math.max(0, Math.min(1, envIn * envOut * breath));
+  return { glow, ringGrow: ease(t) };
+}
+
 function xm5OpenState(f) {
   const closed = [-26, 22, 0, 0, -0.02, 0.60];
+  const openTop = [-14, 17, 0, 0, -0.11, 0.62];
   const pose = track([
-    [0, closed],
-    [6, [-22, 21, 0, 0, -0.05, 0.61]],
-    [14, [-16, 18, 0, 0, -0.10, 0.62]],
-    [19, [-14, 17, 0, 0, -0.11, 0.62]],
-    [26, [-22, 21, 0, 0, -0.05, 0.61]],
-    [31, closed],
+    [0, closed], [OPEN_T.closedHoldEnd, closed],
+    [OPEN_T.poseOpenEnd, openTop], [OPEN_T.poseHoldEnd, openTop],
+    [OPEN_T.poseCloseEnd, closed], [OPEN_T.end, closed],
   ], f);
-  const lid = track([[0, 0], [3, 0], [11, 1], [21, 1], [29, 0], [31, 0]], f);
-  const lift = track([[0, 0], [10, 0], [16, 1], [20, 1], [26, 0], [31, 0]], f);
-  return { pose, lid, lift };
+  const m = openMotion(f);
+  return { pose, lid: m.lid, lift: m.liftFull };
 }
 
 function xm5PairState(f) {
   const front = [-22, 16, 0, 0, -0.02, 0.62];
-  const back = [180 + 18, 12, 0, 0, -0.02, 0.64];
   const btn = [180 + 16, 10, 0, 0.01, 0.02, 0.72];
   const led = [-14, 15, 0, 0, -0.02, 0.70];
   const ledW = [-16, 16, 0, 0, -0.02, 0.66];
   const pose = track([
-    [0, front],
-    [4, front],
-    [10, back],
-    [13, btn],
-    [23, btn],
-    [28, led],
-    [36, ledW],
-    [42, front],
-    [43, front],
+    [0, front], [PAIR_T.frontHoldEnd, front],
+    [PAIR_T.btnStart, btn], [PAIR_T.btnEnd, btn],
+    [PAIR_T.ledStart, led], [PAIR_T.ledHoldEnd, ledW],
+    [PAIR_T.end, front],
   ], f);
-  let glow = 0, grow = 0;
-  if (f >= 13 && f <= 23) {
-    const t = (f - 13) / 10;
-    glow = Math.min(1, (f - 13 + 1) / 2) * (0.68 + 0.32 * Math.sin(t * Math.PI * 5)) * (f > 21 ? (23 - f + 1) / 2.5 : 1);
-    grow = t;
-  }
-  return { pose, lid: 1, lift: 0, glow, ringGrow: grow, led: ledFlash44(f) };
+  const g = buttonGlow(f, PAIR_T.btnStart, PAIR_T.btnEnd);
+  return { pose, lid: 1, lift: 0, ...g, led: ledFlashAt(f) };
 }
 
 function budOpenState(devId, f) {
   const closed = [-28, 22, 0, 0, -0.02, devId === 'wf1000xm4' ? 0.60 : 0.62];
-  const openMid = [-18, 20, 0, 0, -0.06, devId === 'wf1000xm4' ? 0.65 : 0.68];
   const openTop = [-14, 18, 0, 0, -0.09, devId === 'wf1000xm4' ? 0.66 : 0.70];
   const pose = track([
-    [0, closed], [5, [-24, 22, 0, 0, -0.02, closed[5] + 0.02]],
-    [13, openMid], [19, openTop], [24, openMid], [30, closed], [31, closed],
+    [0, closed], [OPEN_T.closedHoldEnd, closed],
+    [OPEN_T.poseOpenEnd, openTop], [OPEN_T.poseHoldEnd, openTop],
+    [OPEN_T.poseCloseEnd, closed], [OPEN_T.end, closed],
   ], f);
-  const lid = track([[0, 0], [3, 0], [11, 1], [21, 1], [29, 0], [31, 0]], f);
-  const lift = track([[0, 0], [10, 0], [16, 1], [20, 1], [26, 0], [31, 0]], f);
-  return { pose, lid, lift };
+  const m = openMotion(f);
+  return { pose, lid: m.lid, lift: m.liftFull };
 }
 
 function budPairState(aim, f) {
   const front = [-22, 18, 0, 0, -0.04, 0.66];
-  const back = [180 + 18, 12, 0, 0, -0.04, 0.68];
   const pose = track([
-    [0, front], [4, front], [10, back], [13, aim.button],
-    [23, aim.button], [28, aim.led], [36, aim.ledWide], [42, front], [43, front],
+    [0, front], [PAIR_T.frontHoldEnd, front],
+    [PAIR_T.btnStart, aim.button], [PAIR_T.btnEnd, aim.button],
+    [PAIR_T.ledStart, aim.led], [PAIR_T.ledHoldEnd, aim.ledWide],
+    [PAIR_T.end, front],
   ], f);
-  let glow = 0, grow = 0;
-  if (f >= 13 && f <= 23) {
-    const t = (f - 13) / 10;
-    glow = Math.min(1, (f - 13 + 1) / 2) * (0.68 + 0.32 * Math.sin(t * Math.PI * 5)) * (f > 21 ? (23 - f + 1) / 2.5 : 1);
-    grow = t;
-  }
-  return { pose, lid: 1, lift: 0, glow, ringGrow: grow, led: ledFlash44(f) };
+  const g = buttonGlow(f, PAIR_T.btnStart, PAIR_T.btnEnd);
+  return { pose, lid: 1, lift: 0, ...g, led: ledFlashAt(f) };
 }
 
 function xm4BudPairState(f) {
@@ -692,17 +890,22 @@ function xm4BudPairState(f) {
   const up = [0, 12, 0, 0, -0.08, 0.68];
   const close = [0, 10, 0, 0, -0.14, 0.72];
   const pose = track([
-    [0, front], [3, front], [8, turned], [11, turned],
-    [17, up], [21, close], [36, close], [42, front], [43, front],
+    [0, front], [6, front], [26, turned], [30, turned],
+    [46, up], [58, close], [106, close], [131, front],
   ], f);
-  const lift = track([[0, 0], [9, 0], [15, 1], [38, 1], [42, 0], [43, 0]], f);
-  const out = track([[0, 0], [12, 0], [19, 1], [37, 1], [41, 0], [43, 0]], f);
-  const hold = track([[0, 0], [20, 0], [22, 1], [35, 1], [37, 0], [43, 0]], f);
-  const prog = linTrack([[0, 0], [21, 0], [34, 1], [36, 1], [37, 0], [43, 0]], f);
-  const pulseOn = (f >= 35 && f <= 39);
-  const done = pulseOn ? (f === 35 || f === 38 ? 1.0 : f === 36 || f === 39 ? 0.6 : 0.15) : 0;
-  const doneGrow = pulseOn ? ((f - 35) % 3) / 3 : 0;
-  const led = f < 9 ? Math.min(1, (f + 1) / 2) * (f > 6 ? (9 - f) / 3 : 1) : 0;
+  const lift = track([[0, 0], [16, 0], [36, 1], [106, 1], [128, 0], [131, 0]], f);
+  const out = track([[0, 0], [22, 0], [40, 1], [106, 1], [124, 0], [131, 0]], f);
+  const hold = track([[0, 0], [52, 0], [57, 1], [100, 1], [106, 0], [131, 0]], f);
+  const prog = linTrack([[0, 0], [57, 0], [86, 1], [88, 1], [100, 1], [106, 0], [131, 0]], f);
+  const pulseStart = 88, pulseLen = 18; // 3 expanding pulses of 6f (250ms) after progress completes
+  let done = 0, doneGrow = 0;
+  if (f >= pulseStart && f < pulseStart + pulseLen) {
+    const cyc = (f - pulseStart) % 6;
+    doneGrow = cyc / 6;
+    done = 1 - 0.85 * (cyc / 6);
+  }
+  // Green lid-open indicator: starts at 0 on frame 0 so the loop seam stays clean.
+  const led = f < 16 ? Math.min(1, f / 3) * (f > 10 ? Math.max(0, (16 - f) / 6) : 1) : 0;
   return { pose, lid: 1, lift, out, hold, prog, done, doneGrow, led };
 }
 
@@ -713,32 +916,25 @@ function whOpenState(devId, f) {
   const flyScale = devId === 'wh1000xm4' ? 1.66 : (devId === 'wh1000xm5' ? 1.88 : 1.80);
   const arc = devId === 'wh1000xm4' ? 0.50 : (devId === 'wh1000xm5' ? 0.76 : 0.64);
   const arcZ = devId === 'wh1000xm4' ? 0.68 : (devId === 'wh1000xm5' ? 0.84 : 0.78);
+  const openTop = [-14, 28, 0, 0, -0.24, liftScale];
   const pose = track([
-    [0, closed],
-    [5, [-24, 40, 0, 0, -0.08, devId === 'wh1000xm4' ? 1.34 : 1.40]],
-    [13, [-18, 34, 0, 0, devId === 'wh1000xm4' ? -0.18 : -0.16, devId === 'wh1000xm4' ? 1.18 : 1.36]],
-    [19, [-14, 28, 0, 0, -0.24, liftScale]],
-    [24, [-18, 34, 0, 0, devId === 'wh1000xm4' ? -0.18 : -0.16, devId === 'wh1000xm4' ? 1.18 : 1.36]],
-    [30, closed],
-    [31, closed],
+    [0, closed], [OPEN_T.closedHoldEnd, closed],
+    [OPEN_T.poseOpenEnd, openTop], [OPEN_T.poseHoldEnd, openTop],
+    [OPEN_T.poseCloseEnd, closed], [OPEN_T.end, closed],
   ], f);
-  const lid = track([[0, 0], [3, 0], [11, 1], [21, 1], [29, 0], [31, 0]], f);
-  const lift = track([[0, 0], [10, 0], [16, 0.85], [20, 0.85], [26, 0], [31, 0]], f);
-  return { pose, lid, lift, flyY, flyScale, arc, arcZ };
+  const m = openMotion(f);
+  return { pose, lid: m.lid, lift: m.liftSoft, flyY, flyScale, arc, arcZ };
 }
 
 function whPairState(aim, f) {
   const pose = track([
-    [0, aim.hero], [4, aim.hero], [11, aim.button],
-    [23, aim.button], [28, aim.led], [36, aim.ledClose], [42, aim.hero], [43, aim.hero],
+    [0, aim.hero], [PAIR_T.frontHoldEnd, aim.hero],
+    [PAIR_T.btnStart, aim.button], [PAIR_T.btnEnd, aim.button],
+    [PAIR_T.ledStart, aim.led], [PAIR_T.ledHoldEnd, aim.ledClose],
+    [PAIR_T.end, aim.hero],
   ], f);
-  let glow = 0, grow = 0;
-  if (f >= 11 && f <= 23) {
-    const t = (f - 11) / 12;
-    glow = Math.min(1, (f - 11 + 1) / 2) * (0.68 + 0.32 * Math.sin(t * Math.PI * 5)) * (f > 21 ? (23 - f + 1) / 2.5 : 1);
-    grow = t;
-  }
-  return { pose, glow, ringGrow: grow, led: ledFlash44(f) };
+  const g = buttonGlow(f, PAIR_T.btnStart, PAIR_T.btnEnd);
+  return { pose, ...g, led: ledFlashAt(f) };
 }
 
 // ---------------------------------------------------------------------------
@@ -751,6 +947,7 @@ async function renderDevice(dev) {
 
   const page = await openHero(`device=${dev.id}`, STILL_PAIR_W, STILL_PAIR_H);
   try {
+    if (wantClips) await page.evaluate(CLIP_CENTER_JS);
     if (wantStills) {
       fs.mkdirSync(stillDir, { recursive: true });
       for (const c of dev.colors) {
@@ -783,10 +980,16 @@ async function renderDevice(dev) {
           const dir = path.join(ARGS.outDir, 'clips', `xm5_open_${c}`);
           fs.mkdirSync(dir, { recursive: true });
           await page.evaluate(`window.XM5V2.initClip('open', '${c}')`);
+          await attachClipCenter(page, `xm5_open_${c}`, {
+            dExpr: 'window.XM5V2.d',
+            rootsExpr: '[window.XM5V2.rig]',
+            camExpr: 'window.XM5V2.cam',
+          });
           for (let f = 0; f < OPEN_FRAMES; f++) {
             const url = await page.evaluate(`window.XM5V2.clipFrame(${JSON.stringify({ ...xm5OpenState(f), size: CLIP_RENDER_SZ })})`);
             savePng(path.join(dir, `f${String(f).padStart(4, '0')}.png`), url);
           }
+          await detachClipCenter(page, `xm5_open_${c}`);
           await page.evaluate('window.XM5V2.doneClip()');
           console.log(`[clip] xm5_open_${c} (${OPEN_FRAMES}f)`);
         }
@@ -794,10 +997,16 @@ async function renderDevice(dev) {
           const dir = path.join(ARGS.outDir, 'clips', `xm5_pair_${c}`);
           fs.mkdirSync(dir, { recursive: true });
           await page.evaluate(`window.XM5V2.initClip('pair', '${c}')`);
+          await attachClipCenter(page, `xm5_pair_${c}`, {
+            dExpr: 'window.XM5V2.d',
+            rootsExpr: '[window.XM5V2.rig]',
+            camExpr: 'window.XM5V2.cam',
+          });
           for (let f = 0; f < PAIR_FRAMES; f++) {
             const url = await page.evaluate(`window.XM5V2.clipFrame(${JSON.stringify({ ...xm5PairState(f), size: CLIP_RENDER_SZ })})`);
             savePng(path.join(dir, `f${String(f).padStart(4, '0')}.png`), url);
           }
+          await detachClipCenter(page, `xm5_pair_${c}`);
           await page.evaluate('window.XM5V2.doneClip()');
           console.log(`[clip] xm5_pair_${c} (${PAIR_FRAMES}f)`);
         }
@@ -841,11 +1050,17 @@ async function renderDevice(dev) {
             const n = clipKind === 'open' ? OPEN_FRAMES : PAIR_FRAMES;
             const dir = path.join(ARGS.outDir, 'clips', `wf1000xm6_${clipKind}_${c}`);
             fs.mkdirSync(dir, { recursive: true });
+            await attachClipCenter(page, `wf1000xm6_${clipKind}_${c}`, {
+              dExpr: 'window.WF6V2.d',
+              rootsExpr: '[window.WF6V2.rig]',
+              camExpr: 'window.WF6V2.cam',
+            });
             for (let f = 0; f < n; f++) {
               const s = clipKind === 'open' ? budOpenState('wf1000xm6', f) : budPairState(aim, f);
               const url = await page.evaluate(`window.WF6V2.clipFrame(${JSON.stringify({ ...s, size: CLIP_RENDER_SZ })})`);
               savePng(path.join(dir, `f${String(f).padStart(4, '0')}.png`), url);
             }
+            await detachClipCenter(page, `wf1000xm6_${clipKind}_${c}`);
             await page.evaluate('window.WF6V2.doneClip()');
             console.log(`[clip] wf1000xm6_${clipKind}_${c} (${n}f)`);
           }
@@ -873,7 +1088,10 @@ async function renderDevice(dev) {
         }
       }
       if (wantClips) {
-        await page.injectFile(path.join(toolsDir, 'clip_page.js'));
+        const clipPagePath = path.join(toolsDir, 'clip_page.js');
+        let clipPageSrc = fs.readFileSync(clipPagePath, 'utf8');
+        if (dev.id === 'wf1000xm4') clipPageSrc = patchWf4ClipPageSource(clipPageSrc);
+        await page.evaluate(clipPageSrc + '\n;true');
         if (dev.id === 'wh1000xm4') {
           await page.evaluate(`(async () => {
             const d = await window.sunpods.debugMod('wh1000xm4', false);
@@ -917,6 +1135,11 @@ async function renderDevice(dev) {
             const n = clipKind === 'open' ? OPEN_FRAMES : PAIR_FRAMES;
             const dir = path.join(ARGS.outDir, 'clips', `${dev.id}_${clipKind}_${c}`);
             fs.mkdirSync(dir, { recursive: true });
+            await attachClipCenter(page, `${dev.id}_${clipKind}_${c}`, {
+              dExpr: `(await window.sunpods.debugMod('${dev.id}', false))`,
+              rootsExpr: `(() => { const s = window.${fitNs}.subject; return [s && s.holder ? s.holder.parent : null]; })()`,
+              camExpr: `window.${fitNs}.camera`,
+            });
             for (let f = 0; f < n; f++) {
               const s = clipKind === 'open'
                 ? budOpenState(dev.id, f)
@@ -924,6 +1147,7 @@ async function renderDevice(dev) {
               const url = await page.evaluate(`window.${clipNs}.frame(${JSON.stringify({ ...s, size: CLIP_RENDER_SZ })})`);
               savePng(path.join(dir, `f${String(f).padStart(4, '0')}.png`), url);
             }
+            await detachClipCenter(page, `${dev.id}_${clipKind}_${c}`);
             await page.evaluate(`window.${clipNs}.done()`);
             console.log(`[clip] ${dev.id}_${clipKind}_${c} (${n}f)`);
           }
@@ -950,6 +1174,7 @@ async function renderDevice(dev) {
       }
       if (wantClips) {
         await page.injectFile(path.join(toolsDir, 'clip_page.js'));
+        await page.evaluate(CLIP_CENTER_JS);
         if (dev.id === 'wh1000xm4') {
           await page.evaluate(`(async () => {
             const d = await window.sunpods.debugMod('wh1000xm4', false);
@@ -995,11 +1220,17 @@ async function renderDevice(dev) {
             const n = clipKind === 'open' ? OPEN_FRAMES : PAIR_FRAMES;
             const dir = path.join(ARGS.outDir, 'clips', `${dev.id}_${clipKind}_${c}`);
             fs.mkdirSync(dir, { recursive: true });
+            await attachClipCenter(page, `${dev.id}_${clipKind}_${c}`, {
+              dExpr: `(await window.sunpods.debugMod('${dev.id}', false))`,
+              rootsExpr: `(() => { const d = window.__CLIPCENTER.d; const rr = []; const s = window.XMFIT.subject; if (s && s.holder && s.holder.parent) rr.push(s.holder.parent); const hp = d && d.M && d.M.headphoneModel && d.M.headphoneModel.rootGroup; if (hp && hp.visible && hp.parent === d.scene) rr.push(hp); return rr; })()`,
+              camExpr: 'window.XMFIT.camera',
+            });
             for (let f = 0; f < n; f++) {
               const s = clipKind === 'open' ? whOpenState(dev.id, f) : whPairState(aim, f);
               const url = await page.evaluate(`window.XMCLIP.frame(${JSON.stringify({ ...s, size: CLIP_RENDER_SZ })})`);
               savePng(path.join(dir, `f${String(f).padStart(4, '0')}.png`), url);
             }
+            await detachClipCenter(page, `${dev.id}_${clipKind}_${c}`);
             await page.evaluate('window.XMCLIP.done()');
             console.log(`[clip] ${dev.id}_${clipKind}_${c} (${n}f)`);
           }
@@ -1010,6 +1241,9 @@ async function renderDevice(dev) {
 
     if (page.pageErrors.length) {
       throw new Error(`${dev.id} reported ${page.pageErrors.length} page error(s): ${page.pageErrors[0]}`);
+    }
+    if (page.httpFailures.length) {
+      throw new Error(`${dev.id} reported ${page.httpFailures.length} HTTP failure(s): ${page.httpFailures[0]}`);
     }
     console.log(`[done] ${dev.id} in ${((Date.now() - tDev) / 1000).toFixed(1)}s`);
   } finally {

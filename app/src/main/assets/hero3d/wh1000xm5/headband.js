@@ -5,6 +5,7 @@ import {
   clampUnitRange,
   createStadiumShape,
   evalSuperellipse,
+  weldPolarSeamNormals,
 } from './geometryUtils.js';
 
 function createHeadbandCrossSectionProfile(segmentSteps, radialSteps, dims) {
@@ -50,6 +51,8 @@ function updateHeadbandBandPositions(archCurve, segmentSteps, radialSteps, geo, 
   }
   posAttr.needsUpdate = true;
   geo.computeVertexNormals();
+  // Weld the shared radial seam (rs = 0 / rs = radialSteps) so no crease line runs along the band
+  weldPolarSeamNormals(geo, segmentSteps, radialSteps);
   geo.computeBoundingSphere();
 }
 

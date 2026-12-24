@@ -21,46 +21,47 @@ const TEX_CAP = Math.min(
 
 const FINISHES = {
   black: {
-    shell: [0.0268, 0.0268, 0.0273],
-    face: [0.0270, 0.0270, 0.0275],
-    tip: [0.019, 0.019, 0.020],
-    metal: [0.48, 0.22, 0.12],
-    slitRim: [0.16, 0.12, 0.09],
-    metalIn: [0.010, 0.010, 0.012],
-    print: [0.44, 0.22, 0.11],
-    caseShell: [0.0268, 0.0268, 0.0273],
-    caseInner: [0.0085, 0.0085, 0.0092],
-    casePrint: [0.44, 0.22, 0.11],
-    usbBezel: [0.28, 0.28, 0.285],
-    ledOff: [0.052, 0.055, 0.060],
-    seam: [0.0046, 0.0046, 0.0050],
-    pinWell: [0.0068, 0.0068, 0.0072],
+    shell: [0.014, 0.015, 0.017],
+    face: [0.016, 0.017, 0.019],
+    tip: [0.014, 0.0145, 0.0155],
+    metal: [0.56, 0.30, 0.13],
+    slitRim: [0.52, 0.28, 0.12],
+    metalIn: [0.010, 0.010, 0.011],
+    print: [0.58, 0.34, 0.15],
+    caseShell: [0.014, 0.015, 0.017],
+    caseInner: [0.008, 0.009, 0.010],
+    casePrint: [0.58, 0.34, 0.15],
+    usbBezel: [0.36, 0.36, 0.37],
+    ledOff: [0.024, 0.025, 0.027],
+    seam: [0.011, 0.012, 0.013],
+    pinWell: [0.011, 0.012, 0.013],
     lift: [0, 0, 0],
     seatShade: [0.84, 0.84, 0.84],
-    sparkle: [0.06, 0.06, 0.06],
+    sparkle: [0.0, 0.0, 0.0],
     toneIdx: [0, 0, 0],
   },
   silver: {
-    shell: [0.515, 0.498, 0.452],
-    face: [0.518, 0.501, 0.455],
-    tip: [0.460, 0.448, 0.412],
+    shell: [0.525, 0.497, 0.428],
+    face: [0.545, 0.517, 0.448],
+    tip: [0.655, 0.622, 0.550],
     metal: [0.60, 0.48, 0.22],
-    slitRim: [0.40, 0.36, 0.27],
+    slitRim: [0.56, 0.45, 0.20],
     metalIn: [0.022, 0.022, 0.020],
-    print: [0.18, 0.138, 0.065],
-    caseShell: [0.515, 0.498, 0.452],
-    caseInner: [0.400, 0.388, 0.354],
-    casePrint: [0.18, 0.138, 0.065],
+    print: [0.21, 0.155, 0.07],
+    caseShell: [0.525, 0.497, 0.428],
+    caseInner: [0.400, 0.386, 0.340],
+    casePrint: [0.21, 0.155, 0.07],
     usbBezel: [0.64, 0.625, 0.59],
     ledOff: [0.46, 0.445, 0.416],
     seam: [0.320, 0.306, 0.278],
     pinWell: [0.275, 0.262, 0.236],
     lift: [0, 0, 0],
     seatShade: [0.92, 0.92, 0.92],
-    sparkle: [0.92, 0.92, 0.92],
+    sparkle: [0.06, 0.06, 0.06],
     toneIdx: [1, 1, 1],
   },
 };
+
 const KEYS = Object.keys(FINISHES.black);
 
 const BH = 2.30;
@@ -104,8 +105,9 @@ const CASE0 = {
   wall: 0.10,
   gap: 0.008,
   deck: 0.56,
-  led: { w: 0.34, h: 0.042, y: 2.00 },
-  notch: { w: 1.24, h: 0.10, y: 2.00 },
+  // Front exterior only: slim recessed LED bar centred cleanly on the flat front face below the lid split / thumb scoop
+  led: { w: 0.34, h: 0.042, y: 1.820 },
+  notch: { w: 0.68, h: 0.040, y: 2.030 },
   hinge: { w: 0.92, h: 0.24, depth: 0.12 },
   usb: { w: 0.90, h: 0.32, y: 1.30 },
   logo: { w: 1.32, z: -0.30 },
@@ -218,89 +220,47 @@ function makeTex(THREE, w, h, fillFn, isSrgb = false, wrap = THREE.RepeatWrappin
   return tex;
 }
 
+// Authentic Sony Clarendon wordmark: official four-glyph vector outline (the exact geometry
+// Sony publishes for its brand mark - O, S, N, Y in that order; spans x 0.98..500.98,
+// y 0.55..88.58). Filled through Path2D so the heavy slab serifs on S, O, N, Y stay
+// razor-crisp with clean anti-aliasing at any canvas size and zero external fetches.
+const SONY_LOGO_PATHS = [
+  'M179.106,88.578 C160.994,88.578 144.183,83.144 132.96,73.074 C124.479,65.464 120.405,55.124 120.405,44.486 C120.405,33.973 124.655,23.565 132.96,15.996 C143.377,6.498 161.782,0.549 179.106,0.549 C198.278,0.549 213.624,5.378 225.355,16.021 C233.702,23.597 237.739,33.959 237.739,44.486 C237.739,54.691 233.454,65.558 225.355,73.074 C214.433,83.21 197.268,88.578 179.106,88.578 L179.106,76.966 C188.722,76.966 197.638,73.646 203.864,67.453 C210.051,61.298 212.933,53.73 212.933,44.486 C212.933,35.625 209.823,27.346 203.864,21.473 C197.719,15.418 188.591,12.013 179.106,12.013 C169.595,12.013 160.456,15.385 154.309,21.473 C148.383,27.342 145.267,35.65 145.267,44.486 C145.267,53.292 148.415,61.589 154.309,67.453 C160.46,73.574 169.566,76.966 179.106,76.966 L179.106,88.578',
+  'M46.724,0.591 C37.036,0.591 26.026,2.404 16.677,6.58 C8.046,10.433 0.979,16.66 0.979,26.986 C0.974,36.285 6.885,41.73 6.724,41.582 C9.239,43.896 13.286,47.837 23.866,50.154 C28.596,51.187 38.706,52.773 48.776,53.829 C58.767,54.882 68.605,55.882 72.608,56.898 C75.791,57.708 81.142,58.812 81.142,64.808 C81.142,70.783 75.509,72.607 74.529,72.999 C73.55,73.39 66.792,76.488 54.647,76.488 C45.679,76.488 34.899,73.79 30.968,72.386 C26.44,70.773 21.687,68.64 17.255,63.228 C16.152,61.882 14.414,58.193 14.414,54.537 L3.419,54.537 L3.419,85.341 L15.64,85.341 C15.64,85.341 15.64,81.962 15.64,81.177 C15.64,80.704 16.23,78.753 18.282,79.683 C20.835,80.843 28.326,83.826 36.159,85.462 C42.582,86.802 46.724,87.765 54.708,87.765 C67.735,87.765 74.735,85.646 79.573,84.263 C84.132,82.96 89.762,80.615 94.34,76.966 C96.815,74.994 102.249,69.935 102.249,60.755 C102.249,51.947 97.522,46.478 95.858,44.814 C93.593,42.548 90.823,40.787 87.938,39.433 C85.427,38.252 81.46,36.832 78.216,36.037 C71.917,34.49 57.677,32.584 50.864,31.872 C43.725,31.125 31.335,30.098 26.388,28.566 C24.887,28.101 21.833,26.644 21.833,23.097 C21.833,20.571 23.229,18.43 25.993,16.699 C30.38,13.952 39.241,12.24 48.481,12.24 C59.401,12.202 68.651,14.7 74.535,17.328 C76.538,18.221 78.876,19.507 80.737,21.025 C82.833,22.736 85.784,26.289 86.846,31.248 L96.716,31.248 L96.716,4.435 L85.696,4.435 L85.696,7.549 C85.696,8.558 84.658,9.865 82.695,8.782 C77.762,6.198 63.816,0.615 46.724,0.591',
+  'M288.223,5.464 L341.98,53.976 L341.43,21.314 C341.373,17.03 340.584,15.242 335.953,15.242 C329.762,15.242 325.844,15.242 325.844,15.242 L325.844,5.472 L371.811,5.472 L371.811,15.242 C371.811,15.242 368.141,15.242 361.947,15.242 C357.225,15.242 356.928,16.755 356.867,21.314 L357.701,83.728 L341.959,83.728 L280.047,28.467 L280.057,67.683 C280.113,71.949 280.311,73.954 284.703,73.954 C290.889,73.954 295.744,73.954 295.744,73.954 L295.744,83.724 L250.602,83.724 L250.602,73.954 C250.602,73.954 254.967,73.954 261.154,73.954 C265.096,73.954 264.939,70.197 264.939,67.462 L264.939,21.684 C264.939,18.73 264.523,15.248 258.336,15.248 L249.775,15.248 L249.775,5.464 L288.223,5.464',
+  'M424.332,73.937 C424.762,73.937 426.68,73.88 427.051,73.767 C428.113,73.437 428.834,72.679 429.168,71.89 C429.309,71.56 429.379,70.091 429.379,69.777 C429.379,69.777 429.385,54.849 429.385,54.333 C429.385,53.962 429.357,53.8 428.729,52.976 C428.035,52.07 400.572,20.947 399.314,19.578 C397.754,17.874 395.014,15.244 390.846,15.244 C387.533,15.244 381.297,15.244 381.297,15.244 L381.297,5.468 L435.197,5.468 L435.197,15.23 C435.197,15.23 429.953,15.23 428.699,15.23 C427.199,15.23 426.201,16.656 427.482,18.24 C427.482,18.24 445.619,39.934 445.791,40.164 C445.961,40.392 446.105,40.449 446.334,40.235 C446.561,40.02 464.924,18.441 465.068,18.269 C465.941,17.224 465.354,15.244 463.469,15.244 C462.211,15.244 456.799,15.244 456.799,15.244 L456.799,5.468 L500.979,5.468 L500.979,15.244 C500.979,15.244 494.422,15.244 491.109,15.244 C487.527,15.244 486.07,15.904 483.377,18.951 C482.145,20.344 454.389,52.027 453.633,52.886 C453.236,53.335 453.273,53.962 453.273,54.333 C453.273,54.929 453.273,68.341 453.273,69.771 C453.273,70.083 453.344,71.552 453.484,71.882 C453.816,72.675 454.539,73.431 455.602,73.759 C455.973,73.874 457.865,73.931 458.295,73.931 C460.234,73.931 468.391,73.931 468.391,73.931 L468.391,83.704 L414.766,83.704 L414.766,73.931 L424.332,73.937',
+];
+const SONY_LOGO_BOX = { x0: 0.979, y0: 0.549, w: 500.0, h: 88.029 };
+let sonyLogoPath2D = null;
 function drawSonyGlyphs(ctx, w, h) {
-  const capH = h * 0.68;
-  const topY = (h - capH) * 0.5;
-  const wS = w * 0.195, wO = w * 0.225, wN = w * 0.212, wY = w * 0.215;
-  const gSO = w * 0.036, gON = w * 0.040, gNY = w * 0.022;
-  let cx = (w - (wS + gSO + wO + gON + wN + gNY + wY)) * 0.5;
-  const P = (px, py, gw) => [cx + px * gw, topY + py * capH];
-  // S
-  {
-    const pt = (a, b) => P(a, b, wS);
-    ctx.beginPath();
-    ctx.moveTo(...pt(0.89, 0.01)); ctx.lineTo(...pt(0.89, 0.30)); ctx.lineTo(...pt(0.75, 0.30));
-    ctx.bezierCurveTo(...pt(0.72, 0.14), ...pt(0.61, 0.095), ...pt(0.46, 0.095));
-    ctx.bezierCurveTo(...pt(0.31, 0.095), ...pt(0.22, 0.145), ...pt(0.22, 0.225));
-    ctx.bezierCurveTo(...pt(0.22, 0.305), ...pt(0.30, 0.34), ...pt(0.47, 0.365));
-    ctx.lineTo(...pt(0.58, 0.38));
-    ctx.bezierCurveTo(...pt(0.83, 0.42), ...pt(0.95, 0.52), ...pt(0.95, 0.70));
-    ctx.bezierCurveTo(...pt(0.95, 0.90), ...pt(0.76, 1.015), ...pt(0.49, 1.015));
-    ctx.bezierCurveTo(...pt(0.35, 1.015), ...pt(0.23, 0.975), ...pt(0.175, 0.925));
-    ctx.lineTo(...pt(0.175, 0.99)); ctx.lineTo(...pt(0.045, 0.99)); ctx.lineTo(...pt(0.045, 0.67)); ctx.lineTo(...pt(0.19, 0.67));
-    ctx.bezierCurveTo(...pt(0.22, 0.84), ...pt(0.35, 0.91), ...pt(0.51, 0.91));
-    ctx.bezierCurveTo(...pt(0.67, 0.91), ...pt(0.77, 0.845), ...pt(0.77, 0.755));
-    ctx.bezierCurveTo(...pt(0.77, 0.66), ...pt(0.68, 0.615), ...pt(0.50, 0.59));
-    ctx.lineTo(...pt(0.38, 0.57));
-    ctx.bezierCurveTo(...pt(0.15, 0.53), ...pt(0.04, 0.43), ...pt(0.04, 0.265));
-    ctx.bezierCurveTo(...pt(0.04, 0.09), ...pt(0.22, -0.015), ...pt(0.46, -0.015));
-    ctx.bezierCurveTo(...pt(0.59, -0.015), ...pt(0.695, 0.02), ...pt(0.76, 0.075));
-    ctx.lineTo(...pt(0.76, 0.01)); ctx.closePath(); ctx.fill();
-  }
-  cx += wS + gSO;
-  // O
-  {
-    ctx.beginPath();
-    ctx.ellipse(cx + wO * 0.5, topY + capH * 0.5, wO * 0.5, capH * 0.515, 0, 0, Math.PI * 2, false);
-    ctx.ellipse(cx + wO * 0.5, topY + capH * 0.5, wO * 0.255, capH * 0.39, 0, 0, Math.PI * 2, true);
-    ctx.fill('evenodd');
-  }
-  cx += wO + gON;
-  // N
-  {
-    const pt = (a, b) => P(a, b, wN);
-    ctx.beginPath();
-    ctx.moveTo(...pt(0, 0)); ctx.lineTo(...pt(0.312, 0)); ctx.lineTo(...pt(0.803, 0.685));
-    ctx.lineTo(...pt(0.803, 0.125)); ctx.lineTo(...pt(0.678, 0.125)); ctx.lineTo(...pt(0.678, 0));
-    ctx.lineTo(...pt(1, 0)); ctx.lineTo(...pt(1, 0.125)); ctx.lineTo(...pt(0.909, 0.125));
-    ctx.lineTo(...pt(0.909, 1)); ctx.lineTo(...pt(0.755, 1)); ctx.lineTo(...pt(0.216, 0.255));
-    ctx.lineTo(...pt(0.216, 0.875)); ctx.lineTo(...pt(0.346, 0.875)); ctx.lineTo(...pt(0.346, 1));
-    ctx.lineTo(...pt(0, 1)); ctx.lineTo(...pt(0, 0.875)); ctx.lineTo(...pt(0.101, 0.875));
-    ctx.lineTo(...pt(0.101, 0.125)); ctx.lineTo(...pt(0, 0.125)); ctx.closePath(); ctx.fill();
-  }
-  cx += wN + gNY;
-  // Y
-  {
-    const pt = (a, b) => P(a, b, wY);
-    ctx.beginPath();
-    ctx.moveTo(...pt(0, 0)); ctx.lineTo(...pt(0.415, 0)); ctx.lineTo(...pt(0.415, 0.125));
-    ctx.lineTo(...pt(0.32, 0.125)); ctx.lineTo(...pt(0.535, 0.485)); ctx.lineTo(...pt(0.73, 0.125));
-    ctx.lineTo(...pt(0.625, 0.125)); ctx.lineTo(...pt(0.625, 0)); ctx.lineTo(...pt(1, 0));
-    ctx.lineTo(...pt(1, 0.125)); ctx.lineTo(...pt(0.89, 0.125)); ctx.lineTo(...pt(0.605, 0.605));
-    ctx.lineTo(...pt(0.605, 0.875)); ctx.lineTo(...pt(0.755, 0.875)); ctx.lineTo(...pt(0.755, 1));
-    ctx.lineTo(...pt(0.245, 1)); ctx.lineTo(...pt(0.245, 0.875)); ctx.lineTo(...pt(0.395, 0.875));
-    ctx.lineTo(...pt(0.395, 0.605)); ctx.lineTo(...pt(0.105, 0.125)); ctx.lineTo(...pt(0, 0.125));
-    ctx.closePath(); ctx.fill();
-  }
+  if (typeof Path2D === 'undefined') return;
+  if (!sonyLogoPath2D) sonyLogoPath2D = SONY_LOGO_PATHS.map((d) => new Path2D(d));
+  const box = SONY_LOGO_BOX;
+  const s = Math.min((w * 0.95) / box.w, (h * 0.70) / box.h);
+  ctx.save();
+  ctx.translate((w - box.w * s) * 0.5 - box.x0 * s, (h - box.h * s) * 0.5 - box.y0 * s);
+  ctx.scale(s, s);
+  for (const p of sonyLogoPath2D) ctx.fill(p);
+  ctx.restore();
 }
 
 function createXm4Textures(THREE) {
   const all = [];
   const keep = (t) => { all.push(t); return t; };
 
-  // 1. Sony pure-white vector wordmark (512x128 or 1024x256 -> crisp serif AA, zero external PNG)
+  // 1. Sony pure-white Clarendon wordmark at 1024x256 -> crisp slab-serif AA, zero external PNG
   let sonyTex;
   if (typeof document !== 'undefined') {
     const cv = document.createElement('canvas');
-    cv.width = 512; cv.height = 128;
+    cv.width = 1024; cv.height = 256;
     const ctx = cv.getContext('2d');
-    ctx.clearRect(0, 0, 512, 128);
+    ctx.clearRect(0, 0, 1024, 256);
     ctx.fillStyle = '#ffffff';
-    drawSonyGlyphs(ctx, 512, 128);
+    drawSonyGlyphs(ctx, 1024, 256);
     sonyTex = new THREE.CanvasTexture(cv);
     sonyTex.colorSpace = THREE.SRGBColorSpace;
     sonyTex.wrapS = sonyTex.wrapT = THREE.ClampToEdgeWrapping;
-    sonyTex.anisotropy = 4;
+    sonyTex.anisotropy = 8;
     sonyTex.needsUpdate = true;
   } else {
     sonyTex = makeTex(THREE, 1, 1, (d) => { d[0] = d[1] = d[2] = d[3] = 255; }, true, THREE.ClampToEdgeWrapping, 4);
@@ -354,37 +314,39 @@ function createXm4Textures(THREE) {
   const badgeL = makeBadge('L', '#6e7072', '#ecece8');
   const badgeR = makeBadge('R', '#9e3b2e', '#f0e8e4');
 
-  // 3. Recycled-paper matte grain (TEX_CAP = 512) -> height, Sobel normal, dry roughness [0.84..0.93]
+  // 3. XM4 tactile micro-stipple recycled-polymer maps (VDI 24, TEX_CAP = 512)
+  //    Sobel normalMap + bump height + contrasting roughness [0.38..0.62]
   const gSize = TEX_CAP;
   const gH = new Float32Array(gSize * gSize);
+  const gBump = new Uint8Array(gSize * gSize * 4);
   const gRough = new Uint8Array(gSize * gSize * 4);
   for (let y = 0; y < gSize; y++) {
     const v = y / gSize;
     for (let x = 0; x < gSize; x++) {
       const u = x / gSize;
-      const h = 0.34 * periodicHash2D(x, y, gSize, 17)
-        + 0.28 * periodicValueNoise(u, v, 240, 240, 31)
-        + 0.20 * periodicValueNoise(u, v, 120, 120, 47)
-        + 0.08 * periodicValueNoise(u, v, 160, 48, 67)
-        + 0.07 * periodicValueNoise(u, v, 48, 160, 83)
-        + 0.03 * periodicValueNoise(u, v, 40, 40, 97);
+      const micro = periodicHash2D(x, y, gSize, 17);
+      const grain2 = periodicValueNoise(u, v, 384, 384, 31);
+      const pebble = periodicValueNoise(u, v, 160, 160, 47);
+      const fiberA = periodicValueNoise(u, v, 192, 64, 67);
+      const fiberB = periodicValueNoise(u, v, 64, 192, 83);
+      const soft = periodicValueNoise(u, v, 48, 48, 97);
+      const h = 0.34 * micro + 0.30 * grain2 + 0.18 * pebble + 0.06 * fiberA + 0.06 * fiberB + 0.06 * soft;
       gH[y * gSize + x] = h;
-      const rb = Math.round((0.84 + (1 - h) * 0.09) * 255);
       const i = (y * gSize + x) * 4;
+      const bb = Math.round(clamp01(0.22 + h * 0.56) * 255);
+      gBump[i] = gBump[i + 1] = gBump[i + 2] = bb; gBump[i + 3] = 255;
+      const rt = Math.max(0, Math.min(1, (h - 0.24) / 0.52));
+      const rVal = Math.max(0.36, Math.min(0.44, 0.36 + rt * 0.08 + (micro - 0.5) * 0.015));
+      const rb = Math.round(clamp01(rVal) * 255);
       gRough[i] = gRough[i + 1] = gRough[i + 2] = rb; gRough[i + 3] = 255;
     }
   }
-  const grainHeightTex = keep(makeTex(THREE, gSize, gSize, (d) => {
-    for (let i = 0; i < gSize * gSize; i++) {
-      const b = Math.round(clamp01(gH[i]) * 255);
-      d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = b; d[i * 4 + 3] = 255;
-    }
-  }, false, THREE.RepeatWrapping, 4));
-  const grainNormData = buildSobelNormalData(gH, gSize, gSize, 2.55, true);
+  const grainHeightTex = keep(makeTex(THREE, gSize, gSize, (d) => d.set(gBump), false, THREE.RepeatWrapping, 4));
+  const grainNormData = buildSobelNormalData(gH, gSize, gSize, 3.40 * (gSize / 1024), true);
   const grainNormal = keep(makeTex(THREE, gSize, gSize, (d) => d.set(grainNormData), false, THREE.RepeatWrapping, 4));
   const grainRough = keep(makeTex(THREE, gSize, gSize, (d) => d.set(gRough), false, THREE.RepeatWrapping, 4));
-  grainNormal.repeat.set(3, 3);
-  grainRough.repeat.set(3, 3);
+  grainNormal.repeat.set(6.5, 6.5);
+  grainRough.repeat.set(6.5, 6.5);
 
   // 4. Multi-tone recycled paper/polymer speckle albedo maps (Black & Silver)
   const buildSpeckle = (baseRgb, strength, count, seed, palette) => {
@@ -393,11 +355,13 @@ function createXm4Textures(THREE) {
     for (let i = 0; i < s * s * 4; i += 4) {
       data[i] = baseRgb[0]; data[i + 1] = baseRgb[1]; data[i + 2] = baseRgb[2]; data[i + 3] = 255;
     }
-    for (let k = 0; k < count; k++) {
+    const sc = s / 1024;
+    const cnt = Math.max(1, Math.round(count * sc * sc));
+    for (let k = 0; k < cnt; k++) {
       const cx = periodicHash2D(k, 13, 65521, seed) * s;
       const cy = periodicHash2D(k, 29, 65521, seed + 3) * s;
       const pick = periodicHash2D(k, 47, 65521, seed + 7);
-      const rad = 0.65 + Math.pow(periodicHash2D(k, 73, 65521, seed + 11), 1.55) * 1.35;
+      const rad = Math.max(0.55, (0.65 + Math.pow(periodicHash2D(k, 73, 65521, seed + 11), 1.55) * 1.35) * Math.sqrt(sc));
       let tone = palette[0], acc = 0;
       for (const e of palette) { acc += e.w; if (pick <= acc) { tone = e; break; } }
       const ang = periodicHash2D(k, 97, 65521, seed + 17) * Math.PI;
@@ -420,15 +384,15 @@ function createXm4Textures(THREE) {
     }
     return keep(makeTex(THREE, s, s, (d) => d.set(data), true, THREE.RepeatWrapping, 4));
   };
-  const speckleBlack = buildSpeckle([238, 238, 238], 0.10, 550, 41, [
-    { w: 0.55, rgb: [216, 216, 218], alpha: 0.42 },
-    { w: 0.30, rgb: [242, 242, 242], alpha: 0.30 },
-    { w: 0.15, rgb: [242, 238, 234], alpha: 0.25 },
+  const speckleBlack = buildSpeckle([255, 255, 255], 0.52, 3200, 43, [
+    { w: 0.50, rgb: [172, 172, 174], alpha: 0.78 },
+    { w: 0.32, rgb: [255, 255, 255], alpha: 0.68 },
+    { w: 0.18, rgb: [255, 245, 232], alpha: 0.64 },
   ]);
-  const speckleSilver = buildSpeckle([238, 235, 229], 0.85, 1600, 19, [
-    { w: 0.42, rgb: [164, 152, 136], alpha: 0.60 },
-    { w: 0.18, rgb: [128, 122, 114], alpha: 0.46 },
-    { w: 0.40, rgb: [255, 252, 246], alpha: 0.82 },
+  const speckleSilver = buildSpeckle([238, 236, 232], 1.0, 3800, 19, [
+    { w: 0.42, rgb: [162, 152, 136], alpha: 0.72 },
+    { w: 0.22, rgb: [128, 123, 117], alpha: 0.50 },
+    { w: 0.36, rgb: [255, 252, 246], alpha: 0.88 },
   ]);
 
   // 5. Smooth semi-satin ABS mold-polish roughness map for interior cradle & lid pockets
@@ -492,13 +456,13 @@ function createXm4Textures(THREE) {
       const h = clamp01(0.74 + (fbm - 0.5) * 0.14 + (fuzz - 0.5) * 0.10 + wall * 0.06 - p1 * 0.33 - p2 * 0.16);
       fH[py * fS + px] = h;
       const m = Math.round(Math.max(0.54, clamp01(0.99 - p1 * 0.34 - p2 * 0.14 + (fuzz - 0.5) * 0.035)) * 255);
-      const r = Math.round(clamp01(0.935 + (1 - h) * 0.055 + p1 * 0.03) * 255);
+      const r = Math.round(clamp01(Math.max(0.72, Math.min(0.95, 0.95 - p1 * 0.17 - p2 * 0.085 - wall * 0.035 + (fuzz - 0.5) * 0.04))) * 255);
       const i = (py * fS + px) * 4;
       fMap[i] = fMap[i + 1] = fMap[i + 2] = m; fMap[i + 3] = 255;
       fRough[i] = fRough[i + 1] = fRough[i + 2] = r; fRough[i + 3] = 255;
     }
   }
-  const fNormData = buildSobelNormalData(fH, fS, fS, 2.3, true);
+  const fNormData = buildSobelNormalData(fH, fS, fS, 2.95 * (fS / 1024), true);
   const foamMap = keep(makeTex(THREE, fS, fS, (d) => d.set(fMap), true, THREE.RepeatWrapping, 4));
   const foamNorm = keep(makeTex(THREE, fS, fS, (d) => d.set(fNormData), false, THREE.RepeatWrapping, 4));
   const foamRough = keep(makeTex(THREE, fS, fS, (d) => d.set(fRough), false, THREE.RepeatWrapping, 4));
@@ -565,6 +529,16 @@ function createXm4Textures(THREE) {
   }
   const radNormData = buildSobelNormalData(radH, radS, radS, 0.55, false);
   const radialBrushNorm = keep(makeTex(THREE, radS, radS, (d) => d.set(radNormData), false, THREE.ClampToEdgeWrapping, 4));
+  const radialBrushRough = keep(makeTex(THREE, radS, radS, (d) => {
+    for (let py = 0; py < radS; py++) {
+      for (let px = 0; px < radS; px++) {
+        const h = radH[py * radS + px];
+        const rb = Math.round(clamp01(0.18 + (1.0 - h) * 0.08) * 255);
+        const i = (py * radS + px) * 4;
+        d[i] = d[i + 1] = d[i + 2] = rb; d[i + 3] = 255;
+      }
+    }
+  }, false, THREE.ClampToEdgeWrapping, 4));
 
   // Directional brushed USB-C bezel + 12-pin tongue albedo
   const ubW = 512, ubH = 256;
@@ -647,7 +621,7 @@ function createXm4Textures(THREE) {
     speckleBlack, speckleSilver, innerAbsRough,
     foamMap, foamNorm, foamRough,
     turretMeshMap, turretMeshNorm, turretMeshRough,
-    slitMap, slitNorm, radialBrushNorm,
+    slitMap, slitNorm, radialBrushNorm, radialBrushRough,
     usbBrushNorm, usbBrushRough, usbTongueTex, waxTex, pinAoTex,
     dispose() { for (const t of all) t?.dispose?.(); },
   };
@@ -752,15 +726,16 @@ export function createWF1000XM4(ctx) {
   const turretPosMm = V3(BUD.boss.at).multiplyScalar(BH * 10);
   const turretRMm = BUD.boss.r * BH * 10;
 
-  // Triplanar recycled-paper polymer shader (cm coords * 10 -> mm scale matching V2 5/5 XM4!).
+  // Triplanar XM4 tactile micro-stipple shader (cm-space positions * 10 -> mm, 1024->512 Sobel grain!)
   function makeTriplanarPolymer(name, key, isFace, isCase) {
     const u = {
       uBaseCol: { value: new THREE.Color().setRGB(...FINISHES.black.shell) },
-      uSpeckleAmt: { value: 0.25 },
+      uSpeckleAmt: { value: 0.0 },
       uSpeckleTex: { value: T.speckleBlack },
       uGrainHeight: { value: T.grainHeightTex },
-      uNormalStr: { value: isCase ? 0.42 : (isFace ? 0.24 : 0.46) },
-      uSeamDepth: { value: isCase || isFace ? 0.0 : 0.38 },
+      uGrainRough: { value: T.grainRough },
+      uNormalStr: { value: 0.0 },
+      uSeamDepth: { value: isCase || isFace ? 0.0 : 0.34 },
       uIsFace: { value: isFace ? 1.0 : 0.0 },
       uIsCase: { value: isCase ? 1.0 : 0.0 },
       uTurretPos: { value: turretPosMm.clone() },
@@ -769,13 +744,18 @@ export function createWF1000XM4(ctx) {
     const mat = P({
       name,
       color: 0xffffff,
-      roughness: 0.96,
+      roughness: 1.0,
       metalness: 0.0,
-      specularIntensity: isCase ? 0.075 : 0.07,
-      sheen: 0.12,
-      sheenRoughness: 0.92,
-      sheenColor: new THREE.Color('#333334'),
+      specularIntensity: 0.50,
+      sheen: 0.0,
+      sheenRoughness: 0.65,
+      sheenColor: new THREE.Color('#181a1d'),
       clearcoat: 0.0,
+      map: isFace ? null : null,
+      normalMap: null,
+      normalScale: new THREE.Vector2(0.0, 0.0),
+      roughnessMap: null,
+      envMapIntensity: 0.84,
     });
     return chainShader(mat, key, u, (shader) => {
       shader.vertexShader = shader.vertexShader
@@ -785,7 +765,7 @@ export function createWF1000XM4(ctx) {
         .replace('#include <common>', `#include <common>
 uniform vec3 uBaseCol;
 uniform float uSpeckleAmt, uNormalStr, uSeamDepth, uIsFace, uIsCase, uTurretR;
-uniform sampler2D uSpeckleTex, uGrainHeight;
+uniform sampler2D uSpeckleTex, uGrainHeight, uGrainRough;
 uniform vec3 uTurretPos;
 varying vec3 vXm4Mm, vXm4N;
 float xm4H31(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453123); }
@@ -796,10 +776,12 @@ float xm4N3(vec3 p) {
   return mix(mix(mix(n000,n100,f.x),mix(n010,n110,f.x),f.y),mix(mix(n001,n101,f.x),mix(n011,n111,f.x),f.y),f.z);
 }`)
         .replace('#include <color_fragment>', `#include <color_fragment>
-float mg = 1.0 + ((xm4N3(vXm4Mm * 12.0) * 0.55 + xm4N3(vXm4Mm * 29.0 + 7.1) * 0.45) - 0.5) * 0.040;
-vec3 wTri = pow(abs(vXm4N), vec3(4.0)); wTri /= max(wTri.x + wTri.y + wTri.z, 1e-4);
+float gC = xm4N3(vXm4Mm * 0.12);
+float gF = xm4N3(vXm4Mm * 0.29 + 7.1);
+float mg = 1.0 + ((gC * 0.55 + gF * 0.45) - 0.5) * 0.042;
+vec3 spBlend = pow(abs(vXm4N), vec3(4.0)); spBlend /= max(spBlend.x + spBlend.y + spBlend.z, 1e-4);
 float spS = 0.042;
-vec3 spTex = texture2D(uSpeckleTex, vXm4Mm.yz * spS).rgb * wTri.x + texture2D(uSpeckleTex, vXm4Mm.xz * spS).rgb * wTri.y + texture2D(uSpeckleTex, vXm4Mm.xy * spS).rgb * wTri.z;
+vec3 spTex = texture2D(uSpeckleTex, vXm4Mm.yz * spS).rgb * spBlend.x + texture2D(uSpeckleTex, vXm4Mm.xz * spS).rgb * spBlend.y + texture2D(uSpeckleTex, vXm4Mm.xy * spS).rgb * spBlend.z;
 float seamMask = 0.0;
 float neckAo = 1.0;
 float turretAo = 1.0;
@@ -815,20 +797,24 @@ if (uIsCase < 0.5) {
   neckAo = mix(0.84, 1.0, smoothstep(-16.0, -8.5, vXm4Mm.z));
 }
 diffuseColor.rgb = uBaseCol * mg * mix(vec3(1.0), spTex, uSpeckleAmt) * neckAo * turretAo * (1.0 - seamMask);`)
-        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(0.86 + (xm4N3(vXm4Mm * 20.0 + 13.7) - 0.5) * 0.08, 0.80, 0.96);')
+        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+float rg = xm4N3(vXm4Mm * 0.20 + 13.7);
+// Smooth satin polymer roughness: only broad low-frequency variation so mobile WebView never sparkles.
+roughnessFactor = clamp(0.40 + (rg - 0.5) * 0.03, 0.36, 0.44);`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-{
+if (uNormalStr > 0.001 && uIsFace < 0.5) {
   vec3 dPx = dFdx(-vViewPosition), dPy = dFdy(-vViewPosition);
   float gFade = 1.0 - smoothstep(0.08, 0.36, length(dPx) + length(dPy));
   if (gFade > 0.01) {
     vec3 bW = pow(abs(vXm4N), vec3(4.0)); bW /= max(bW.x + bW.y + bW.z, 1e-4);
-    float gf = 0.085;
+    float gf = 0.145;
     float gh = texture2D(uGrainHeight, vXm4Mm.yz * gf).r * bW.x + texture2D(uGrainHeight, vXm4Mm.xz * gf).r * bW.y + texture2D(uGrainHeight, vXm4Mm.xy * gf).r * bW.z;
     vec3 vR1 = cross(dPy, normal), vR2 = cross(normal, dPx);
     float fDet = dot(dPx, vR1);
-    if (abs(fDet) > 1e-10) normal = normalize(abs(fDet) * normal - (uNormalStr * gFade * 0.16) * sign(fDet) * (dFdx(gh) * vR1 + dFdy(gh) * vR2));
+    if (abs(fDet) > 1e-10) normal = normalize(abs(fDet) * normal - (uNormalStr * gFade * 0.22) * sign(fDet) * (dFdx(gh) * vR1 + dFdy(gh) * vR2));
   }
-}`);
+}`)
+        ;
     });
   }
 
@@ -841,27 +827,27 @@ diffuseColor.rgb = uBaseCol * mg * mix(vec3(1.0), spTex, uSpeckleAmt) * neckAo *
   M.groove = plain(P({ roughness: 0.92, metalness: 0, clearcoat: 0 }));
 
   // Anodized CNC copper-bronze (Black) / champagne-gold (Silver) mic turret + concentric mesh
-  M.metal = plain(P({ metalness: 0.94, roughness: 0.24, specularIntensity: 0.72, clearcoat: 0 }));
+  M.metal = plain(P({ metalness: 0.94, roughness: 0.78, roughnessMap: T.radialBrushRough, normalMap: T.radialBrushNorm, normalScale: new THREE.Vector2(0.07, 0.07), anisotropy: 0.68, specularIntensity: 0.70, envMapIntensity: 1.55, clearcoat: 0 }));
   M.metalFace = plain(P({
-    metalness: 0.94, roughness: 0.22, specularIntensity: 0.74,
-    normalMap: T.radialBrushNorm, normalScale: new THREE.Vector2(0.35, 0.35), clearcoat: 0,
+    metalness: 0.94, roughness: 0.78, roughnessMap: T.radialBrushRough, specularIntensity: 0.72, envMapIntensity: 1.55,
+    normalMap: T.radialBrushNorm, normalScale: new THREE.Vector2(0.08, 0.08), anisotropy: 0.55, clearcoat: 0,
   }));
   M.metalIn = plain(P({
     color: 0xffffff, map: T.turretMeshMap, normalMap: T.turretMeshNorm,
-    normalScale: new THREE.Vector2(1.0, 1.0), roughnessMap: T.turretMeshRough,
+    normalScale: new THREE.Vector2(0.55, 0.55), roughnessMap: T.turretMeshRough,
     roughness: 1.0, metalness: 0.42, clearcoat: 0,
   }));
-  M.slitRim = plain(P({ metalness: 0.68, roughness: 0.36, clearcoat: 0 }));
+  M.slitRim = plain(P({ metalness: 0.94, roughness: 0.20, specularIntensity: 0.80, envMapIntensity: 1.40, clearcoat: 0 }));
   M.slitCore = plain(P({
     color: 0xffffff, map: T.slitMap, normalMap: T.slitNorm,
-    normalScale: new THREE.Vector2(0.85, 0.85), roughness: 0.72, metalness: 0.22, side: THREE.DoubleSide,
+    normalScale: new THREE.Vector2(0.45, 0.45), roughness: 0.72, metalness: 0.22, side: THREE.DoubleSide,
   }));
   M.collar = plain(P({ roughness: 0.80, metalness: 0, clearcoat: 0 }));
 
   // Crisp vector AA SONY & L/R decals (zero c710n_marks.png!)
   M.print = plain(P({
-    map: T.sonyTex, roughness: 0.45, metalness: 0.46, specularIntensity: 0.18,
-    envMapIntensity: 0.26, transparent: true, alphaTest: 0.12, depthWrite: false,
+    map: T.sonyTex, roughness: 0.24, metalness: 0.64, specularIntensity: 0.50,
+    envMapIntensity: 1.00, transparent: true, alphaTest: 0.12, depthWrite: false,
     polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide,
   }));
   M.markR = plain(P({
@@ -878,8 +864,8 @@ diffuseColor.rgb = uBaseCol * mg * mix(vec3(1.0), spTex, uSpeckleAmt) * neckAo *
   M.tip = chainShader(
     P({
       name: 'X4_FoamTip', color: 0xffffff, roughness: 1.0, metalness: 0,
-      specularIntensity: 0.02, sheen: 0.72, sheenRoughness: 0.88, sheenColor: new THREE.Color('#2c2c2e'),
-      clearcoat: 0, map: T.foamMap, normalMap: T.foamNorm, normalScale: new THREE.Vector2(0.95, 0.95),
+      specularIntensity: 0.02, sheen: 0.0, sheenRoughness: 0.65, sheenColor: new THREE.Color('#181a1d'),
+      clearcoat: 0, map: T.foamMap, normalMap: T.foamNorm, normalScale: new THREE.Vector2(0.35, 0.35),
       roughnessMap: T.foamRough, envMapIntensity: 0.65,
     }),
     'xm4-v2-foam-tip',
@@ -894,7 +880,7 @@ diffuseColor.rgb = uBaseCol * mg * mix(vec3(1.0), spTex, uSpeckleAmt) * neckAo *
 float pore = fract(sin(dot(floor(vX4TipPos * 240.0), vec3(113.1, 59.3, 179.7))) * 43758.5453);
 float collarAo = mix(0.66, 1.0, smoothstep(0.0, 0.14, vX4TipPos.y));
 diffuseColor.rgb = uTipCol * diffuseColor.rgb * (0.90 + pore * 0.14) * collarAo;`)
-        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(max(roughnessFactor, 0.935), 0.935, 0.995);');
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor, 0.72, 0.95);');
     },
   );
   M.tipHole = plain(P({ color: 0xffffff, map: T.waxTex, roughness: 0.82, metalness: 0.18, side: THREE.DoubleSide }));
@@ -940,8 +926,11 @@ if (length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.3 * uSensSz.y > 0.0) disca
     clearcoat: 0.08, clearcoatRoughness: 0.42, normalMap: T.grainNormal, normalScale: new THREE.Vector2(0.032, 0.032),
   }));
   M.caseRecess = plain(P({ color: lin([0.008, 0.008, 0.010]), roughness: 0.90, metalness: 0, clearcoat: 0 }));
+  // Deep shadow groove for the case's front thumb scoop + LED bezel (kept separate from the
+  // earbud moat so it stays dark in every finish, reading as a recess rather than an inlay).
+  M.caseGroove = plain(P({ color: lin([0.003, 0.003, 0.004]), roughness: 0.94, metalness: 0, clearcoat: 0 }));
   M.casePrint = plain(P({
-    map: T.sonyTex, roughness: 0.45, metalness: 0.46, specularIntensity: 0.18, envMapIntensity: 0.26,
+    map: T.sonyTex, roughness: 0.28, metalness: 0.62, specularIntensity: 0.50, envMapIntensity: 0.60,
     transparent: true, alphaTest: 0.12, depthWrite: false,
     polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide,
   }));
@@ -949,7 +938,7 @@ if (length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.3 * uSensSz.y > 0.0) disca
   M.portCavity = plain(P({ color: lin([0.002, 0.002, 0.0024]), roughness: 0.96, metalness: 0, side: THREE.DoubleSide }));
   M.portShell = plain(P({
     color: lin(FINISHES.black.usbBezel), metalness: 0.86, roughness: 0.68, anisotropy: 0.62,
-    normalMap: T.usbBrushNorm, normalScale: new THREE.Vector2(0.36, 0.36),
+    normalMap: T.usbBrushNorm, normalScale: new THREE.Vector2(0.18, 0.18),
     roughnessMap: T.usbBrushRough, side: THREE.DoubleSide,
   }));
   M.portTongue = plain(P({ color: 0xffffff, map: T.usbTongueTex, roughness: 0.68, metalness: 0.08, side: THREE.DoubleSide }));
@@ -1537,11 +1526,27 @@ if (length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.3 * uSensSz.y > 0.0) disca
       }
     }
 
-    // Front slim finger-opening recess + smoky frosted pill LED bar
-    const notchMesh = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(C.notch.w, C.notch.h, 0.08)), M.caseRecess);
-    notchMesh.position.set(0, C.notch.y, C.B - 0.028); base.add(notchMesh);
-    const ledMesh = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(C.led.h / 2, C.led.w - C.led.h, 6, 12)), M.led);
-    ledMesh.rotation.z = Math.PI / 2; ledMesh.scale.set(1, 1, 0.35); ledMesh.position.set(0, C.led.y, C.B + 0.002);
+    // Front exterior wall (never the inner rim / deck): a slim flush-recessed thumb-opening
+    // scoop tucked under the lid split, then the thin horizontal status LED bar seated inside
+    // a flush dark bezel just below it, facing +Z. Both ride on the outer front wall surface
+    // (z = frontZ(y)); their backs stay inside the 0.10 wall thickness, far outside the deck.
+    const frontZ = (y) => C.B - outerInset(y)[1];
+    const inlayBar = (width, height, y, zScale, proud, mat) => {
+      const r = height / 2, halfDepth = r * zScale;
+      const m = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(r, Math.max(0.002, width - height), 8, 16)), mat);
+      m.rotation.z = Math.PI / 2;
+      m.scale.set(1, 1, zScale);
+      m.position.set(0, y, frontZ(y) + proud - halfDepth);
+      return m;
+    };
+    const notchMesh = inlayBar(C.notch.w, C.notch.h, C.notch.y, 0.24, 0.0016, M.caseGroove);
+    notchMesh.name = 'X4_CaseThumbNotch';
+    base.add(notchMesh);
+    const ledBezel = inlayBar(C.led.w + 0.044, C.led.h + 0.030, C.led.y, 0.26, 0.0022, M.caseGroove);
+    ledBezel.name = 'X4_CaseLEDBezel';
+    base.add(ledBezel);
+    const ledMesh = inlayBar(C.led.w, C.led.h, C.led.y, 0.38, 0.0042, M.led);
+    ledMesh.name = 'X4_CaseLED';
     base.add(ledMesh);
 
     // Flush matte polymer rear hinge block (NO exposed metal barrel, ZERO pairing button!)
@@ -1660,7 +1665,7 @@ if (length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.3 * uSensSz.y > 0.0) disca
     const isSilver = (f.toneIdx ? f.toneIdx[0] : (f.shell[0] > 0.25 ? 1 : 0)) > 0.5;
     const spTex = isSilver ? T.speckleSilver : T.speckleBlack;
     const sh = f.seatShade[0];
-    const spAmt = f.sparkle ? f.sparkle[0] : (isSilver ? 0.92 : 0.20);
+    const spAmt = f.sparkle ? Math.min(f.sparkle[0], 0.06) : (isSilver ? 0.06 : 0.0);
     for (const [mat, rgb, sAmt] of [
       [M.shell, f.shell, spAmt],
       [M.face, f.face, spAmt],
@@ -1674,33 +1679,48 @@ if (length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.3 * uSensSz.y > 0.0) disca
       set(u.uBaseCol.value, rgb);
       u.uSpeckleAmt.value = sAmt;
       u.uSpeckleTex.value = spTex;
-      if (u.uIsCase.value > 0.5) u.uNormalStr.value = isSilver ? 0.42 : 0.14;
-      else if (u.uIsFace.value > 0.5) u.uNormalStr.value = isSilver ? 0.24 : 0.08;
-      else u.uNormalStr.value = isSilver ? 0.46 : 0.15;
-      mat.sheenColor.set(isSilver ? '#e2dcd0' : '#262628');
-      mat.sheen = isSilver ? 0.10 : 0.06;
+      u.uNormalStr.value = 0.0;
+      if (u.uIsFace.value > 0.5) mat.normalScale?.set(0.0, 0.0);
+      mat.specularIntensity = 0.50;
+      mat.sheenColor.set(isSilver ? '#ece5d8' : '#181a1d');
+      mat.sheen = 0.0;
+      mat.sheenRoughness = 0.65;
+      mat.envMapIntensity = isSilver ? 1.00 : 1.05;
     }
     M.discEdge.color.setRGB(Math.min(1, f.face[0] * 1.15 + 0.01), Math.min(1, f.face[1] * 1.15 + 0.01), Math.min(1, f.face[2] * 1.15 + 0.01));
     M.groove.color.setRGB(f.shell[0] * 0.35, f.shell[1] * 0.35, f.shell[2] * 0.35);
     M.collar.color.setRGB(f.shell[0] * 0.72, f.shell[1] * 0.72, f.shell[2] * 0.72);
-    for (const m of [M.metal, M.metalFace]) set(m.color, f.metal);
+    for (const m of [M.metal, M.metalFace]) {
+      set(m.color, f.metal);
+      m.roughness = 0.78; m.metalness = 0.94;
+      m.envMapIntensity = isSilver ? 1.50 : 1.55;
+    }
     set(M.slitRim.color, f.slitRim);
+    M.slitRim.metalness = 0.94; M.slitRim.roughness = 0.20;
+    M.slitRim.envMapIntensity = isSilver ? 1.38 : 1.45;
     set(M.print.color, f.print);
     set(M.casePrint.color, f.casePrint);
     set(M.tip.userData.uniforms.uTipCol.value, f.tip);
-    M.tip.sheenColor.set(isSilver ? '#d8d2c6' : '#2c2c2e');
+    M.tip.sheen = 0.0; M.tip.sheenRoughness = 0.65;
+    M.tip.sheenColor.set(isSilver ? '#ece7dc' : '#181a1d');
+    M.tip.normalScale?.set(isSilver ? 0.30 : 0.0, isSilver ? 0.30 : 0.0);
+    M.tip.envMapIntensity = isSilver ? 0.65 : 0.95;
     set(M.caseInner.color, f.caseInner);
     M.caseInner.specularIntensity = isSilver ? 0.34 : 0.22;
     M.caseInner.clearcoat = isSilver ? 0.13 : 0.10;
     M.casePocket.color.setRGB(f.caseInner[0] * (isSilver ? 0.94 : 0.80), f.caseInner[1] * (isSilver ? 0.94 : 0.80), f.caseInner[2] * (isSilver ? 0.94 : 0.80));
     M.caseRecess.color.setRGB(f.caseShell[0] * 0.45, f.caseShell[1] * 0.45, f.caseShell[2] * 0.45);
+    M.caseGroove.color.setRGB(f.caseShell[0] * 0.14, f.caseShell[1] * 0.14, f.caseShell[2] * 0.14);
     set(M.caseRim.color, f.seam || [f.caseInner[0] * 0.75, f.caseInner[1] * 0.75, f.caseInner[2] * 0.75]);
     set(M.pinWell.color, f.pinWell || [f.caseInner[0] * 0.65, f.caseInner[1] * 0.65, f.caseInner[2] * 0.65]);
     set(M.portShell.color, f.usbBezel || [0.45, 0.45, 0.46]);
     set(M.led.color, f.ledOff || [0.05, 0.05, 0.06]);
-    M.print.metalness = isSilver ? 0.24 : 0.46;
-    M.casePrint.metalness = isSilver ? 0.24 : 0.46;
-    M.casePrint.roughness = isSilver ? 0.54 : 0.45;
+    M.print.metalness = isSilver ? 0.58 : 0.64;
+    M.print.roughness = isSilver ? 0.28 : 0.24;
+    M.print.envMapIntensity = isSilver ? 0.78 : 1.00;
+    M.casePrint.metalness = isSilver ? 0.42 : 0.62;
+    M.casePrint.roughness = isSilver ? 0.34 : 0.28;
+    M.casePrint.envMapIntensity = isSilver ? 0.45 : 0.60;
   }
 
   const finishCopy = makeFinishCopy ? makeFinishCopy(FINISHES, KEYS) : (name, from) => {

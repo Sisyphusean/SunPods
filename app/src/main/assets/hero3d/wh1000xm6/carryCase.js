@@ -351,9 +351,9 @@ export function createCarryCaseModel(initialColorway = "black", options = {}) {
   const caseFabric = decorate(new THREE.MeshPhysicalMaterial({
     name: "WH6_CaseFabric", color: 0xffffff, map: cf.fabricMap,
     normalMap: ct.twillNormalMap, normalScale: new THREE.Vector2(initPal.caseFabricNormalScale, initPal.caseFabricNormalScale),
-    roughnessMap: ct.twillRoughnessMap, roughness: 1.0, metalness: 0.0, specularIntensity: 0.06,
+    roughnessMap: ct.twillRoughnessMap, roughness: 0.85, metalness: 0.0, specularIntensity: 0.28,
     sheen: initPal.caseFabricSheen, sheenRoughness: initPal.caseFabricSheenRoughness,
-    sheenColor: new THREE.Color(initPal.caseFabricSheenHex), envMapIntensity: initPal.envIntensity * 0.88,
+    sheenColor: new THREE.Color(initPal.caseFabricSheenHex), envMapIntensity: initPal.envIntensity * 1.0,
   }));
   const caseFelt = decorate(new THREE.MeshPhysicalMaterial({
     name: "WH6_CaseFelt", color: 0xffffff, vertexColors: true, map: cf.feltMap,
@@ -364,20 +364,20 @@ export function createCarryCaseModel(initialColorway = "black", options = {}) {
   }));
   const caseLip = decorate(new THREE.MeshPhysicalMaterial({
     name: "WH6_CaseLip", color: 0xffffff, roughness: 0.78, metalness: 0.02, specularIntensity: 0.14,
-    sheen: 0.10, sheenRoughness: 0.90, envMapIntensity: initPal.envIntensity * 0.75,
+    sheen: 0, sheenRoughness: 0.90, envMapIntensity: initPal.envIntensity * 0.75,
   }));
   const caseStrap = decorate(new THREE.MeshPhysicalMaterial({
     name: "WH6_CaseStrap", color: 0xffffff, map: cf.strapMap,
-    normalMap: ct.strapNormalMap, normalScale: new THREE.Vector2(0.22, 0.22),
+    normalMap: ct.strapNormalMap, normalScale: new THREE.Vector2(0.16, 0.16),
     roughness: 0.96, metalness: 0.0, specularIntensity: 0.02,
-    sheen: 0.28, sheenRoughness: 0.92, sheenColor: new THREE.Color(initPal.caseStrapSheenHex),
+    sheen: 0.08, sheenRoughness: 0.92, sheenColor: new THREE.Color(initPal.caseStrapSheenHex),
     envMapIntensity: initPal.envIntensity * 0.78,
   }));
   const caseWristStrap = decorate(new THREE.MeshPhysicalMaterial({
     name: "WH6_CaseWristStrap", color: 0xffffff, map: cf.wristStrapMap,
-    normalMap: ct.wristStrapNormalMap, normalScale: new THREE.Vector2(0.85, 0.85),
+    normalMap: ct.wristStrapNormalMap, normalScale: new THREE.Vector2(0.24, 0.24),
     roughness: 0.94, metalness: 0.0, specularIntensity: 0.03,
-    sheen: 0.30, sheenRoughness: 0.90, sheenColor: new THREE.Color(initPal.caseStrapSheenHex),
+    sheen: 0.08, sheenRoughness: 0.90, sheenColor: new THREE.Color(initPal.caseStrapSheenHex),
     envMapIntensity: initPal.envIntensity * 0.80, side: THREE.DoubleSide,
   }));
   const caseClaspSlot = decorate(new THREE.MeshStandardMaterial({
@@ -385,13 +385,13 @@ export function createCarryCaseModel(initialColorway = "black", options = {}) {
   }));
   const caseClaspTrim = decorate(new THREE.MeshPhysicalMaterial({
     name: "WH6_CaseClaspTrim", color: 0xffffff, roughness: 0.80, metalness: 0.04, specularIntensity: 0.10,
-    sheen: 0.24, sheenRoughness: 0.85, envMapIntensity: initPal.envIntensity * 0.65,
+    sheen: 0, sheenRoughness: 0.85, envMapIntensity: initPal.envIntensity * 0.65,
   }));
   const casePocket = decorate(new THREE.MeshPhysicalMaterial({
     name: "WH6_CasePocket", color: 0xffffff, vertexColors: true, map: cf.pocketMap,
-    normalMap: ct.pocketNormalMap, normalScale: new THREE.Vector2(0.95, 0.95),
+    normalMap: ct.pocketNormalMap, normalScale: new THREE.Vector2(0.24, 0.24),
     roughness: 0.94, metalness: 0.0, specularIntensity: 0.03,
-    sheen: 0.48, sheenRoughness: 0.84, sheenColor: new THREE.Color(initPal.caseFeltSheenHex),
+    sheen: 0.08, sheenRoughness: 0.84, sheenColor: new THREE.Color(initPal.caseFeltSheenHex),
     envMapIntensity: initPal.envIntensity * 0.74, side: THREE.DoubleSide,
   }));
   const caseCable = decorate(new THREE.MeshPhysicalMaterial({
@@ -555,7 +555,7 @@ export function createCarryCaseModel(initialColorway = "black", options = {}) {
     caseFabric.normalScale.set(p.caseFabricNormalScale, p.caseFabricNormalScale);
     caseFabric.sheen = p.caseFabricSheen;
     caseFabric.sheenRoughness = p.caseFabricSheenRoughness;
-    caseFabric.envMapIntensity = p.envIntensity * 0.88;
+    caseFabric.envMapIntensity = p.envIntensity * 1.0;
     caseFabric.needsUpdate = true;
 
     caseFelt.map = fTex.feltMap;

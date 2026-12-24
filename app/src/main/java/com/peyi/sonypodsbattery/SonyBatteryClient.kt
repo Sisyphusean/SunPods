@@ -10,6 +10,7 @@ import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 enum class ListeningMode(val label: String) {
     NOISE_CANCELLING("Noise Cancelling"),
@@ -44,9 +45,50 @@ enum class SonySessionState {
     RECONNECT_WAIT
 }
 
+internal val RFCOMM_UUID_V2: UUID = UUID.fromString("956c7b26-d49a-4ba8-b03f-b17d393cb6e2")
+internal val RFCOMM_UUID_V1: UUID = UUID.fromString("96cc203e-5068-46ad-b32d-e316f5e069ba")
+
+/** Models that only speak MDR v1 (no v2 SDP record), so their RFCOMM UUID should be tried first. */
+internal val RFCOMM_V1_ONLY_MODELS: Set<EarbudModel> = setOf(EarbudModel.WH_1000XM4)
+
+/** A "Connection timed out" that took at least this long is a real hang, not Android's instant SDP rejection. */
+internal const val RFCOMM_SLOW_TIMEOUT_MS = 1500L
+
+/**
+ * Orders the RFCOMM UUID/security attempts. Cached SDP UUIDs (or a known v1-only model) put v1
+ * first; otherwise v2 and v1 security modes are interleaved so neither protocol is starved.
+ * When both protocols are unknown the order is (v2 insecure), (v1 insecure), (v2 secure), (v1 secure).
+ */
+internal fun buildRfcommAttemptOrder(
+    cachedUuids: Collection<UUID>? = null,
+    targetModel: EarbudModel? = null,
+    lastGood: Pair<UUID, Boolean>? = null,
+): List<Pair<UUID, Boolean>> {
+    val preferV1 = targetModel in RFCOMM_V1_ONLY_MODELS ||
+        (cachedUuids != null && RFCOMM_UUID_V1 in cachedUuids && RFCOMM_UUID_V2 !in cachedUuids)
+    val first = if (preferV1) RFCOMM_UUID_V1 else RFCOMM_UUID_V2
+    val second = if (preferV1) RFCOMM_UUID_V2 else RFCOMM_UUID_V1
+    // Pair.second is "insecure": true = createInsecureRfcommSocketToServiceRecord.
+    val attempts = listOf(first to true, second to true, first to false, second to false)
+    return if (lastGood != null && lastGood in attempts) listOf(lastGood) + attempts.filter { it != lastGood } else attempts
+}
+
+/**
+ * Android 17 rejects an unsupported SDP UUID with "Connection timed out" in ~50 ms. Only a real
+ * hang counts toward the two-timeout abort, and only after both UUIDs have been attempted once.
+ */
+internal fun isSlowRfcommTimeout(error: Throwable, attemptElapsedMs: Long): Boolean {
+    if (error is TimeoutException) return true
+    val message = error.message ?: ""
+    return message.contains("timed out", ignoreCase = true) && attemptElapsedMs >= RFCOMM_SLOW_TIMEOUT_MS
+}
+
+internal fun shouldAbortRfcommLoop(slowTimeouts: Int, triedUuids: Set<UUID>): Boolean =
+    slowTimeouts >= 2 && RFCOMM_UUID_V2 in triedUuids && RFCOMM_UUID_V1 in triedUuids
+
 object SonyControlSessionManager {
-    private val UUID_V2: UUID = UUID.fromString("956c7b26-d49a-4ba8-b03f-b17d393cb6e2")
-    private val UUID_V1: UUID = UUID.fromString("96cc203e-5068-46ad-b32d-e316f5e069ba")
+    private val UUID_V2: UUID = RFCOMM_UUID_V2
+    private val UUID_V1: UUID = RFCOMM_UUID_V1
 
     private var state = SonySessionState.DISCONNECTED
     private var activeAddress: String? = null
@@ -294,13 +336,17 @@ object SonyControlSessionManager {
             }
             openGatt(context, device, generation, targetModel)?.let { return it }
         }
-        val attempts = listOf(UUID_V2, UUID_V1).flatMap { u -> listOf(true, false).map { u to it } }
+        val cachedUuids = runCatching { device.uuids?.map { it.uuid } }.getOrNull()
+        val attempts = buildRfcommAttemptOrder(cachedUuids, targetModel, lastGood)
         var timeouts = 0
-        for ((uuid, insecure) in listOfNotNull(lastGood) + (attempts - listOfNotNull(lastGood).toSet())) {
-            // Two timeouts mean the earbuds aren't answering at this address at all; the other ways in
-            // would time out too, so stop instead of making the user wait another 10 s.
-            if (timeouts >= 2) break
+        val triedUuids = mutableSetOf<UUID>()
+        for ((uuid, insecure) in attempts) {
+            // Two real slow timeouts, after both protocols have had a turn, mean the earbuds aren't
+            // answering at this address at all; stop instead of making the user wait another 10 s.
+            if (shouldAbortRfcommLoop(timeouts, triedUuids)) break
+            triedUuids += uuid
             var socket: SonyLink? = null
+            val attemptStartMs = System.currentTimeMillis()
             try {
                 val raw = if (insecure) device.createInsecureRfcommSocketToServiceRecord(uuid)
                 else device.createRfcommSocketToServiceRecord(uuid)
@@ -328,11 +374,12 @@ object SonyControlSessionManager {
                 )
                 return session
             } catch (error: Exception) {
+                val attemptElapsedMs = System.currentTimeMillis() - attemptStartMs
                 lastError = error
-                if ((error.message ?: "").contains("timed out", ignoreCase = true) || error is java.util.concurrent.TimeoutException) timeouts++
+                if (isSlowRfcommTimeout(error, attemptElapsedMs)) timeouts++
                 DiagnosticsStore.add(
                     context,
-                    "RFCOMM session failure (${if (uuid == UUID_V2) "v2" else "v1"}, ${if (insecure) "insecure" else "secure"}, …${address.takeLast(5)}): " +
+                    "RFCOMM session failure (${if (uuid == UUID_V2) "v2" else "v1"}, ${if (insecure) "insecure" else "secure"}, …${address.takeLast(5)}, ${attemptElapsedMs}ms): " +
                         (error.message ?: error.javaClass.simpleName)
                 )
             } finally {
@@ -1000,6 +1047,7 @@ internal fun resetDeviceState(context: Context, reason: String, closeSession: Bo
     SettingsStore.clear(context)
     BatteryStore.clearAll(context)
     SonyBatteryClient.clearPickCache()
+    ServiceLinkManager.disconnect(context, reason)
     if (closeSession) SonyControlSessionManager.closeForReset(context, reason)
 }
 

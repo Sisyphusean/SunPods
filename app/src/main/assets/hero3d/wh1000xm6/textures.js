@@ -171,46 +171,53 @@ function createConfiguredCanvasTexture(
 // 1. 512px Soft-Touch Anti-Fingerprint VDI-27 Resin (Earcup Shell / Touch Face)
 // ---------------------------------------------------------------------------
 
-export function createSoftTouchResinTextures(maxAnisotropy = 4, roughRange = [0.73, 0.81]) {
+export function createSoftTouchResinTextures(maxAnisotropy = 4, roughRange = [0.36, 0.48]) {
   if (typeof document === "undefined") {
     const normalMap = makeFallbackTexture(128, 128, 255, 255, THREE.NoColorSpace);
-    const roughnessMap = makeFallbackTexture(200, 200, 200, 255, THREE.NoColorSpace);
+    const roughnessMap = makeFallbackTexture(107, 107, 107, 255, THREE.NoColorSpace);
     return { normalMap, roughnessMap, dispose() { normalMap.dispose(); roughnessMap.dispose(); } };
   }
   const size = MAP_MAX;
   const height = new Float32Array(size * size);
   const roughBytes = new Uint8ClampedArray(size * size * 4);
-  const [rMin, rMax] = roughRange;
-  const rSpan = rMax - rMin;
+  // Ultra-refined soft-touch polymer: subtle micro-stipple normal + smooth satin roughness across pores.
+  // Pore crowns sit at ~0.36, micro-valleys ~0.48 so specular highlights glide cleanly (zero frost).
+  const R_PORE = 0.41;
+  const R_VALLEY = 0.44;
 
   for (let y = 0; y < size; y += 1) {
     const v = y / size;
     for (let x = 0; x < size; x += 1) {
       const u = x / size;
       const h =
-        0.16 * periodicHash2D(x, y, size, 11) +
-        0.30 * periodicValueNoise(u, v, 192, 192, 23) +
-        0.26 * periodicValueNoise(u, v, 128, 128, 37) +
-        0.18 * periodicValueNoise(u, v, 72, 72, 53) +
-        0.10 * periodicValueNoise(u, v, 36, 36, 71);
+        0.06 * periodicHash2D(x, y, size, 11) +
+        0.22 * periodicValueNoise(u, v, 192, 192, 23) +
+        0.22 * periodicValueNoise(u, v, 128, 128, 37) +
+        0.22 * periodicValueNoise(u, v, 64, 64, 53) +
+        0.18 * periodicValueNoise(u, v, 32, 32, 71) +
+        0.10 * periodicValueNoise(u, v, 12, 12, 89);
       const idx = y * size + x;
       height[idx] = h;
+      const poreMask = smoothstep(0.30, 0.70, h);
+      const mottle = (periodicValueNoise(u, v, 12, 12, 131) - 0.5) * 0.03;
+      const rByte = clampByte(clamp01(R_VALLEY - (R_VALLEY - R_PORE) * poreMask + mottle) * 255);
       const bi = idx * 4;
-      const rByte = clampByte((rMin + (1.0 - h) * rSpan) * 255);
-      roughBytes[bi] = roughBytes[bi + 1] = roughBytes[bi + 2] = rByte;
+      roughBytes[bi] = rByte;
+      roughBytes[bi + 1] = rByte;
+      roughBytes[bi + 2] = rByte;
       roughBytes[bi + 3] = 255;
     }
   }
 
-  const normalBytes = buildSobelNormalDataRect(height, size, size, 1.55, true, true);
+  const normalBytes = buildSobelNormalDataRect(height, size, size, 0.72, true, true);
   const normalMap = makePixelCanvasTexture(size, size, normalBytes, {
     colorSpace: THREE.NoColorSpace,
-    repeat: [4, 4],
+    repeat: [5, 5],
     maxAnisotropy,
   });
   const roughnessMap = makePixelCanvasTexture(size, size, roughBytes, {
     colorSpace: THREE.NoColorSpace,
-    repeat: [4, 4],
+    repeat: [5, 5],
     maxAnisotropy,
   });
   return {
@@ -227,7 +234,7 @@ export function createSoftTouchResinTextures(maxAnisotropy = 4, roughRange = [0.
 // 2. 512px Soft-Fit Micro-Grain Leatherette (Headband + Earpads w/ wrinkles)
 // ---------------------------------------------------------------------------
 
-function buildSoftFitMicroGrainField(size = MAP_MAX, cellsX = 96, cellsY = 96, seed = 17) {
+function buildSoftFitMicroGrainField(size = MAP_MAX, cellsX = 56, cellsY = 56, seed = 17) {
   const height = new Float32Array(size * size);
   const jx = new Float32Array(cellsX * cellsY);
   const jy = new Float32Array(cellsX * cellsY);
@@ -235,9 +242,9 @@ function buildSoftFitMicroGrainField(size = MAP_MAX, cellsX = 96, cellsY = 96, s
   for (let cy = 0; cy < cellsY; cy += 1) {
     for (let cx = 0; cx < cellsX; cx += 1) {
       const ci = cy * cellsX + cx;
-      jx[ci] = 0.22 + periodicHash2D(cx, cy, cellsX, seed) * 0.56;
-      jy[ci] = 0.22 + periodicHash2D(cx, cy, cellsY, seed + 19) * 0.56;
-      cAmp[ci] = 0.78 + periodicHash2D(cx, cy, cellsX + cellsY, seed + 37) * 0.34;
+      jx[ci] = 0.16 + periodicHash2D(cx, cy, cellsX, seed) * 0.68;
+      jy[ci] = 0.16 + periodicHash2D(cx, cy, cellsY, seed + 19) * 0.68;
+      cAmp[ci] = 0.72 + periodicHash2D(cx, cy, cellsX + cellsY, seed + 37) * 0.40;
     }
   }
 
@@ -249,7 +256,8 @@ function buildSoftFitMicroGrainField(size = MAP_MAX, cellsX = 96, cellsY = 96, s
       const u = x / size;
       const fx = u * cellsX;
       const cx = Math.floor(fx);
-      let d1Sq = 9;
+      let d1 = 9;
+      let d2 = 9;
       let amp = 1;
       for (let oy = -1; oy <= 1; oy += 1) {
         const ncy = (cy + oy + cellsY) % cellsY;
@@ -258,18 +266,23 @@ function buildSoftFitMicroGrainField(size = MAP_MAX, cellsX = 96, cellsY = 96, s
           const ci = ncy * cellsX + ncx;
           const dx = fx - (cx + ox + jx[ci]);
           const dy = fy - (cy + oy + jy[ci]);
-          const dSq = dx * dx + dy * dy;
-          if (dSq < d1Sq) {
-            d1Sq = dSq;
+          const d = Math.sqrt(dx * dx + dy * dy);
+          if (d < d1) {
+            d2 = d1;
+            d1 = d;
             amp = cAmp[ci];
+          } else if (d < d2) {
+            d2 = d;
           }
         }
       }
-      const pebble = Math.exp(-d1Sq * 3.1) * amp;
-      const finePore = (periodicValueNoise(u, v, 144, 144, 83) - 0.5) * 0.14;
-      const skinFuzz = (periodicHash2D(x, y, size, 97) - 0.5) * 0.08;
-      const gentleHide = (periodicValueNoise(u, v, 16, 16, 107) - 0.5) * 0.18;
-      height[y * size + x] = clamp01(0.46 + (pebble - 0.45) * 0.36 + finePore + skinFuzz + gentleHide);
+      // d2 - d1 is 0 in the pebble valleys (cell borders) and grows toward the rounded crown
+      const ridge = clamp01((d2 - d1) * 2.1);
+      const pebble = Math.pow(ridge, 0.55) * amp;
+      const microGrain = (periodicValueNoise(u, v, 192, 192, 83) - 0.5) * 0.03;
+      const skinFuzz = (periodicHash2D(x, y, size, 97) - 0.5) * 0.015;
+      const gentleHide = (periodicValueNoise(u, v, 14, 14, 107) - 0.5) * 0.08;
+      height[y * size + x] = clamp01(0.14 + pebble * 0.62 + microGrain + skinFuzz + gentleHide);
     }
   }
   return height;
@@ -277,35 +290,59 @@ function buildSoftFitMicroGrainField(size = MAP_MAX, cellsX = 96, cellsY = 96, s
 
 export function createLeatheretteGrainTextures(maxAnisotropy = 4) {
   if (typeof document === "undefined") {
-    const normalMap = makeFallbackTexture(128, 128, 255, 255, THREE.NoColorSpace);
-    const roughnessTexture = makeFallbackTexture(210, 210, 210, 255, THREE.NoColorSpace);
-    return { normalMap, roughnessTexture, dispose() { normalMap.dispose(); roughnessTexture.dispose(); } };
+    const emptyNorm = makeFallbackTexture(128, 128, 255, 255, THREE.NoColorSpace);
+    const emptyBump = makeFallbackTexture(128, 128, 128, 255, THREE.NoColorSpace);
+    const emptyRough = makeFallbackTexture(107, 107, 107, 255, THREE.NoColorSpace);
+    return {
+      normalMap: emptyNorm,
+      bumpTexture: emptyBump,
+      roughnessTexture: emptyRough,
+      dispose() {
+        emptyNorm.dispose();
+        emptyBump.dispose();
+        emptyRough.dispose();
+      },
+    };
   }
   const size = MAP_MAX;
-  const height = buildSoftFitMicroGrainField(size, 76, 76, 17);
+  // Pebbled leatherette grain: ~56 jittered pebbles across the tile (reads as real synthetic hide)
+  const height = buildSoftFitMicroGrainField(size, 56, 56, 17);
+  const bumpBytes = new Uint8ClampedArray(size * size * 4);
   const roughBytes = new Uint8ClampedArray(size * size * 4);
   for (let i = 0; i < size * size; i += 1) {
-    const rByte = clampByte((0.78 + (1.0 - height[i]) * 0.12) * 255);
+    const h = height[i];
     const bi = i * 4;
+    const bByte = clampByte(h * 255);
+    bumpBytes[bi] = bumpBytes[bi + 1] = bumpBytes[bi + 2] = bByte;
+    bumpBytes[bi + 3] = 255;
+    // Supple leatherette: satin peaks ~0.34, soft valleys ~0.50 (subtle smooth variation)
+    const rByte = clampByte((0.48 - 0.08 * smoothstep(0.20, 0.80, h)) * 255);
     roughBytes[bi] = roughBytes[bi + 1] = roughBytes[bi + 2] = rByte;
     roughBytes[bi + 3] = 255;
   }
-  const normalBytes = buildSobelNormalDataRect(height, size, size, 1.15, true, true);
+  const normalBytes = buildSobelNormalDataRect(height, size, size, 0.70, true, true);
   const normalMap = makePixelCanvasTexture(size, size, normalBytes, {
     colorSpace: THREE.NoColorSpace,
-    repeat: [1.35, 1.35],
+    repeat: [1.2, 1.2],
+    maxAnisotropy,
+  });
+  const bumpTexture = makePixelCanvasTexture(size, size, bumpBytes, {
+    colorSpace: THREE.NoColorSpace,
+    repeat: [1.2, 1.2],
     maxAnisotropy,
   });
   const roughnessTexture = makePixelCanvasTexture(size, size, roughBytes, {
     colorSpace: THREE.NoColorSpace,
-    repeat: [1.35, 1.35],
+    repeat: [1.2, 1.2],
     maxAnisotropy,
   });
   return {
     normalMap,
+    bumpTexture,
     roughnessTexture,
     dispose() {
       normalMap.dispose();
+      bumpTexture.dispose();
       roughnessTexture.dispose();
     },
   };
@@ -314,12 +351,13 @@ export function createLeatheretteGrainTextures(maxAnisotropy = 4) {
 export function createEarpadLeatheretteTextures(maxAnisotropy = 4) {
   if (typeof document === "undefined") {
     const normalMap = makeFallbackTexture(128, 128, 255, 255, THREE.NoColorSpace);
-    const roughnessMap = makeFallbackTexture(216, 216, 216, 255, THREE.NoColorSpace);
+    const roughnessMap = makeFallbackTexture(107, 107, 107, 255, THREE.NoColorSpace);
     const aoMap = makeFallbackTexture(255, 255, 255, 255, THREE.NoColorSpace);
     return { normalMap, roughnessMap, aoMap, dispose() { normalMap.dispose(); roughnessMap.dispose(); aoMap.dispose(); } };
   }
   const size = MAP_MAX;
-  const basePebble = buildSoftFitMicroGrainField(size, 112, 96, 41);
+  // Pebbled leatherette grain (repeat 4x1 around cushion: round enough pebbles + radial creases)
+  const basePebble = buildSoftFitMicroGrainField(size, 96, 54, 41);
   const height = new Float32Array(size * size);
   const roughBytes = new Uint8ClampedArray(size * size * 4);
   const aoBytes = new Uint8ClampedArray(size * size * 4);
@@ -350,7 +388,9 @@ export function createEarpadLeatheretteTextures(maxAnisotropy = 4) {
 
       const creaseShadow = Math.max(0, -wrinkleDelta * 0.72);
       const aoByte = clampByte(clamp01(innerGrooveAo - creaseShadow * 0.34) * 255);
-      const rByte = clampByte(clamp01(0.80 + (1.0 - h) * 0.12) * 255);
+      // Supple leatherette earpad: satin peaks ~0.34, soft valleys ~0.50 (creases sit in the valleys)
+      const rVal = clamp01(0.48 - 0.08 * smoothstep(0.20, 0.80, h) + creaseShadow * 0.04);
+      const rByte = clampByte(rVal * 255);
 
       const bi = idx * 4;
       roughBytes[bi] = roughBytes[bi + 1] = roughBytes[bi + 2] = rByte;
@@ -360,7 +400,7 @@ export function createEarpadLeatheretteTextures(maxAnisotropy = 4) {
     }
   }
 
-  const normalBytes = buildSobelNormalDataRect(height, size, size, 1.35, true, false);
+  const normalBytes = buildSobelNormalDataRect(height, size, size, 0.68, true, false);
   const opts = {
     colorSpace: THREE.NoColorSpace,
     wrapS: THREE.RepeatWrapping,
@@ -409,14 +449,14 @@ export function createBrushedMetalTextures(maxAnisotropy = 4, verticalStreaks = 
         : 0.44 * rowStreak + 0.32 * periodicValueNoise(u, v, 4, 160, 109) + 0.24 * periodicValueNoise(u, v, 2, 64, 127);
       const idx = y * w + x;
       height[idx] = val;
-      const rByte = clampByte((verticalStreaks ? 0.44 + (1.0 - val) * 0.14 : 0.22 + (1.0 - val) * 0.14) * 255);
+      const rByte = clampByte((verticalStreaks ? 0.44 + (1.0 - val) * 0.14 : 0.22 + (1.0 - val) * 0.12) * 255);
       const bi = idx * 4;
       roughBytes[bi] = roughBytes[bi + 1] = roughBytes[bi + 2] = rByte;
       roughBytes[bi + 3] = 255;
     }
   }
 
-  const normalBytes = buildSobelNormalDataRect(height, w, h, verticalStreaks ? 1.0 : 1.55, true, true);
+  const normalBytes = buildSobelNormalDataRect(height, w, h, verticalStreaks ? 1.1 : 1.9, true, true);
   const opts = { colorSpace: THREE.NoColorSpace, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, repeat: [2, 1], maxAnisotropy };
   const normalMap = makePixelCanvasTexture(w, h, normalBytes, opts);
   const roughnessMap = makePixelCanvasTexture(w, h, roughBytes, opts);
@@ -546,7 +586,7 @@ export function createAcousticScrimCleanTexture(maxAnisotropy = 4) {
       colBytes[bi + 3] = 255;
     }
   }
-  const normalBytes = buildSobelNormalDataRect(height, size, size, 2.1, false, false);
+  const normalBytes = buildSobelNormalDataRect(height, size, size, 2.35, false, false);
   const opts = { wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping, maxAnisotropy };
   const colorTexture = makePixelCanvasTexture(size, size, colBytes, { ...opts, colorSpace: THREE.SRGBColorSpace });
   const normalMap = makePixelCanvasTexture(size, size, normalBytes, { ...opts, colorSpace: THREE.NoColorSpace });
@@ -557,139 +597,76 @@ export function createAcousticScrimCleanTexture(maxAnisotropy = 4) {
 // 6. Vector Clarendon Serif SONY Wordmark + Badges + Rim Silkscreen (<= 512px)
 // ---------------------------------------------------------------------------
 
-function drawSonyGlyphS(ctx, x, y, w, h) {
-  const sx = (px) => x + px * w;
-  const sy = (py) => y + py * h;
-  ctx.beginPath();
-  ctx.moveTo(sx(0.89), sy(0.01));
-  ctx.lineTo(sx(0.89), sy(0.30));
-  ctx.lineTo(sx(0.75), sy(0.30));
-  ctx.bezierCurveTo(sx(0.72), sy(0.14), sx(0.61), sy(0.095), sx(0.46), sy(0.095));
-  ctx.bezierCurveTo(sx(0.31), sy(0.095), sx(0.22), sy(0.145), sx(0.22), sy(0.225));
-  ctx.bezierCurveTo(sx(0.22), sy(0.305), sx(0.30), sy(0.34), sx(0.47), sy(0.365));
-  ctx.lineTo(sx(0.58), sy(0.38));
-  ctx.bezierCurveTo(sx(0.83), sy(0.42), sx(0.95), sy(0.52), sx(0.95), sy(0.70));
-  ctx.bezierCurveTo(sx(0.95), sy(0.90), sx(0.76), sy(1.015), sx(0.49), sy(1.015));
-  ctx.bezierCurveTo(sx(0.35), sy(1.015), sx(0.23), sy(0.975), sx(0.175), sy(0.925));
-  ctx.lineTo(sx(0.175), sy(0.99));
-  ctx.lineTo(sx(0.045), sy(0.99));
-  ctx.lineTo(sx(0.045), sy(0.67));
-  ctx.lineTo(sx(0.19), sy(0.67));
-  ctx.bezierCurveTo(sx(0.22), sy(0.84), sx(0.35), sy(0.91), sx(0.51), sy(0.91));
-  ctx.bezierCurveTo(sx(0.67), sy(0.91), sx(0.77), sy(0.845), sx(0.77), sy(0.755));
-  ctx.bezierCurveTo(sx(0.77), sy(0.66), sx(0.68), sy(0.615), sx(0.50), sy(0.59));
-  ctx.lineTo(sx(0.38), sy(0.57));
-  ctx.bezierCurveTo(sx(0.15), sy(0.53), sx(0.04), sy(0.43), sx(0.04), sy(0.265));
-  ctx.bezierCurveTo(sx(0.04), sy(0.09), sx(0.22), sy(-0.015), sx(0.46), sy(-0.015));
-  ctx.bezierCurveTo(sx(0.59), sy(-0.015), sx(0.695), sy(0.02), sx(0.76), sy(0.075));
-  ctx.lineTo(sx(0.76), sy(0.01));
-  ctx.closePath();
-  ctx.fill();
+/* --------------------------------------------------------------------------
+ * Official Sony wordmark — font-free Canvas 2D vector outlines.
+ * ViewBox 1280 x 225.28 (4 glyph contours, official Clarendon-style slab-serif).
+ * Explicit M/L/C/Z commands guarantee identical crisp rendering on headless
+ * Chrome and Android WebView (no Georgia/Times/Droid Serif fallback).
+ * ------------------------------------------------------------------------ */
+const SONY_WM_PATH = "M 456 225.3 C 409.6 225.3 366.6 211.5 337.9 185.7 C 327.7 176.5 319.5 165.2 314 152.5 C 308.4 139.9 305.6 126.3 305.8 112.5 C 305.8 98.8 308.6 85.2 314.1 72.6 C 319.7 60.1 327.8 48.8 337.9 39.6 C 364.5 15.4 411.6 0 456 0 C 505.1 0 544.4 12.4 574.4 39.6 C 584.5 48.8 592.6 60.1 598 72.7 C 603.5 85.2 606.2 98.8 606.1 112.5 C 606 126.2 603.2 139.7 597.7 152.3 C 592.3 164.9 584.4 176.2 574.4 185.7 C 546.4 211.6 502.5 225.3 456 225.3 L 456 195.6 C 480.6 195.6 503.4 187.1 519.4 171.3 C 535.3 155.4 542.6 136.1 542.6 112.4 C 542.6 89.7 534.6 68.5 519.4 53.5 C 503.7 38 480.3 29.3 456 29.3 C 431.7 29.3 408.3 37.9 392.5 53.5 C 377.3 68.5 369.5 89.8 369.5 112.4 C 369.3 123.2 371.2 134 375.1 144.1 C 379.1 154.2 385 163.5 392.5 171.3 C 408.3 187 431.6 195.6 456 195.6 L 456 225.3 Z M 117.1 0 C 92.3 0 64.1 4.7 40.3 15.4 C 18.1 25.3 0 41.2 0 67.7 C 0 74.5 1.3 81.4 3.8 87.7 C 6.3 94.1 10 100 14.7 105 C 21.1 110.9 31.5 121 58.6 126.9 C 70.7 129.5 96.6 133.6 122.4 136.3 C 148.1 139 173.1 141.4 183.4 144.2 C 191.5 146.3 205.2 149.1 205.2 164.4 C 205.2 179.8 190.8 184.4 188.3 185.4 C 185.8 186.4 168.5 194.3 137.4 194.3 C 127.1 194 116.9 193 106.7 191.3 C 96.6 189.5 86.6 187.1 76.8 183.9 C 65.2 179.8 53 174.3 41.7 160.5 C 39.4 157.2 37.6 153.7 36.4 149.9 C 35.2 146.1 34.5 142.2 34.4 138.2 L 6.2 138.2 L 6.2 217.1 L 37.5 217.1 L 37.5 206.4 C 37.5 204.8 38.4 203.3 39.8 202.5 C 41.2 201.7 42.9 201.7 44.3 202.6 C 51.7 205.8 59.2 208.6 66.8 211.1 C 74.5 213.6 82.2 215.7 90.1 217.4 C 106.5 220.8 117.1 223.3 137.5 223.3 C 148.3 223.5 159.1 222.8 169.7 221.3 C 180.4 219.8 190.9 217.5 201.2 214.3 C 208 212.4 214.6 209.9 221 206.8 C 227.3 203.6 233.4 199.9 239 195.6 C 245.4 190.8 250.5 184.5 254 177.3 C 257.5 170.1 259.3 162.1 259.3 154.1 C 259.3 146.6 257.9 139.1 255.1 132.1 C 252.3 125.1 248.1 118.7 242.9 113.3 C 240 110.5 236.8 107.9 233.4 105.6 C 230 103.3 226.4 101.2 222.7 99.5 C 218.7 97.7 214.6 96.1 210.5 94.6 C 206.3 93.2 202.1 91.9 197.8 90.9 C 181.6 86.9 145.2 81.9 127.7 80.2 C 109.4 78.3 77.7 75.6 65 71.7 C 61.2 70.5 53.4 66.8 53.4 57.7 C 53.4 51.3 57 45.8 64 41.3 C 75.3 34.3 97.9 29.9 121.6 29.9 C 133 29.8 144.4 30.8 155.6 33 C 166.8 35.2 177.8 38.5 188.3 43 C 191.1 44.2 193.9 45.6 196.6 47.2 C 199.2 48.8 201.8 50.5 204.2 52.4 C 208.1 55.8 211.5 59.8 214.2 64.2 C 216.8 68.7 218.7 73.5 219.8 78.6 L 245.1 78.6 L 245.1 10 L 216.9 10 L 216.9 17.9 C 216.9 20.5 214.4 23.9 209.3 21.1 C 196.6 14.5 160.9 0.2 117.1 0 Z M 735.3 12.6 L 873 136.8 L 871.6 53.2 C 871.4 42.2 869.4 37.6 857.5 37.6 L 831.7 37.6 L 831.7 12.6 L 949.4 12.6 L 949.4 37.6 L 924.2 37.6 C 912.1 37.6 911.4 41.5 911.2 53.2 L 913.3 212.9 L 873 212.9 L 714.4 71.5 L 714.4 171.9 C 714.5 182.8 715.1 187.9 726.3 187.9 L 754.5 187.9 L 754.5 212.9 L 639 212.9 L 639 187.9 L 666.1 187.9 C 676.1 187.9 675.7 178.3 675.7 171.3 L 675.7 54.1 C 675.7 46.4 674.7 37.6 658.8 37.6 L 636.9 37.6 L 636.9 12.6 L 735.3 12.6 Z M 1083.8 187.9 C 1084.9 187.9 1086.1 187.8 1087.3 187.8 C 1088.4 187.7 1089.6 187.6 1090.7 187.4 C 1091.9 187.1 1093 186.5 1094 185.6 C 1094.9 184.8 1095.7 183.8 1096.2 182.6 C 1096.3 181.7 1096.5 180.8 1096.6 179.9 C 1096.7 179 1096.7 178.1 1096.7 177.2 L 1096.7 137.7 C 1096.7 136.3 1096.7 136.3 1095 134.2 C 1093.3 132.1 1022.9 52.3 1019.7 48.7 C 1015.7 44.4 1008.7 37.6 998 37.6 L 973.6 37.6 L 973.6 12.6 L 1111.6 12.6 L 1111.6 37.6 L 1094.9 37.6 C 1091.1 37.6 1088.5 41.2 1091.8 45.3 C 1091.8 45.3 1138.3 100.8 1138.7 101.4 C 1139.1 102 1139.5 102.1 1140.1 101.6 C 1140.7 101 1187.7 45.8 1188 45.3 C 1189.2 43.8 1189.3 41.8 1188.5 40.1 C 1187.6 38.5 1185.8 37.5 1183.9 37.6 L 1166.9 37.6 L 1166.9 12.6 L 1280 12.6 L 1280 37.6 L 1254.7 37.6 C 1245.6 37.6 1241.9 39.3 1234.9 47.1 L 1158.8 134 C 1158.4 134.5 1158.1 135.1 1158 135.7 C 1157.8 136.4 1157.8 137 1157.9 137.7 L 1157.9 177.2 C 1157.9 178.1 1157.9 179 1158 179.9 C 1158.1 180.8 1158.2 181.7 1158.4 182.6 C 1158.9 183.8 1159.7 184.8 1160.6 185.6 C 1161.5 186.4 1162.6 187.1 1163.8 187.4 C 1165 187.6 1166.1 187.7 1167.3 187.8 C 1168.4 187.8 1169.6 187.9 1170.7 187.9 L 1196.6 187.9 L 1196.6 212.9 L 1059.3 212.9 L 1059.3 187.9 L 1083.8 187.9 Z";
+const SONY_WM_W = 1280;
+const SONY_WM_H = 225.28;
+const SONY_WM_ASPECT = SONY_WM_W / SONY_WM_H; // 5.6818 : 1
+let _sonyWmOps = null;
+function sonyWordmarkOps() {
+  if (_sonyWmOps) return _sonyWmOps;
+  const t = SONY_WM_PATH.split(' ');
+  const ops = [];
+  let i = 0;
+  while (i < t.length) {
+    const c = t[i++];
+    if (c === 'Z') ops.push([c]);
+    else if (c === 'C') ops.push([c, +t[i++], +t[i++], +t[i++], +t[i++], +t[i++], +t[i++]]);
+    else ops.push([c, +t[i++], +t[i++]]);
+  }
+  _sonyWmOps = ops;
+  return ops;
 }
-
-function drawSonyGlyphO(ctx, x, y, w, h) {
-  const cx = x + w * 0.5;
-  const cy = y + h * 0.5;
+// Fill the official wordmark centered at (cx, cy) inside a boxW x boxH target box.
+// Callers size the box to compensate for UV patch aspect so the rendered logo is
+// pixel-identical to the official 5.6818 : 1 Sony wordmark on every model.
+function fillSonyWordmark(ctx, cx, cy, boxW, boxH) {
+  const ops = sonyWordmarkOps();
+  const sx = boxW / SONY_WM_W;
+  const sy = boxH / SONY_WM_H;
+  const x0 = cx - boxW * 0.5;
+  const y0 = cy - boxH * 0.5;
   ctx.beginPath();
-  ctx.ellipse(cx, cy, w * 0.5, h * 0.515, 0, 0, Math.PI * 2, false);
-  ctx.ellipse(cx, cy, w * 0.255, h * 0.39, 0, 0, Math.PI * 2, true);
-  ctx.fill("evenodd");
-}
-
-function drawSonyGlyphN(ctx, x, y, w, h) {
-  const sx = (px) => x + px * w;
-  const sy = (py) => y + py * h;
-  ctx.beginPath();
-  ctx.moveTo(sx(0.0), sy(0.0));
-  ctx.lineTo(sx(0.312), sy(0.0));
-  ctx.lineTo(sx(0.803), sy(0.685));
-  ctx.lineTo(sx(0.803), sy(0.125));
-  ctx.lineTo(sx(0.678), sy(0.125));
-  ctx.lineTo(sx(0.678), sy(0.0));
-  ctx.lineTo(sx(1.0), sy(0.0));
-  ctx.lineTo(sx(1.0), sy(0.125));
-  ctx.lineTo(sx(0.909), sy(0.125));
-  ctx.lineTo(sx(0.909), sy(1.0));
-  ctx.lineTo(sx(0.755), sy(1.0));
-  ctx.lineTo(sx(0.216), sy(0.255));
-  ctx.lineTo(sx(0.216), sy(0.875));
-  ctx.lineTo(sx(0.346), sy(0.875));
-  ctx.lineTo(sx(0.346), sy(1.0));
-  ctx.lineTo(sx(0.0), sy(1.0));
-  ctx.lineTo(sx(0.0), sy(0.875));
-  ctx.lineTo(sx(0.101), sy(0.875));
-  ctx.lineTo(sx(0.101), sy(0.125));
-  ctx.lineTo(sx(0.0), sy(0.125));
-  ctx.closePath();
-  ctx.fill();
-}
-
-function drawSonyGlyphY(ctx, x, y, w, h) {
-  const sx = (px) => x + px * w;
-  const sy = (py) => y + py * h;
-  ctx.beginPath();
-  ctx.moveTo(sx(0.0), sy(0.0));
-  ctx.lineTo(sx(0.415), sy(0.0));
-  ctx.lineTo(sx(0.415), sy(0.125));
-  ctx.lineTo(sx(0.32), sy(0.125));
-  ctx.lineTo(sx(0.535), sy(0.485));
-  ctx.lineTo(sx(0.73), sy(0.125));
-  ctx.lineTo(sx(0.625), sy(0.125));
-  ctx.lineTo(sx(0.625), sy(0.0));
-  ctx.lineTo(sx(1.0), sy(0.0));
-  ctx.lineTo(sx(1.0), sy(0.125));
-  ctx.lineTo(sx(0.89), sy(0.125));
-  ctx.lineTo(sx(0.605), sy(0.605));
-  ctx.lineTo(sx(0.605), sy(0.875));
-  ctx.lineTo(sx(0.755), sy(0.875));
-  ctx.lineTo(sx(0.755), sy(1.0));
-  ctx.lineTo(sx(0.245), sy(1.0));
-  ctx.lineTo(sx(0.245), sy(0.875));
-  ctx.lineTo(sx(0.395), sy(0.875));
-  ctx.lineTo(sx(0.395), sy(0.605));
-  ctx.lineTo(sx(0.105), sy(0.125));
-  ctx.lineTo(sx(0.0), sy(0.125));
-  ctx.closePath();
+  for (let i = 0; i < ops.length; i++) {
+    const o = ops[i];
+    const c = o[0];
+    if (c === 'M') ctx.moveTo(x0 + o[1] * sx, y0 + o[2] * sy);
+    else if (c === 'L') ctx.lineTo(x0 + o[1] * sx, y0 + o[2] * sy);
+    else if (c === 'C') ctx.bezierCurveTo(x0 + o[1] * sx, y0 + o[2] * sy, x0 + o[3] * sx, y0 + o[4] * sy, x0 + o[5] * sx, y0 + o[6] * sy);
+    else ctx.closePath();
+  }
   ctx.fill();
 }
 
 export function createSonyWordmarkTexture(accentHexColor = "#ffffff", rotationDirection = -1) {
+  // 384x1024 keeps the original 192x512 (3:8) UV canvas aspect used by the
+  // conformed hinge tongue patch (~0.0337 x 0.0841m = 2.493:1). Pre-compensate
+  // the content box so the surface displays authentic 5.6818:1 proportions.
   return createConfiguredCanvasTexture(
-    192,
-    512,
+    384,
+    1024,
     (ctx, w, h) => {
       ctx.clearRect(0, 0, w, h);
       ctx.save();
-      ctx.translate(w / 2, h / 2);
+      ctx.translate(w * 0.5, h * 0.5);
       ctx.rotate(rotationDirection * (Math.PI / 2));
-
-      const spanW = h * 0.86;
-      const capH = w * 0.56;
-      const wS = spanW * 0.195;
-      const wO = spanW * 0.225;
-      const wN = spanW * 0.212;
-      const wY = spanW * 0.215;
-      const gapSO = spanW * 0.044;
-      const gapON = spanW * 0.048;
-      const gapNY = spanW * 0.032;
-      const totalW = wS + gapSO + wO + gapON + wN + gapNY + wY;
-      let cursorX = -totalW * 0.5;
-      const topY = -capH * 0.5;
-
       ctx.fillStyle = accentHexColor;
-      drawSonyGlyphS(ctx, cursorX, topY, wS, capH);
-      cursorX += wS + gapSO;
-      drawSonyGlyphO(ctx, cursorX, topY, wO, capH);
-      cursorX += wO + gapON;
-      drawSonyGlyphN(ctx, cursorX, topY, wN, capH);
-      cursorX += wN + gapNY;
-      drawSonyGlyphY(ctx, cursorX, topY, wY, capH);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      const geomAspect = 2.4934;
+      const boxW = h * 0.86;
+      const boxH = boxW * geomAspect / (SONY_WM_ASPECT * (h / w));
+      fillSonyWordmark(ctx, 0, 0, boxW, boxH);
       ctx.restore();
     },
     { colorSpace: THREE.SRGBColorSpace, maxAnisotropy: 8 },
   );
 }
-
 export function createHeadbandBadgeTexture(channelLetter = "R", badgeColor = "#c8463e", textColor = null) {
   return createConfiguredCanvasTexture(
     256,
@@ -908,58 +885,120 @@ function makeCaseTex(w, h, fillFn, colorSpace, rx = 1, ry = 1, aniso = 4) {
   return tex;
 }
 
-function buildWovenBasketScalarData(size = MAP_MAX) {
+// 512px Woven Nylon / Canvas 2/2 Twill (Carry Case Exterior)
+// Authored 2/2 diagonal twill weave: real intersecting warp/weft yarns with rounded crowns,
+// arched floats, pitted interstices, ply-twist ridges and melange slub streaks.
+export function createTactileWeaveTextures(maxAnisotropy = 4, repeat = [1, 1]) {
+  if (typeof document === "undefined") {
+    const mk = (r, g, b) => makeFallbackTexture(r, g, b, 255, THREE.NoColorSpace);
+    const normalMap = mk(128, 128, 255);
+    const roughnessMap = mk(225, 225, 225);
+    const bumpMap = mk(128, 128, 128);
+    return {
+      normalMap, roughnessMap, bumpMap,
+      warpMask: new Float32Array(1).fill(0.5),
+      slubField: new Float32Array(1).fill(0.5),
+      aoField: new Float32Array(1).fill(1),
+      size: 1,
+      dispose() { normalMap.dispose(); roughnessMap.dispose(); bumpMap.dispose(); },
+    };
+  }
+
+  const size = MAP_MAX;
   const height = new Float32Array(size * size);
   const warpMask = new Float32Array(size * size);
   const slubField = new Float32Array(size * size);
   const aoField = new Float32Array(size * size);
-  const roughData = new Uint8Array(size * size * 4);
-  const pitch = 3; // matches V2 pitch=6 at 1024px -> crisp balanced basket-linen at 512px
-  const yarnCount = Math.floor(size / pitch);
+  const roughBytes = new Uint8ClampedArray(size * size * 4);
+  const bumpBytes = new Uint8ClampedArray(size * size * 4);
+
+  const pitch = 8; // 8 px spun yarns -> 64 yarns per tile (same physical weave as 1024/16)
+  const yarnCount = size / pitch;
+  const twistPeriod = 4;
 
   for (let y = 0; y < size; y += 1) {
     const v = y / size;
     const iy = Math.floor(y / pitch);
-    const fyRaw = (y % pitch) / pitch;
+    const fy = (y - iy * pitch) / pitch;
     const weftTint = periodicHash2D(iy, 13, yarnCount, 31) - 0.5;
-    const weftW = 0.86 + (periodicHash2D(iy, 29, yarnCount, 47) - 0.5) * 0.16;
+    const weftLift = 0.86 + (periodicHash2D(iy, 29, yarnCount, 47) - 0.5) * 0.22;
 
     for (let x = 0; x < size; x += 1) {
       const u = x / size;
       const ix = Math.floor(x / pitch);
-      const fxRaw = (x % pitch) / pitch;
+      const fx = (x - ix * pitch) / pitch;
       const warpTint = periodicHash2D(ix, 7, yarnCount, 19) - 0.5;
-      const warpW = 0.86 + (periodicHash2D(ix, 17, yarnCount, 41) - 0.5) * 0.16;
+      const warpLift = 0.86 + (periodicHash2D(ix, 17, yarnCount, 41) - 0.5) * 0.22;
 
-      const warpCrown = Math.sqrt(Math.max(0, 1.0 - Math.pow((Math.abs(fxRaw - 0.5) * 2.0) / warpW, 2.0)));
-      const weftCrown = Math.sqrt(Math.max(0, 1.0 - Math.pow((Math.abs(fyRaw - 0.5) * 2.0) / weftW, 2.0)));
-      const isWarpOver = ((ix + iy) & 1) === 0;
-      const overH = isWarpOver ? warpCrown : weftCrown;
-      const underH = (isWarpOver ? weftCrown : warpCrown) * 0.62;
-      const weaveH = Math.max(overH, underH);
+      // 2/2 twill float matrix: warp floats over 2 wefts, under 2, shifted one end per pick -> 45 deg ribs
+      const cell = (((ix + iy) % 4) + 4) % 4;
+      const warpOver = cell < 2;
 
-      const pxHash = periodicHash2D(x, y, size, 71) - 0.5;
-      const fiberAlong = isWarpOver
-        ? periodicValueNoise(u, v, 128, 48, 83) - 0.5
-        : periodicValueNoise(u, v, 48, 128, 89) - 0.5;
+      // Crown profile across the visible yarn (round cross-section, tapering into the interstice)
+      const crownWarp = Math.sqrt(Math.max(0, 1 - Math.pow(Math.abs(fx - 0.5) * 2 / 0.96, 2)));
+      const crownWeft = Math.sqrt(Math.max(0, 1 - Math.pow(Math.abs(fy - 0.5) * 2 / 0.96, 2)));
+      const floatArch = cell < 2 ? 0.92 : 0.74;
+
+      const overH = warpOver
+        ? (0.30 + 0.52 * crownWarp * warpLift * floatArch)
+        : (0.30 + 0.52 * crownWeft * weftLift * floatArch);
+      const underH = warpOver
+        ? (0.10 + 0.32 * crownWeft * weftLift)
+        : (0.10 + 0.32 * crownWarp * warpLift);
+      let weaveH = Math.max(overH, underH);
+
+      // Ply twist ridges + filament slub streaks running along the visible yarn axis
+      const alongPx = warpOver ? y : x;
+      const acrossPx = warpOver ? x : y;
+      const twist = Math.sin((alongPx / twistPeriod + acrossPx * 0.85) * Math.PI * 2);
+      const fiberAlong = warpOver
+        ? periodicValueNoise(u, v, 48, yarnCount, 83) - 0.5
+        : periodicValueNoise(u, v, yarnCount, 48, 89) - 0.5;
       const fineSpeck = periodicValueNoise(u, v, 160, 160, 97) - 0.5;
-      const yarnBias = isWarpOver ? warpTint : weftTint;
+      const pxHash = periodicHash2D(x, y, size, 71) - 0.5;
+      const yarnBias = warpOver ? warpTint : weftTint;
 
-      const hClamped = clamp01(0.24 + weaveH * 0.58 + fiberAlong * 0.14 + fineSpeck * 0.10 + pxHash * 0.08);
+      weaveH = Math.max(0, Math.min(1, weaveH + twist * 0.06 + fiberAlong * 0.075 + fineSpeck * 0.045 + pxHash * 0.02));
+
       const idx = y * size + x;
-      height[idx] = hClamped;
-      warpMask[idx] = clamp01((isWarpOver ? 0.60 : 0.40) + yarnBias * 0.24 + fiberAlong * 0.16);
-      slubField[idx] = clamp01(0.50 + yarnBias * 0.28 + fineSpeck * 0.28 + pxHash * 0.20);
-      aoField[idx] = Math.max(0.86, Math.min(1.0, 0.88 + weaveH * 0.12));
+      height[idx] = weaveH;
+      warpMask[idx] = Math.max(0, Math.min(1, (warpOver ? 0.66 : 0.34) + yarnBias * 0.30 + fiberAlong * 0.14 + twist * 0.05));
+      slubField[idx] = Math.max(0, Math.min(1, 0.50 + yarnBias * 0.34 + fineSpeck * 0.30 + pxHash * 0.16));
+      // Interstice occlusion: deep falloff where the yarn dives under the crossing float
+      const interstice = Math.min(crownWarp, crownWeft);
+      aoField[idx] = Math.max(0.60, Math.min(1.0, 0.64 + 0.36 * interstice + weaveH * 0.10));
 
-      const rByte = clampByte((0.88 + (1.0 - hClamped) * 0.10) * 255);
       const bi = idx * 4;
-      roughData[bi] = roughData[bi + 1] = roughData[bi + 2] = rByte;
-      roughData[bi + 3] = 255;
+      const bByte = clampByte(weaveH * 255);
+      bumpBytes[bi] = bumpBytes[bi + 1] = bumpBytes[bi + 2] = bByte;
+      bumpBytes[bi + 3] = 255;
+
+      // Yarn crowns sit near 0.86 rough, interstice valleys at 1.0 (multiplied by fabric roughness 0.85)
+      const rByte = clampByte((1.0 - 0.14 * smoothstep(0.25, 0.80, weaveH)) * 255);
+      roughBytes[bi] = roughBytes[bi + 1] = roughBytes[bi + 2] = rByte;
+      roughBytes[bi + 3] = 255;
     }
   }
 
-  return { normalData: buildSobelNormalDataRect(height, size, size, 2.0, true, true), roughData, warpMask, slubField, aoField, size };
+  const normalBytes = buildSobelNormalDataRect(height, size, size, 1.0, true, true);
+  const mapOpts = { colorSpace: THREE.NoColorSpace, repeat, maxAnisotropy };
+  const normalMap = makePixelCanvasTexture(size, size, normalBytes, mapOpts);
+  const roughnessMap = makePixelCanvasTexture(size, size, roughBytes, mapOpts);
+  const bumpMap = makePixelCanvasTexture(size, size, bumpBytes, mapOpts);
+  return {
+    normalMap,
+    roughnessMap,
+    bumpMap,
+    warpMask,
+    slubField,
+    aoField,
+    size,
+    dispose() {
+      normalMap.dispose();
+      roughnessMap.dispose();
+      bumpMap.dispose();
+    },
+  };
 }
 
 function buildWovenColorData(scalars, preset) {
@@ -971,15 +1010,23 @@ function buildWovenColorData(scalars, preset) {
   const fleck = preset.caseFabricFleckRgb;
 
   for (let i = 0; i < size * size; i += 1) {
+    const wMix = warpMask[i];
     const slub = slubField[i];
     const ao = aoField[i];
-    let col = mixRgb(weft, warp, warpMask[i]);
-    col = mixRgb(col, base, 0.22);
-    if (slub > 0.62) {
-      col = mixRgb(col, fleck, Math.min(1, (slub - 0.62) * 1.45) * 0.42);
-    } else if (slub < 0.38) {
-      col = mixRgb(col, weft, Math.min(1, (0.38 - slub) * 1.35) * 0.32);
+
+    // Blend weft -> base -> warp (keep strong warp/weft contrast so the twill reads crisply)
+    let col = mixRgb(weft, warp, wMix);
+    col = mixRgb(col, base, 0.10);
+
+    // Crisp heather thread color variance (melange flecks along each yarn)
+    if (slub > 0.60) {
+      const fMix = Math.min(1, (slub - 0.60) * 1.55) * 0.58;
+      col = mixRgb(col, fleck, fMix);
+    } else if (slub < 0.40) {
+      const dMix = Math.min(1, (0.40 - slub) * 1.45) * 0.46;
+      col = mixRgb(col, weft, dMix);
     }
+
     const bi = i * 4;
     out[bi] = clampByte(col[0] * ao);
     out[bi + 1] = clampByte(col[1] * ao);
@@ -999,21 +1046,22 @@ function buildMoldedFeltScalarData(size = MAP_MAX) {
     for (let x = 0; x < size; x += 1) {
       const u = x / size;
       const baseNoise =
-        0.50 * periodicValueNoise(u, v, 20, 20, 211) +
-        0.30 * periodicValueNoise(u, v, 48, 48, 223) +
-        0.20 * periodicValueNoise(u, v, 112, 112, 239);
+        0.50 * periodicValueNoise(u, v, 12, 12, 211) +
+        0.30 * periodicValueNoise(u, v, 32, 32, 223) +
+        0.20 * periodicValueNoise(u, v, 80, 80, 239);
       const idx = y * size + x;
       height[idx] = 0.36 + baseNoise * 0.28;
       fiberMix[idx] = 0.35 + baseNoise * 0.30;
     }
   }
 
-  const fiberCount = 4500;
+  // Deposit short curved random needle-punched felt fibers + heather micro-flecks (wrapping periodically!)
+  const fiberCount = 4000;
   for (let k = 0; k < fiberCount; k += 1) {
     const cx = periodicHash2D(k, 7, 65521, 307) * size;
     const cy = periodicHash2D(k, 19, 65521, 311) * size;
     const ang = periodicHash2D(k, 31, 65521, 313) * Math.PI * 2;
-    const len = 3 + periodicHash2D(k, 43, 65521, 317) * 8;
+    const len = 3 + periodicHash2D(k, 43, 65521, 317) * 7;
     const curve = (periodicHash2D(k, 59, 65521, 331) - 0.5) * 0.48;
     const tone = periodicHash2D(k, 71, 65521, 337);
     const dh = tone > 0.5 ? 0.16 : -0.11;
@@ -1041,7 +1089,7 @@ function buildMoldedFeltScalarData(size = MAP_MAX) {
     roughData[bi + 3] = 255;
   }
 
-  return { normalData: buildSobelNormalDataRect(height, size, size, 1.7, true, true), roughData, fiberMix, size };
+  return { normalData: buildSobelNormalDataRect(height, size, size, 1.0, true, true), roughData, fiberMix, size };
 }
 
 function buildMoldedFeltColorData(scalars, preset) {
@@ -1069,13 +1117,13 @@ function buildGrosgrainStrapScalarData(size = 256) {
     const v = y / size;
     for (let x = 0; x < size; x += 1) {
       const u = x / size;
-      const fine = 0.5 + 0.14 * Math.sin((x / 2.5) * Math.PI * 2) * Math.sin((y / 2.5) * Math.PI * 2);
-      const fiber = (periodicValueNoise(u, v, 64, 64, 401) - 0.5) * 0.24 + (periodicHash2D(x, y, size, 409) - 0.5) * 0.12;
+      const fine = 0.5 + 0.14 * Math.sin((x / 1.5) * Math.PI * 2) * Math.sin((y / 1.5) * Math.PI * 2);
+      const fiber = (periodicValueNoise(u, v, 48, 48, 401) - 0.5) * 0.24 + (periodicHash2D(x, y, size, 409) - 0.5) * 0.12;
       height[y * size + x] = clamp01(fine + fiber);
       ribMask[y * size + x] = clamp01(0.5 + fiber * 1.4);
     }
   }
-  return { normalData: buildSobelNormalDataRect(height, size, size, 0.72, true, true), ribMask, size };
+  return { normalData: buildSobelNormalDataRect(height, size, size, 0.80, true, true), ribMask, size };
 }
 
 function buildElasticPocketScalarData(size = 256) {
@@ -1089,7 +1137,7 @@ function buildElasticPocketScalarData(size = 256) {
       ribMask[y * size + x] = rib;
     }
   }
-  return { normalData: buildSobelNormalDataRect(height, size, size, 2.8, true, true), ribMask, size };
+  return { normalData: buildSobelNormalDataRect(height, size, size, 1.2, true, true), ribMask, size };
 }
 
 function buildRibbedColorData(scalars, baseRgb, ribRgb) {
@@ -1192,7 +1240,7 @@ function createDebossedSonyStrapNormalMap(maxAnisotropy = 4) {
   const img = ctx.getImageData(0, 0, w, h).data;
   const height = new Float32Array(w * h);
   for (let i = 0; i < w * h; i += 1) height[i] = img[i * 4] / 255;
-  const normalData = buildSobelNormalDataRect(height, w, h, 3.0, false, false);
+  const normalData = buildSobelNormalDataRect(height, w, h, 1.8, false, false);
   return makePixelCanvasTexture(w, h, normalData, {
     colorSpace: THREE.NoColorSpace,
     wrapS: THREE.ClampToEdgeWrapping,
@@ -1202,13 +1250,16 @@ function createDebossedSonyStrapNormalMap(maxAnisotropy = 4) {
 }
 
 export function createCaseTextures(presets, maxAniso = 4) {
-  const twillScalars = buildWovenBasketScalarData(MAP_MAX);
+  // Crisp 2/2 diagonal twill weave maps (normal + roughness + bump) authored above;
+  // its scalar fields also drive the per-finish melange weave albedo below.
+  const twillScalars = createTactileWeaveTextures(maxAniso, [1.0, 1.0]);
   const feltScalars = buildMoldedFeltScalarData(MAP_MAX);
   const strapScalars = buildGrosgrainStrapScalarData(256);
   const pocketScalars = buildElasticPocketScalarData(256);
 
-  const twillNormalMap = makeCaseTex(MAP_MAX, MAP_MAX, (d) => d.set(twillScalars.normalData), THREE.NoColorSpace, 1, 1, maxAniso);
-  const twillRoughnessMap = makeCaseTex(MAP_MAX, MAP_MAX, (d) => d.set(twillScalars.roughData), THREE.NoColorSpace, 1, 1, maxAniso);
+  const twillNormalMap = twillScalars.normalMap;
+  const twillRoughnessMap = twillScalars.roughnessMap;
+  const twillBumpMap = twillScalars.bumpMap;
   const feltNormalMap = makeCaseTex(MAP_MAX, MAP_MAX, (d) => d.set(feltScalars.normalData), THREE.NoColorSpace, 2.4, 2.4, maxAniso);
   const feltRoughnessMap = makeCaseTex(MAP_MAX, MAP_MAX, (d) => d.set(feltScalars.roughData), THREE.NoColorSpace, 2.4, 2.4, maxAniso);
   const strapNormalMap = makeCaseTex(256, 256, (d) => d.set(strapScalars.normalData), THREE.NoColorSpace, 2.0, 2.0, maxAniso);
@@ -1216,7 +1267,7 @@ export function createCaseTextures(presets, maxAniso = 4) {
   const wristStrapNormalMap = createDebossedSonyStrapNormalMap(maxAniso);
 
   const perFinish = {};
-  const owned = [twillNormalMap, twillRoughnessMap, feltNormalMap, feltRoughnessMap, strapNormalMap, wristStrapNormalMap, pocketNormalMap];
+  const owned = [feltNormalMap, feltRoughnessMap, strapNormalMap, wristStrapNormalMap, pocketNormalMap];
 
   for (const [key, preset] of Object.entries(presets)) {
     const twillCol = buildWovenColorData(twillScalars, preset);
@@ -1237,6 +1288,7 @@ export function createCaseTextures(presets, maxAniso = 4) {
   return {
     twillNormalMap,
     twillRoughnessMap,
+    twillBumpMap,
     feltNormalMap,
     feltRoughnessMap,
     strapNormalMap,
@@ -1244,6 +1296,7 @@ export function createCaseTextures(presets, maxAniso = 4) {
     pocketNormalMap,
     perFinish,
     dispose() {
+      twillScalars.dispose?.();
       for (const t of owned) t.dispose();
     },
   };

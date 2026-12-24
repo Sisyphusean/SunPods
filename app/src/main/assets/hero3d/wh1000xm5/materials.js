@@ -14,36 +14,36 @@ export function resolveColorwayKey(colorwayName) {
 
 export const HP_FINISH_TABLE = {
   black: {
-    shellLin: [0.022, 0.0225, 0.023],
-    shellSheenHex: '#333436',
-    plateauLin: [0.021, 0.0215, 0.022],
-    leatherLin: [0.019, 0.0195, 0.020],
-    leatherSheenHex: '#3d3e42',
-    upperSliderLin: [0.036, 0.037, 0.039],
-    lowerYokeLin: [0.025, 0.0255, 0.026],
-    seamHex: '#0c0d0f',
-    buttonLin: [0.032, 0.033, 0.035],
-    ancBronzeHex: '#a36f43',
-    ancMetalness: 0.72,
-    ancRoughness: 0.30,
-    scrimLin: [0.018, 0.0185, 0.0195],
-    scrimSheenHex: '#35373c',
-    irBezelHex: '#1d1e21',
-    foilHex: '#d4b17b',
-    foilMetalness: 0.82,
-    foilRoughness: 0.29,
-    foilEnv: 1.18,
+    shellLin: [0.014, 0.015, 0.017],
+    shellSheenHex: '#141619',
+    plateauLin: [0.016, 0.017, 0.019],
+    leatherLin: [0.012, 0.013, 0.015],
+    leatherSheenHex: '#141619',
+    upperSliderLin: [0.015, 0.016, 0.018],
+    lowerYokeLin: [0.015, 0.016, 0.018],
+    seamHex: '#1a1c1f',
+    buttonLin: [0.015, 0.016, 0.018],
+    ancBronzeHex: '#c08e58',
+    ancMetalness: 0.82,
+    ancRoughness: 0.28,
+    scrimLin: [0.010, 0.011, 0.012],
+    scrimSheenHex: '#0c0d0f',
+    irBezelHex: '#202226',
+    foilHex: '#dcbc85',
+    foilMetalness: 0.92,
+    foilRoughness: 0.24,
+    foilEnv: 1.10,
     rimLabelHex: '#b4b8c0',
-    jackBezelHex: '#3e424a',
+    jackBezelHex: '#2c2e32',
     jackMetalness: 0.66,
-    envScale: 1.05,
+    envScale: 1.18,
   },
   silver: {
     shellLin: [0.515, 0.500, 0.448],
-    shellSheenHex: '#e4e1d7',
+    shellSheenHex: '#8a877f',
     plateauLin: [0.508, 0.493, 0.441],
     leatherLin: [0.405, 0.390, 0.352],
-    leatherSheenHex: '#dcd6c8',
+    leatherSheenHex: '#8f8a7e',
     upperSliderLin: [0.540, 0.524, 0.478],
     lowerYokeLin: [0.495, 0.480, 0.432],
     seamHex: '#8d887d',
@@ -52,12 +52,12 @@ export const HP_FINISH_TABLE = {
     ancMetalness: 0.66,
     ancRoughness: 0.34,
     scrimLin: [0.135, 0.130, 0.120],
-    scrimSheenHex: '#6c6860',
+    scrimSheenHex: '#4a4741',
     irBezelHex: '#3b3936',
     foilHex: '#b4a26a',
-    foilMetalness: 0.78,
-    foilRoughness: 0.28,
-    foilEnv: 1.12,
+    foilMetalness: 0.92,
+    foilRoughness: 0.24,
+    foilEnv: 1.0,
     rimLabelHex: '#4a453e',
     jackBezelHex: '#767168',
     jackMetalness: 0.60,
@@ -65,10 +65,10 @@ export const HP_FINISH_TABLE = {
   },
   blue: {
     shellLin: [0.017, 0.032, 0.054],
-    shellSheenHex: '#3a4e64',
+    shellSheenHex: '#1c2632',
     plateauLin: [0.016, 0.030, 0.052],
     leatherLin: [0.014, 0.027, 0.046],
-    leatherSheenHex: '#42566c',
+    leatherSheenHex: '#1a2530',
     upperSliderLin: [0.029, 0.046, 0.076],
     lowerYokeLin: [0.019, 0.035, 0.058],
     seamHex: '#0d1520',
@@ -77,12 +77,12 @@ export const HP_FINISH_TABLE = {
     ancMetalness: 0.72,
     ancRoughness: 0.30,
     scrimLin: [0.012, 0.020, 0.034],
-    scrimSheenHex: '#28364a',
+    scrimSheenHex: '#161d28',
     irBezelHex: '#1b2431',
     foilHex: '#cb9b61',
-    foilMetalness: 0.82,
-    foilRoughness: 0.29,
-    foilEnv: 1.18,
+    foilMetalness: 0.92,
+    foilRoughness: 0.24,
+    foilEnv: 1.05,
     rimLabelHex: '#a8b8ce',
     jackBezelHex: '#2a3748',
     jackMetalness: 0.64,
@@ -90,10 +90,10 @@ export const HP_FINISH_TABLE = {
   },
   pink: {
     shellLin: [0.355, 0.285, 0.282],
-    shellSheenHex: '#ccb9b8',
+    shellSheenHex: '#6e6261',
     plateauLin: [0.348, 0.279, 0.276],
     leatherLin: [0.312, 0.246, 0.248],
-    leatherSheenHex: '#d4c0bf',
+    leatherSheenHex: '#746665',
     upperSliderLin: [0.390, 0.320, 0.316],
     lowerYokeLin: [0.345, 0.278, 0.275],
     seamHex: '#6c5b5a',
@@ -102,12 +102,12 @@ export const HP_FINISH_TABLE = {
     ancMetalness: 0.68,
     ancRoughness: 0.32,
     scrimLin: [0.145, 0.114, 0.114],
-    scrimSheenHex: '#6e5c5b',
+    scrimSheenHex: '#4a3d3c',
     irBezelHex: '#433837',
     foilHex: '#d4ae84',
-    foilMetalness: 0.80,
-    foilRoughness: 0.28,
-    foilEnv: 1.12,
+    foilMetalness: 0.92,
+    foilRoughness: 0.24,
+    foilEnv: 1.0,
     rimLabelHex: '#483a39',
     jackBezelHex: '#6e5c5b',
     jackMetalness: 0.60,
@@ -117,24 +117,24 @@ export const HP_FINISH_TABLE = {
 
 export const COLORWAY_PRESETS = {
   black: {
-    shellHex: 0x202124,
-    leatherHex: 0x1a1b1e,
-    leatherSheenHex: 0x3d3e42,
-    sliderHex: 0x2a2b2e,
-    metalTrimHex: 0x34363c,
+    shellHex: 0x1a1c20,
+    leatherHex: 0x17191c,
+    leatherSheenHex: 0x17191c,
+    sliderHex: 0x1a1c20,
+    metalTrimHex: 0x2e3035,
     brandingAccentHex: '#d4b17b',
     brandingEmissiveHex: 0x000000,
     brandingEmissiveIntensity: 0.0,
     rimLabelHex: '#b4b8c0',
     ancBronzeHex: 0xa36f43,
-    scrimTintHex: 0x18191d,
-    buttonHex: 0x242528,
+    scrimTintHex: 0x101216,
+    buttonHex: 0x191b1f,
     seamHex: 0x0c0d0f,
   },
   silver: {
     shellHex: 0xd6d2c5,
     leatherHex: 0xcbc7ba,
-    leatherSheenHex: 0xdcd6c8,
+    leatherSheenHex: 0x8f8a7e,
     sliderHex: 0xd8d4c8,
     metalTrimHex: 0xa29b8e,
     brandingAccentHex: '#b4a26a',
@@ -149,7 +149,7 @@ export const COLORWAY_PRESETS = {
   blue: {
     shellHex: 0x283b50,
     leatherHex: 0x223346,
-    leatherSheenHex: 0x42566c,
+    leatherSheenHex: 0x1a2530,
     sliderHex: 0x354860,
     metalTrimHex: 0x3f5268,
     brandingAccentHex: '#cb9b61',
@@ -164,7 +164,7 @@ export const COLORWAY_PRESETS = {
   pink: {
     shellHex: 0xbaa8a7,
     leatherHex: 0xad9b9b,
-    leatherSheenHex: 0xd4c0bf,
+    leatherSheenHex: 0x746665,
     sliderHex: 0xc0aeac,
     metalTrimHex: 0x94807e,
     brandingAccentHex: '#d4ae84',
@@ -180,31 +180,31 @@ export const COLORWAY_PRESETS = {
 
 export const CASE_COLORWAY_PRESETS = {
   black: {
-    fabricBaseHex: '#212122',
-    fabricThreadHex: '#38383a',
-    fabricShadowHex: '#111112',
-    fabricSheenHex: '#464648',
-    pipingHex: '#1d1d1e',
-    strapHex: '#202021',
-    feltBaseHex: '#1a1a1b',
-    feltFiberHex: '#2e2e30',
-    feltSheenHex: '#3b3b3d',
-    zipperTapeHex: 0x171718,
-    zipperTeethHex: 0x2a2a2c,
-    sliderMetalHex: 0xcfa872,
-    pullTabHex: 0xcfa872,
-    pullTabCoreHex: 0xa4804f,
+    fabricBaseHex: '#1c1e21',
+    fabricThreadHex: '#282a2e',
+    fabricShadowHex: '#121315',
+    fabricSheenHex: '#18191b',
+    pipingHex: '#181a1d',
+    strapHex: '#1a1c1f',
+    feltBaseHex: '#181a1d',
+    feltFiberHex: '#24262a',
+    feltSheenHex: '#141518',
+    zipperTapeHex: 0x141518,
+    zipperTeethHex: 0x1e2023,
+    sliderMetalHex: 0xd4ae74,
+    pullTabHex: 0xd4ae74,
+    pullTabCoreHex: 0xa88450,
   },
   silver: {
     fabricBaseHex: '#a19d96',
     fabricThreadHex: '#bdb9b2',
     fabricShadowHex: '#7c7871',
-    fabricSheenHex: '#cfccc5',
+    fabricSheenHex: '#66635e',
     pipingHex: '#97938c',
     strapHex: '#9e9a93',
     feltBaseHex: '#9b9790',
     feltFiberHex: '#b5b1aa',
-    feltSheenHex: '#c8c5be',
+    feltSheenHex: '#5e5c57',
     zipperTapeHex: 0x8f8b84,
     zipperTeethHex: 0x908c85,
     sliderMetalHex: 0xc8b37c,
@@ -215,12 +215,12 @@ export const CASE_COLORWAY_PRESETS = {
     fabricBaseHex: '#1d2834',
     fabricThreadHex: '#344658',
     fabricShadowHex: '#111820',
-    fabricSheenHex: '#4a5f74',
+    fabricSheenHex: '#182330',
     pipingHex: '#18222c',
     strapHex: '#1a2530',
     feltBaseHex: '#16202a',
     feltFiberHex: '#29394a',
-    feltSheenHex: '#3b4c5e',
+    feltSheenHex: '#15202b',
     zipperTapeHex: 0x141d26,
     zipperTeethHex: 0x263646,
     sliderMetalHex: 0xc9a068,
@@ -231,12 +231,12 @@ export const CASE_COLORWAY_PRESETS = {
     fabricBaseHex: '#847677',
     fabricThreadHex: '#a09192',
     fabricShadowHex: '#615556',
-    fabricSheenHex: '#b7a9aa',
+    fabricSheenHex: '#594f50',
     pipingHex: '#796c6d',
     strapHex: '#807273',
     feltBaseHex: '#77696a',
     feltFiberHex: '#938485',
-    feltSheenHex: '#a69a9b',
+    feltSheenHex: '#4f4546',
     zipperTapeHex: 0x6d6162,
     zipperTeethHex: 0x5f5455,
     sliderMetalHex: 0xc9a27b,
@@ -249,14 +249,14 @@ export const FINISHES = {
   black: {
     id: 'black',
     label: 'Black',
-    exposure: 1.01,
-    zipperTapeLin: [0.010, 0.0105, 0.011],
-    zipperTeethLin: [0.028, 0.029, 0.031],
-    sliderMetalLin: [0.62, 0.39, 0.17],
-    pullTabLin: [0.60, 0.37, 0.16],
-    fabricEnvIntensity: 0.70,
-    feltEnvIntensity: 0.68,
-    zipperEnvIntensity: 1.32,
+    exposure: 1.04,
+    zipperTapeLin: [0.012, 0.013, 0.015],
+    zipperTeethLin: [0.022, 0.023, 0.025],
+    sliderMetalLin: [0.66, 0.45, 0.20],
+    pullTabLin: [0.64, 0.43, 0.19],
+    fabricEnvIntensity: 0.95,
+    feltEnvIntensity: 0.95,
+    zipperEnvIntensity: 1.15,
   },
   silver: {
     id: 'silver',
@@ -312,14 +312,15 @@ export function createDedicatedHeadphoneMaterials(initialFinish = 'black', optio
     color: 0xffffff,
     roughness: 1.0,
     metalness: 0.0,
-    ior: 1.48,
-    specularIntensity: 0.09,
+    ior: 1.5,
+    specularIntensity: 0.54,
     clearcoat: 0.0,
-    sheen: 0.13,
-    sheenRoughness: 0.88,
+    clearcoatRoughness: 0.42,
+    sheen: 0,
+    sheenRoughness: 0.65,
     sheenColor: new THREE.Color(f.shellSheenHex),
     normalMap: tex.shellNormalMap,
-    normalScale: new THREE.Vector2(0.16, 0.16),
+    normalScale: new THREE.Vector2(0.035, 0.035),
     roughnessMap: tex.shellRoughnessMap,
     envMapIntensity: 0.86,
   }));
@@ -329,14 +330,15 @@ export function createDedicatedHeadphoneMaterials(initialFinish = 'black', optio
     color: 0xffffff,
     roughness: 1.0,
     metalness: 0.0,
-    ior: 1.48,
-    specularIntensity: 0.14,
+    ior: 1.5,
+    specularIntensity: 0.58,
     clearcoat: 0.0,
-    sheen: 0.18,
-    sheenRoughness: 0.82,
+    clearcoatRoughness: 0.42,
+    sheen: 0,
+    sheenRoughness: 0.65,
     sheenColor: new THREE.Color(f.shellSheenHex),
     normalMap: tex.shellNormalMap,
-    normalScale: new THREE.Vector2(0.08, 0.08),
+    normalScale: new THREE.Vector2(0.035, 0.035),
     roughnessMap: tex.plateauRoughnessMap,
     envMapIntensity: 0.98,
   }));
@@ -347,16 +349,17 @@ export function createDedicatedHeadphoneMaterials(initialFinish = 'black', optio
     map: tex.earpadLeatherAlbedoMap,
     roughness: 1.0,
     metalness: 0.0,
-    ior: 1.44,
-    specularIntensity: 0.025,
+    ior: 1.47,
+    specularIntensity: 0.42,
     clearcoat: 0.0,
-    sheen: 0.22,
-    sheenRoughness: 0.90,
+    clearcoatRoughness: 0.46,
+    sheen: 0,
+    sheenRoughness: 0.55,
     sheenColor: new THREE.Color(f.leatherSheenHex),
     normalMap: tex.earpadLeatherNormalMap,
-    normalScale: new THREE.Vector2(0.20, 0.20),
+    normalScale: new THREE.Vector2(0.11, 0.11),
     roughnessMap: tex.earpadLeatherRoughnessMap,
-    envMapIntensity: 0.64,
+    envMapIntensity: 0.70,
   }));
 
   const headbandLeatherMaterial = decorate(new THREE.MeshPhysicalMaterial({
@@ -365,14 +368,15 @@ export function createDedicatedHeadphoneMaterials(initialFinish = 'black', optio
     map: tex.headbandLeatherAlbedoMap,
     roughness: 1.0,
     metalness: 0.0,
-    ior: 1.46,
-    specularIntensity: 0.055,
+    ior: 1.47,
+    specularIntensity: 0.42,
     clearcoat: 0.0,
-    sheen: 0.40,
-    sheenRoughness: 0.82,
+    clearcoatRoughness: 0.46,
+    sheen: 0,
+    sheenRoughness: 0.55,
     sheenColor: new THREE.Color(f.leatherSheenHex),
     normalMap: tex.headbandLeatherNormalMap,
-    normalScale: new THREE.Vector2(0.22, 0.22),
+    normalScale: new THREE.Vector2(0.11, 0.11),
     roughnessMap: tex.headbandLeatherRoughnessMap,
     envMapIntensity: 0.78,
   }));
@@ -380,15 +384,16 @@ export function createDedicatedHeadphoneMaterials(initialFinish = 'black', optio
   const upperSliderSleeveMaterial = decorate(new THREE.MeshPhysicalMaterial({
     name: 'WH5_UpperSliderSleeve',
     color: 0xffffff,
-    roughness: 0.90,
-    metalness: 0.40,
+    roughness: 1.0,
+    metalness: 0.45,
     ior: 1.5,
     anisotropy: 0.42,
     anisotropyRotation: Math.PI / 2,
-    specularIntensity: 0.48,
+    specularIntensity: 0.62,
     clearcoat: 0.0,
+    clearcoatRoughness: 0.34,
     normalMap: tex.sliderBrushedNormalMap,
-    normalScale: new THREE.Vector2(0.32, 0.32),
+    normalScale: new THREE.Vector2(0.12, 0.12),
     roughnessMap: tex.sliderBrushedRoughnessMap,
     envMapIntensity: 1.12,
   }));
@@ -396,24 +401,25 @@ export function createDedicatedHeadphoneMaterials(initialFinish = 'black', optio
   const sliderStemMaterial = decorate(new THREE.MeshPhysicalMaterial({
     name: 'WH5_LowerYokeStem',
     color: 0xffffff,
-    roughness: 0.94,
-    metalness: 0.04,
-    ior: 1.48,
-    specularIntensity: 0.12,
+    roughness: 1.0,
+    metalness: 0.45,
+    ior: 1.5,
+    specularIntensity: 0.62,
     clearcoat: 0.0,
-    normalMap: tex.shellNormalMap,
-    normalScale: new THREE.Vector2(0.16, 0.16),
-    roughnessMap: tex.shellRoughnessMap,
-    envMapIntensity: 0.88,
+    clearcoatRoughness: 0.34,
+    normalMap: tex.sliderBrushedNormalMap,
+    normalScale: new THREE.Vector2(0.12, 0.12),
+    roughnessMap: tex.sliderBrushedRoughnessMap,
+    envMapIntensity: 0.92,
   }));
 
   const satinMetalMaterial = decorate(new THREE.MeshPhysicalMaterial({
     name: 'WH5_SatinMetal',
     color: 0x8e9299,
-    metalness: 0.76,
-    roughness: 0.85,
+    metalness: 0.94,
+    roughness: 1.0,
     normalMap: tex.metalBrushedNormalMap,
-    normalScale: new THREE.Vector2(0.20, 0.20),
+    normalScale: new THREE.Vector2(0.12, 0.12),
     roughnessMap: tex.metalBrushedRoughnessMap,
     envMapIntensity: 0.95,
   }));
@@ -424,19 +430,20 @@ export function createDedicatedHeadphoneMaterials(initialFinish = 'black', optio
     metalness: f.jackMetalness,
     roughness: 0.38,
     normalMap: tex.metalBrushedNormalMap,
-    normalScale: new THREE.Vector2(0.18, 0.18),
+    normalScale: new THREE.Vector2(0.10, 0.10),
     envMapIntensity: 0.92,
   }));
 
   const buttonMaterial = decorate(new THREE.MeshPhysicalMaterial({
     name: 'WH5_Button',
     color: 0xffffff,
-    metalness: 0.02,
-    roughness: 0.66,
-    ior: 1.48,
-    specularIntensity: 0.12,
+    metalness: 0.03,
+    roughness: 0.62,
+    ior: 1.5,
+    specularIntensity: 0.18,
     normalMap: tex.shellNormalMap,
-    normalScale: new THREE.Vector2(0.12, 0.12),
+    normalScale: new THREE.Vector2(0.035, 0.035),
+    roughnessMap: tex.shellRoughnessMap,
     envMapIntensity: 0.82,
   }));
 
@@ -461,22 +468,22 @@ export function createDedicatedHeadphoneMaterials(initialFinish = 'black', optio
     color: 0xffffff,
     map: tex.micGrilleColorMap,
     normalMap: tex.micGrilleNormalMap,
-    normalScale: new THREE.Vector2(0.65, 0.65),
+    normalScale: new THREE.Vector2(0.35, 0.35),
     roughnessMap: tex.micGrilleRoughnessMap,
     metalness: f.ancMetalness,
     roughness: 1.0,
-    envMapIntensity: 1.25,
+    envMapIntensity: 1.02,
   }));
 
   const usbMetalLinerMaterial = decorate(new THREE.MeshPhysicalMaterial({
     name: 'WH5_UsbBezel',
-    color: 0xc4c7cc,
-    metalness: 0.90,
-    roughness: 0.95,
+    color: 0xaab0b8,
+    metalness: 0.94,
+    roughness: 1.0,
     normalMap: tex.metalBrushedNormalMap,
-    normalScale: new THREE.Vector2(0.28, 0.28),
+    normalScale: new THREE.Vector2(0.12, 0.12),
     roughnessMap: tex.metalBrushedRoughnessMap,
-    envMapIntensity: 1.08,
+    envMapIntensity: 1.0,
   }));
 
   const usbTongueMaterial = decorate(new THREE.MeshStandardMaterial({
@@ -493,11 +500,11 @@ export function createDedicatedHeadphoneMaterials(initialFinish = 'black', optio
     color: 0xffffff,
     map: tex.scrimColorMap,
     normalMap: tex.scrimNormalMap,
-    normalScale: new THREE.Vector2(0.45, 0.45),
+    normalScale: new THREE.Vector2(0.18, 0.18),
     roughnessMap: tex.scrimRoughnessMap,
     metalness: 0.0,
     roughness: 1.0,
-    sheen: 0.24,
+    sheen: 0,
     sheenRoughness: 0.92,
     sheenColor: new THREE.Color(f.scrimSheenHex),
     envMapIntensity: 0.52,
@@ -530,6 +537,9 @@ export function createDedicatedHeadphoneMaterials(initialFinish = 'black', optio
     alphaTest: 0.015,
     roughness: f.foilRoughness,
     metalness: f.foilMetalness,
+    specularIntensity: 0.90,
+    normalMap: tex.metalBrushedNormalMap,
+    normalScale: new THREE.Vector2(0.06, 0.06),
     clearcoat: 0.08,
     clearcoatRoughness: 0.28,
     depthWrite: false,
@@ -612,6 +622,10 @@ export function createDedicatedHeadphoneMaterials(initialFinish = 'black', optio
     const id = resolveFinishId(finishId);
     const p = HP_FINISH_TABLE[id] || HP_FINISH_TABLE.black;
     const s = p.envScale;
+    const smoothN = id === 'black' ? 0.0 : 0.035;
+    matteShellMaterial.normalScale.set(smoothN, smoothN);
+    touchPlateauMaterial.normalScale.set(smoothN, smoothN);
+    buttonMaterial.normalScale.set(smoothN, smoothN);
 
     setLin(matteShellMaterial.color, p.shellLin);
     matteShellMaterial.sheenColor.set(p.shellSheenHex);
@@ -623,11 +637,11 @@ export function createDedicatedHeadphoneMaterials(initialFinish = 'black', optio
 
     setLin(earpadLeatherMaterial.color, p.leatherLin);
     earpadLeatherMaterial.sheenColor.set(p.leatherSheenHex);
-    earpadLeatherMaterial.envMapIntensity = 0.78 * s;
+    earpadLeatherMaterial.envMapIntensity = id === 'black' ? 0.95 : 0.78 * s;
 
     setLin(headbandLeatherMaterial.color, p.leatherLin);
     headbandLeatherMaterial.sheenColor.set(p.leatherSheenHex);
-    headbandLeatherMaterial.envMapIntensity = 0.78 * s;
+    headbandLeatherMaterial.envMapIntensity = id === 'black' ? 0.95 : 0.78 * s;
 
     setLin(upperSliderSleeveMaterial.color, p.upperSliderLin);
     upperSliderSleeveMaterial.envMapIntensity = 1.12 * s;
@@ -640,7 +654,7 @@ export function createDedicatedHeadphoneMaterials(initialFinish = 'black', optio
 
     ancBronzeMeshMaterial.color.set(p.ancBronzeHex);
     ancBronzeMeshMaterial.metalness = p.ancMetalness;
-    ancBronzeMeshMaterial.roughness = 0.96 + (p.ancRoughness - 0.38) * 0.5;
+    ancBronzeMeshMaterial.roughness = 1.0;
 
     setLin(acousticScrimMaterial.color, p.scrimLin);
     acousticScrimMaterial.sheenColor.set(p.scrimSheenHex);
@@ -727,14 +741,14 @@ export function createMaterialSet(initialColorway = 'black', caseTextures = null
     vertexColors: true,
     map: tex.fabricColorMaps[key],
     normalMap: tex.fabricNormalMap,
-    normalScale: new THREE.Vector2(0.58, 0.58),
+    normalScale: new THREE.Vector2(0.28, 0.28),
     roughnessMap: tex.fabricRoughnessMap,
     roughness: 1.0,
     metalness: 0.0,
     ior: 1.44,
-    specularIntensity: 0.045,
-    sheen: 0.44,
-    sheenRoughness: 0.78,
+    specularIntensity: 0.20,
+    sheen: 0.08,
+    sheenRoughness: 0.72,
     sheenColor: new THREE.Color(cp.fabricSheenHex),
     clearcoat: 0.0,
     transparent: false,
@@ -748,14 +762,14 @@ export function createMaterialSet(initialColorway = 'black', caseTextures = null
     color: 0xffffff,
     map: tex.fabricColorMaps[key],
     normalMap: tex.strapNormalMap,
-    normalScale: new THREE.Vector2(0.75, 0.75),
+    normalScale: new THREE.Vector2(0.28, 0.28),
     roughnessMap: tex.strapRoughnessMap,
     roughness: 1.0,
     metalness: 0.0,
     ior: 1.44,
-    specularIntensity: 0.055,
-    sheen: 0.42,
-    sheenRoughness: 0.76,
+    specularIntensity: 0.18,
+    sheen: 0.08,
+    sheenRoughness: 0.72,
     sheenColor: new THREE.Color(cp.fabricSheenHex),
     clearcoat: 0.0,
     transparent: false,
@@ -769,12 +783,13 @@ export function createMaterialSet(initialColorway = 'black', caseTextures = null
     color: 0xededed,
     map: tex.fabricColorMaps[key],
     normalMap: tex.fabricNormalMap,
-    normalScale: new THREE.Vector2(0.46, 0.46),
+    normalScale: new THREE.Vector2(0.22, 0.22),
     roughnessMap: tex.fabricRoughnessMap,
     roughness: 0.96,
     metalness: 0.0,
-    sheen: 0.34,
-    sheenRoughness: 0.80,
+    specularIntensity: 0.20,
+    sheen: 0.08,
+    sheenRoughness: 0.72,
     sheenColor: new THREE.Color(cp.fabricSheenHex),
     transparent: false,
     opacity: 1.0,
@@ -788,13 +803,13 @@ export function createMaterialSet(initialColorway = 'black', caseTextures = null
     vertexColors: true,
     map: tex.feltColorMaps[key],
     normalMap: tex.feltNormalMap,
-    normalScale: new THREE.Vector2(0.46, 0.46),
+    normalScale: new THREE.Vector2(0.22, 0.22),
     roughnessMap: tex.feltRoughnessMap,
     roughness: 1.0,
     metalness: 0.0,
     ior: 1.42,
     specularIntensity: 0.03,
-    sheen: 0.36,
+    sheen: 0.08,
     sheenRoughness: 0.90,
     sheenColor: new THREE.Color(cp.feltSheenHex),
     clearcoat: 0.0,
@@ -808,10 +823,10 @@ export function createMaterialSet(initialColorway = 'black', caseTextures = null
     name: 'WH5_ZipperTape',
     color: 0xffffff,
     normalMap: tex.fabricNormalMap,
-    normalScale: new THREE.Vector2(0.42, 0.42),
+    normalScale: new THREE.Vector2(0.20, 0.20),
     roughness: 0.93,
     metalness: 0.02,
-    sheen: 0.32,
+    sheen: 0.06,
     sheenRoughness: 0.86,
     sheenColor: new THREE.Color(cp.fabricSheenHex),
     transparent: false,
@@ -825,7 +840,7 @@ export function createMaterialSet(initialColorway = 'black', caseTextures = null
     color: 0xffffff,
     map: tex.zipperColorMap,
     normalMap: tex.zipperNormalMap,
-    normalScale: new THREE.Vector2(1.90, 1.90),
+    normalScale: new THREE.Vector2(0.25, 0.25),
     roughnessMap: tex.zipperRoughnessMap,
     roughness: 0.84,
     metalness: 0.14,
@@ -841,11 +856,11 @@ export function createMaterialSet(initialColorway = 'black', caseTextures = null
   const sliderMetalMaterial = decorate(new THREE.MeshPhysicalMaterial({
     name: 'WH5_ZipperSliderMetal',
     color: 0xffffff,
-    roughness: 0.28,
-    metalness: 0.90,
-    specularIntensity: 0.82,
-    clearcoat: 0.14,
-    clearcoatRoughness: 0.22,
+    roughness: 0.20,
+    metalness: 0.94,
+    specularIntensity: 0.88,
+    clearcoat: 0.16,
+    clearcoatRoughness: 0.20,
     transparent: false,
     opacity: 1.0,
     depthWrite: true,
@@ -855,11 +870,11 @@ export function createMaterialSet(initialColorway = 'black', caseTextures = null
   const pullTabMaterial = decorate(new THREE.MeshPhysicalMaterial({
     name: 'WH5_ZipperPullTab',
     color: 0xffffff,
-    roughness: 0.30,
-    metalness: 0.88,
-    specularIntensity: 0.78,
-    clearcoat: 0.12,
-    clearcoatRoughness: 0.24,
+    roughness: 0.20,
+    metalness: 0.94,
+    specularIntensity: 0.86,
+    clearcoat: 0.14,
+    clearcoatRoughness: 0.22,
     transparent: false,
     opacity: 1.0,
     depthWrite: true,
@@ -922,25 +937,26 @@ export function applyFinish(materialSet, finishId) {
     materialSet.caseFeltMaterial.map = tex.feltColorMaps[key];
   }
 
+  const fabricSheen = key === 'black' ? 0.0 : 0.08;
   materialSet.caseFabricMaterial.color.setHex(0xffffff);
-  materialSet.caseFabricMaterial.sheen = 0.44;
+  materialSet.caseFabricMaterial.sheen = fabricSheen;
   materialSet.caseFabricMaterial.sheenColor.set(cp.fabricSheenHex);
   materialSet.caseFabricMaterial.envMapIntensity = f.fabricEnvIntensity;
 
   materialSet.caseStrapMaterial.color.setHex(0xffffff);
-  materialSet.caseStrapMaterial.sheen = 0.42;
+  materialSet.caseStrapMaterial.sheen = fabricSheen;
   materialSet.caseStrapMaterial.sheenColor.set(cp.fabricSheenHex);
   materialSet.caseStrapMaterial.envMapIntensity = f.fabricEnvIntensity * 0.96;
 
   materialSet.casePipingMaterial.color.setHex(0xededed);
-  materialSet.casePipingMaterial.sheen = 0.32;
+  materialSet.casePipingMaterial.sheen = fabricSheen;
   materialSet.casePipingMaterial.sheenColor.set(cp.fabricSheenHex);
   materialSet.casePipingMaterial.envMapIntensity = f.fabricEnvIntensity * 0.92;
 
   materialSet.caseFeltMaterial.color.setHex(0xffffff);
-  materialSet.caseFeltMaterial.sheen = key === 'black' ? 0.56 : 0.34;
+  materialSet.caseFeltMaterial.sheen = fabricSheen;
   materialSet.caseFeltMaterial.sheenColor.set(cp.feltSheenHex);
-  materialSet.caseFeltMaterial.envMapIntensity = key === 'black' ? f.feltEnvIntensity * 1.18 : f.feltEnvIntensity;
+  materialSet.caseFeltMaterial.envMapIntensity = f.feltEnvIntensity;
 
   setLin(materialSet.zipperTapeMaterial.color, f.zipperTapeLin);
   materialSet.zipperTapeMaterial.sheenColor.set(cp.fabricSheenHex);

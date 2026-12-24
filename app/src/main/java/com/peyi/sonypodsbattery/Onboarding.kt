@@ -857,7 +857,10 @@ private fun AllDevicesSheet(
 private fun NearbyStep(model: EarbudModel, tick: Int, onNext: () -> Unit) {
     val context = LocalContext.current
     if (Build.VERSION.SDK_INT < 31) { LaunchedEffect(Unit) { onNext() }; return }
-    val gate = rememberPermission(listOf(Manifest.permission.BLUETOOTH_CONNECT), tick)
+    val gate = rememberPermission(
+        listOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN),
+        tick
+    )
     LaunchedEffect(gate.state) { if (gate.state == Perm.GRANTED) onNext() }
     when (gate.state) {
         Perm.ASK, Perm.GRANTED -> Page(
@@ -924,6 +927,9 @@ private fun EarbudsStep(
 
     var wasDemo by remember(model) { mutableStateOf(demo) }
     LaunchedEffect(demo, model) {
+        // Setup has no disconnect control: if Demo is on, a stale "Simulate Disconnect" flag from
+        // Home must not leave the simulated headphones unreachable during onboarding.
+        if (demo && BuildConfig.TOOLS && !SimMode.isConnected(context)) SimMode.setConnected(context, true)
         if (demo == wasDemo) return@LaunchedEffect
         wasDemo = demo
         refreshed = false
@@ -1154,7 +1160,8 @@ private fun EarbudsStep(
                 icon = Icons.Rounded.ErrorOutline, tone = MaterialTheme.colorScheme.error,
                 title = "Can't Reach Your ${model.titleNoun}",
                 body = "Your ${model.noun} are connected, but another app may be using them. Close Sony Sound Connect if it's open, then try again.",
-                primary = "Try Again", onPrimary = { vm.refreshAll() },
+                primary = "Try Again",
+                onPrimary = { if (BuildConfig.TOOLS && demo) vm.setSimConnected(true) else vm.refreshAll() },
                 secondary = "Continue Anyway", onSecondary = onNext
             ) else Page(
                 icon = Icons.Rounded.CheckCircle,

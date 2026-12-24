@@ -18,7 +18,7 @@ import kotlin.coroutines.resume
  */
 @SuppressLint("MissingPermission")
 internal fun audioLinkUp(context: Context): Boolean {
-    if (SimMode.active(context)) return true
+    if (SimMode.active(context)) return SimMode.isConnected(context)
     val adapter = context.getSystemService(android.bluetooth.BluetoothManager::class.java)?.adapter ?: return false
     return try {
         if (!adapter.isEnabled) return false
@@ -57,7 +57,7 @@ internal suspend fun modelAudioLinkUp(
     model: EarbudModel,
     bonded: List<android.bluetooth.BluetoothDevice>? = null,
 ): Boolean = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-    if (SimMode.active(context)) return@withContext SimMode.model(context) == model
+    if (SimMode.active(context)) return@withContext SimMode.isConnected(context) && SimMode.model(context) == model
     val adapter = context.getSystemService(android.bluetooth.BluetoothManager::class.java)?.adapter ?: return@withContext false
     try {
         if (!adapter.isEnabled) return@withContext false
