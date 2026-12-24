@@ -144,6 +144,8 @@ class EarbudConnectionReceiver : BroadcastReceiver() {
             }
             if (matchedSaved != null) SavedDevices.activateMatching(app, address.ifBlank { null }, name)
             ClassicRepair.check(app, "LE Audio connected while set to Classic")
+            // Service Link / Quick Access is Classic-only.
+            ServiceLinkManager.disconnect(app, "LE Audio connected")
         }
 
         if (action == BluetoothDevice.ACTION_ACL_DISCONNECTED) {
@@ -183,6 +185,7 @@ class EarbudConnectionReceiver : BroadcastReceiver() {
             BatteryStore.markCaseFresh(app, deviceId = matchedSaved?.id)
             RefreshCoordinator.handleA2dpConnected(app, target)
             AutoPlay.onConnected(app)
+            ServiceLinkManager.sync(app)
         } else {
             launchDisconnectCheck(app, target, matchedSaved, deviceLabel, markA2dp = true)
         }
@@ -207,6 +210,7 @@ class EarbudConnectionReceiver : BroadcastReceiver() {
                 if (markA2dp) EarbudConnectionStateStore.markA2dp(app, A2dpConnectionState.DISCONNECTED, target)
                 val spot = launch { LastSeenStore.captureAtDisconnect(app, matchedSaved?.id) }
                 RefreshCoordinator.handleDeviceDisconnected(app, target)
+                ServiceLinkManager.disconnect(app, "headphones disconnected")
                 spot.join()
             } finally {
                 pendingResult.finish()

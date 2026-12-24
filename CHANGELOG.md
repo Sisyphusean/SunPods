@@ -2,12 +2,18 @@
 
 ## 3.7.1
 
-More reliable LE Audio switching and lower background battery use.
+Merry Christmas from SunPods! This update brings custom tap and button shortcuts, sharper 3D visuals, and a faster, more responsive app.
 
-**Fixes**
-- LE Audio switching now confirms both earbuds are paired and connected to avoid one-ear audio
-- Connection Mode updates live and adds a quick fix when only one earbud connects
-- Cut background wakeups from idle widgets, unchanged polls, and update checks
+**New**
+- Custom Double Tap and Triple Tap shortcuts under Controls on supported Sony earbuds and headphones
+- Tap to hear battery or time, switch Noise Control, toggle Speak-to-Chat or Multipoint, ring a lost phone, or open any app
+- Upgraded studio lighting, sharper Sony logos, and smoother setup animations across all supported models
+
+**Improved & Fixed**
+- Toggles and noise mode switches respond much faster and update live on screen
+- More reliable connections on older Sony headphones
+- Smoother switching between Classic Bluetooth and LE Audio so both earbuds stay connected
+- Better battery life in the background
 
 ## 3.7.0
 

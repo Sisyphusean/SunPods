@@ -43,8 +43,8 @@ internal object Updates {
     private const val SCHEDULE_HOURS = 24
     private val checkMutex = Mutex()
 
-    /** A published release: its version, its page, and the APK to install, if it has one. */
-    data class Release(val version: String, val url: String, val apk: String? = null, val notes: String? = null, val size: Long? = null)
+    /** A published release: its version, its page, and the APKs to install, if it has them. */
+    data class Release(val version: String, val url: String, val apk: String? = null, val notes: String? = null, val size: Long? = null, val helperApk: String? = null)
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -100,12 +100,17 @@ internal object Updates {
                         if (o.optBoolean("draft") || o.optBoolean("prerelease")) null to nextEtag
                         else {
                             val assets = o.optJSONArray("assets")
-                            val asset = (0 until (assets?.length() ?: 0)).map { assets!!.getJSONObject(it) }
-                                .firstOrNull { it.optString("name").endsWith(".apk", ignoreCase = true) }
-                            val apk = asset?.optString("browser_download_url")?.takeIf { it.startsWith("https://github.com/$REPO/releases/download/") }
+                            val apkList = (0 until (assets?.length() ?: 0)).map { assets!!.getJSONObject(it) }
+                                .filter { it.optString("name").endsWith(".apk", ignoreCase = true) }
+                            val asset = apkList.firstOrNull { !it.optString("name").contains("Notifications", ignoreCase = true) }
+                            val helperAsset = apkList.firstOrNull { it.optString("name").contains("Notifications", ignoreCase = true) }
+                            val prefix = "https://github.com/$REPO/releases/download/"
+                            val apk = asset?.optString("browser_download_url")?.takeIf { it.startsWith(prefix) }
+                            val helperApk = helperAsset?.optString("browser_download_url")?.takeIf { it.startsWith(prefix) }
                             Release(
                                 o.getString("tag_name").trimStart('v', 'V'), o.optString("html_url", RELEASES_PAGE), apk,
-                                o.optString("body").takeIf { it.isNotBlank() }, asset?.optLong("size")?.takeIf { it > 0 }
+                                o.optString("body").takeIf { it.isNotBlank() }, asset?.optLong("size")?.takeIf { it > 0 },
+                                helperApk
                             ) to nextEtag
                         }
                     }
@@ -146,6 +151,7 @@ internal object Updates {
             .putString("latest_version", release.version)
             .putString("latest_url", release.url)
             .putString("latest_apk", release.apk)
+            .putString("latest_helper_apk", release.helperApk)
             .putString("latest_notes", release.notes)
             .putLong("latest_size", release.size ?: 0L)
             .putString("etag", etag)
@@ -157,7 +163,8 @@ internal object Updates {
         val v = p.getString("latest_version", null) ?: return null
         return Release(
             v, p.getString("latest_url", RELEASES_PAGE) ?: RELEASES_PAGE, p.getString("latest_apk", null),
-            p.getString("latest_notes", null), p.getLong("latest_size", 0L).takeIf { it > 0 }
+            p.getString("latest_notes", null), p.getLong("latest_size", 0L).takeIf { it > 0 },
+            p.getString("latest_helper_apk", null)
         )
     }
 
@@ -190,6 +197,8 @@ internal object Updates {
         val clean = line?.replace("**", "")?.replace("`", "")?.substringBefore(" (")?.trim() ?: return null
         return clean.substringBefore(". ").trimEnd('.') .takeIf { it.isNotBlank() }?.let { "$it." }
     }
+
+    fun helperApkUrl(context: Context): String? = cachedRelease(prefs(context))?.helperApk
 
     /** Checks GitHub immediately on app launch (ETag cached and serialized with [checkIfDue]). */
     suspend fun checkOnLaunch(context: Context): Release? = runCheck(context, respectThrottle = false)
@@ -273,9 +282,9 @@ internal object SelfUpdate {
         }
     }
 
-    suspend fun download(context: Context, url: String, progress: (Float?) -> Unit): java.io.File = withContext(Dispatchers.IO) {
+    suspend fun download(context: Context, url: String, fileName: String = "SunPods-update.apk", progress: (Float?) -> Unit): java.io.File = withContext(Dispatchers.IO) {
         val dir = java.io.File(context.cacheDir, "updates").apply { mkdirs(); listFiles()?.forEach { it.delete() } }
-        val out = java.io.File(dir, "SunPods-update.apk")
+        val out = java.io.File(dir, fileName)
         var c = URL(url).openConnection() as HttpURLConnection
         c.instanceFollowRedirects = true
         c.connectTimeout = 15_000
@@ -305,31 +314,40 @@ internal object SelfUpdate {
 
     /** True when [apk] is SunPods, signed with the same key as this install, and newer. */
     @Suppress("DEPRECATION")
-    fun isGenuine(context: Context, apk: java.io.File): Boolean {
+    fun isGenuine(context: Context, apk: java.io.File): Boolean =
+        isGenuineFor(context, apk, context.packageName, requireNewer = true)
+
+    /** True when [apk] is the optional SunPods Notifications helper signed with the same key. */
+    fun isGenuineHelper(context: Context, apk: java.io.File): Boolean =
+        isGenuineFor(context, apk, NotificationBridge.HELPER_PACKAGE, requireNewer = false)
+
+    @Suppress("DEPRECATION")
+    private fun isGenuineFor(context: Context, apk: java.io.File, expectedPackage: String, requireNewer: Boolean): Boolean {
         val pm = context.packageManager
         val flags = PackageManager.GET_SIGNING_CERTIFICATES
         val incoming = pm.getPackageArchiveInfo(apk.path, flags) ?: return false
-        if (incoming.packageName != context.packageName) return false
+        if (incoming.packageName != expectedPackage) return false
         val current = pm.getPackageInfo(context.packageName, flags)
-        if (incoming.longVersionCode <= current.longVersionCode) return false
-        fun keys(info: android.content.pm.PackageInfo?): Set<String> =
-            info?.signingInfo?.apkContentsSigners.orEmpty().map {
-                java.security.MessageDigest.getInstance("SHA-256").digest(it.toByteArray()).joinToString("") { b -> "%02x".format(b) }
-            }.toSet()
-        val mine = keys(current)
-        return mine.isNotEmpty() && keys(incoming) == mine
+        if (requireNewer && incoming.longVersionCode <= current.longVersionCode) return false
+        val mine = NotificationBridge.signingDigests(current)
+        return mine.isNotEmpty() && NotificationBridge.signingDigests(incoming) == mine
     }
 
-    fun install(context: Context, apk: java.io.File) {
+    fun install(context: Context, apk: java.io.File) = installFor(context, apk, context.packageName, "SunPods.apk")
+
+    fun installHelper(context: Context, apk: java.io.File) =
+        installFor(context, apk, NotificationBridge.HELPER_PACKAGE, "SunPods-Notifications.apk")
+
+    private fun installFor(context: Context, apk: java.io.File, targetPackage: String, sessionEntry: String) {
         val installer = context.packageManager.packageInstaller
         val params = android.content.pm.PackageInstaller.SessionParams(android.content.pm.PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
-            setAppPackageName(context.packageName)
+            setAppPackageName(targetPackage)
             if (Build.VERSION.SDK_INT >= 31) setRequireUserAction(android.content.pm.PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
         }
         val id = installer.createSession(params)
         installer.openSession(id).use { session ->
             apk.inputStream().use { input ->
-                session.openWrite("SunPods.apk", 0, apk.length()).use { out ->
+                session.openWrite(sessionEntry, 0, apk.length()).use { out ->
                     input.copyTo(out)
                     session.fsync(out)
                 }

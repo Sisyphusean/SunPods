@@ -3,7 +3,6 @@ package com.peyi.sonypodsbattery
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.Notification
 import android.app.NotificationManager
-import android.content.ComponentName
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
@@ -12,7 +11,6 @@ import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.view.accessibility.AccessibilityManager
@@ -76,6 +74,7 @@ internal object SpokenNotificationStore {
                 .edit().putBoolean(KEY_ENABLED, on).apply()
         }
         if (!on) SpokenNotifications.shutdown()
+        NotificationBridge.syncConfigAsync(context)
         revision.update { it + 1 }
     }
 
@@ -107,21 +106,11 @@ internal object SpokenNotificationStore {
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .edit().putStringSet(KEY_PACKAGES, next).apply()
         }
+        NotificationBridge.syncConfigAsync(context)
         revision.update { it + 1 }
     }
 
-    fun isListenerGranted(context: Context): Boolean {
-        val flat = Settings.Secure.getString(
-            context.contentResolver,
-            "enabled_notification_listeners"
-        ).orEmpty()
-        if (flat.isBlank()) return false
-        return flat.split(':').any { token ->
-            val cn = ComponentName.unflattenFromString(token.trim())
-            cn?.packageName == context.packageName &&
-                cn.className == NotificationReaderService::class.java.name
-        }
-    }
+    fun isListenerGranted(context: Context): Boolean = NotificationBridge.isListenerGranted(context)
 }
 
 internal data class ChatMessageSnapshot(
@@ -349,6 +338,15 @@ internal class SpokenNotificationFilter {
     }
 }
 
+private const val MIN_SPEECH_TIMEOUT_MS = 10_000L
+private const val SPEECH_TIMEOUT_PER_CHAR_MS = 150L
+private const val MAX_SPEECH_TIMEOUT_MS = 120_000L
+
+/** Bounds how long an utterance can block the queue if the TTS engine never reports completion. */
+internal fun speechTimeoutMs(text: String): Long =
+    (MIN_SPEECH_TIMEOUT_MS + text.length.coerceAtLeast(0) * SPEECH_TIMEOUT_PER_CHAR_MS)
+        .coerceAtMost(MAX_SPEECH_TIMEOUT_MS)
+
 internal object SpokenNotificationSpeaker {
     private const val MAX_QUEUE = 5
     private const val IDLE_SHUTDOWN_MS = 60_000L
@@ -371,6 +369,7 @@ internal object SpokenNotificationSpeaker {
     private var active: Item? = null
     private var hasFocus = false
     private var seq = 0L
+    private var watchdogUtteranceId: String? = null
 
     val speechAttributes: AudioAttributes = AudioAttributes.Builder()
         .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
@@ -386,6 +385,8 @@ internal object SpokenNotificationSpeaker {
             .build()
 
     private val idleShutdown = Runnable { shutdown() }
+
+    private val utteranceWatchdog = Runnable { onUtteranceTimeout() }
 
     private val initTimeout = Runnable {
         val toShutdown: TextToSpeech?
@@ -466,6 +467,7 @@ internal object SpokenNotificationSpeaker {
             initializing = false
             queue.clear()
             active = null
+            watchdogUtteranceId = null
             ttsReady = false
             toStop = tts
             tts = null
@@ -478,6 +480,7 @@ internal object SpokenNotificationSpeaker {
         }
         main.removeCallbacks(idleShutdown)
         main.removeCallbacks(initTimeout)
+        main.removeCallbacks(utteranceWatchdog)
         if (cancelInit != null) main.removeCallbacks(cancelInit)
         toDropFocus?.abandonAudioFocusRequest(focusRequest)
         runCatching {
@@ -633,12 +636,40 @@ internal object SpokenNotificationSpeaker {
         val result = runCatching {
             engine.speak(item.text, TextToSpeech.QUEUE_FLUSH, null, item.utteranceId)
         }.getOrDefault(TextToSpeech.ERROR)
-        if (result == TextToSpeech.SUCCESS) return true
+        if (result == TextToSpeech.SUCCESS) {
+            scheduleUtteranceWatchdog(item)
+            return true
+        }
 
         synchronized(lock) {
             if (active?.utteranceId == item.utteranceId) active = null
         }
         return false
+    }
+
+    private fun scheduleUtteranceWatchdog(item: Item) {
+        synchronized(lock) {
+            watchdogUtteranceId = item.utteranceId
+        }
+        main.removeCallbacks(utteranceWatchdog)
+        main.postDelayed(utteranceWatchdog, speechTimeoutMs(item.text))
+    }
+
+    /** Recovers from a TTS engine that accepted an utterance but never reported done/error/stop. */
+    private fun onUtteranceTimeout() {
+        val toStop: TextToSpeech?
+        val ctx: Context?
+        synchronized(lock) {
+            val current = active ?: return
+            if (watchdogUtteranceId != current.utteranceId) return
+            active = null
+            watchdogUtteranceId = null
+            toStop = tts
+            ctx = appContext
+        }
+        runCatching { toStop?.stop() }
+        if (ctx != null) DiagnosticsStore.add(ctx, "Spoken notification: TTS timed out")
+        drainNext()
     }
 
     private fun canStillSpeak(context: Context, audio: AudioManager?): Boolean =
@@ -661,7 +692,10 @@ internal object SpokenNotificationSpeaker {
         val mine: Boolean
         synchronized(lock) {
             mine = active?.utteranceId == utteranceId
-            if (mine) active = null
+            if (mine) {
+                active = null
+                if (watchdogUtteranceId == utteranceId) watchdogUtteranceId = null
+            }
         }
         if (mine) drainNext()
     }

@@ -2,6 +2,7 @@ package com.peyi.sonypodsbattery
 
 import android.bluetooth.BluetoothDevice
 import android.content.Context
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -91,8 +92,9 @@ object RefreshCoordinator {
         context: Context,
         label: String,
         bothEarbuds: Boolean = false,
+        interactive: Boolean = !label.equals("Read settings", ignoreCase = true),
         action: (SonyBatteryClient.SonySession) -> T
-    ): Result<T> = SonyCommandCoordinator.awaitCustom(context, label, bothEarbuds, action)
+    ): Result<T> = SonyCommandCoordinator.awaitCustom(context, label, bothEarbuds, interactive, action)
 
     suspend fun awaitRefresh(
         context: Context,
@@ -116,7 +118,7 @@ object RefreshCoordinator {
     )
 }
 
-private sealed interface SonyCommand {
+private sealed interface SonyCommand : PrioritizedCommand {
     data class Refresh(
         val context: Context,
         val device: BluetoothDevice?,
@@ -127,7 +129,11 @@ private sealed interface SonyCommand {
         val automatic: Boolean = false,
         val a2dpTriggered: Boolean = false,
         val automaticGeneration: Long = 0L
-    ) : SonyCommand
+    ) : SonyCommand {
+        override val kind: CommandKind get() = CommandKind.REFRESH
+        override val priority: CommandPriority
+            get() = refreshCommandPriority(automatic, postInteraction)
+    }
 
     data class SetMode(
         val context: Context,
@@ -136,21 +142,30 @@ private sealed interface SonyCommand {
         val focusOnVoice: Boolean,
         val requestedAtMillis: Long,
         val completion: CompletableDeferred<BatteryState>
-    ) : SonyCommand
+    ) : SonyCommand {
+        override val kind: CommandKind get() = CommandKind.SET_MODE
+        override val priority: CommandPriority get() = CommandPriority.INTERACTIVE
+    }
 
     data class SetAmbientLevel(
         val context: Context,
         val ambientLevel: Int,
         val focusOnVoice: Boolean,
         val requestedAtMillis: Long
-    ) : SonyCommand
+    ) : SonyCommand {
+        override val kind: CommandKind get() = CommandKind.SET_AMBIENT_LEVEL
+        override val priority: CommandPriority get() = CommandPriority.INTERACTIVE
+    }
 
     data class Reconnect(
         val context: Context,
         val device: BluetoothDevice,
         val attempt: Int,
         val generation: Long
-    ) : SonyCommand
+    ) : SonyCommand {
+        override val kind: CommandKind get() = CommandKind.RECONNECT
+        override val priority: CommandPriority get() = CommandPriority.BACKGROUND
+    }
 
     class Custom(
         val context: Context,
@@ -158,8 +173,14 @@ private sealed interface SonyCommand {
         val action: (SonyBatteryClient.SonySession) -> Any?,
         val completion: CompletableDeferred<Result<Any?>>,
         /** A setting change: in LE Audio mode it goes to both earbuds. */
-        val bothEarbuds: Boolean = false
-    ) : SonyCommand
+        val bothEarbuds: Boolean = false,
+        /** User-initiated session actions jump ahead of background refreshes and reads. */
+        val interactive: Boolean = !label.equals("Read settings", ignoreCase = true)
+    ) : SonyCommand {
+        override val kind: CommandKind get() = CommandKind.CUSTOM
+        override val priority: CommandPriority
+            get() = customCommandPriority(label, interactive)
+    }
 
 }
 
@@ -313,6 +334,7 @@ private object SonyCommandCoordinator {
         BatteryStore.clearBatteryValues(context)
         BatteryPollingService.stop(context)
         SpokenNotifications.stopSpeaking()
+        ServiceLinkManager.disconnect(context, "headphones disconnected")
     }
 
     fun closeSessionForServiceStop(context: Context) {
@@ -370,86 +392,90 @@ private object SonyCommandCoordinator {
         if (workerStarted) return
         workerStarted = true
         scope.launch {
-            var deferredCommand: SonyCommand? = null
-            while (isActive) {
-                val first = deferredCommand ?: commands.receive()
-                deferredCommand = null
-                if (first is SonyCommand.Refresh) {
-                    val batch = coalesceRefresh(first)
-                    deferredCommand = batch.deferredCommand
-                    if (batch.primary.postInteraction || batch.waiters.any { it.postInteraction }) {
-                        postInteractionRefreshQueued = false
+            val pending = mutableListOf<SonyCommand>()
+            try {
+                while (isActive) {
+                    if (pending.isEmpty()) {
+                        pending += commands.receive()
                     }
-                    if (batch.primary.a2dpTriggered || batch.waiters.any { it.a2dpTriggered }) {
-                        a2dpRefreshQueued = false
+                    while (true) {
+                        val next = commands.tryReceive().getOrNull() ?: break
+                        pending += next
                     }
-                    executeRefresh(batch.primary).also { state ->
-                        batch.primary.completion.complete(state)
-                        batch.waiters.forEach { waiter ->
-                            waiter.completion.complete(state)
-                            waiter.onComplete?.invoke()
+                    val batch = pickNextCommand(pending) ?: continue
+                    try {
+                        when (val selected = batch.selected) {
+                            is SonyCommand.Refresh -> {
+                                val requests = listOf(selected) + batch.superseded.filterIsInstance<SonyCommand.Refresh>()
+                                val merged = mergeRefreshBatch(requests)
+                                if (merged.primary.postInteraction || merged.waiters.any { it.postInteraction }) {
+                                    postInteractionRefreshQueued = false
+                                }
+                                if (merged.primary.a2dpTriggered || merged.waiters.any { it.a2dpTriggered }) {
+                                    a2dpRefreshQueued = false
+                                }
+                                val state = executeRefresh(merged.primary)
+                                merged.primary.completion.complete(state)
+                                merged.waiters.forEach { waiter ->
+                                    waiter.completion.complete(state)
+                                    waiter.onComplete?.invoke()
+                                }
+                            }
+                            is SonyCommand.SetMode -> {
+                                val state = executeSetMode(selected)
+                                selected.completion.complete(state)
+                                batch.superseded.filterIsInstance<SonyCommand.SetMode>().forEach { waiter ->
+                                    waiter.completion.complete(state)
+                                }
+                            }
+                            is SonyCommand.SetAmbientLevel -> {
+                                executeAmbientLevel(selected)
+                            }
+                            else -> execute(selected)
+                        }
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (e: Exception) {
+                        when (val selected = batch.selected) {
+                            is SonyCommand.Refresh -> {
+                                val requests = listOf(selected) + batch.superseded.filterIsInstance<SonyCommand.Refresh>()
+                                val fallback = BatteryStore.load(selected.context)
+                                requests.forEach { req ->
+                                    if (req.completion.complete(fallback)) req.onComplete?.invoke()
+                                }
+                                DiagnosticsStore.add(selected.context, "Coordinator refresh failed: ${e.javaClass.simpleName}: ${e.message}")
+                            }
+                            is SonyCommand.SetMode -> {
+                                val fallback = BatteryStore.load(selected.context)
+                                selected.completion.complete(fallback)
+                                batch.superseded.filterIsInstance<SonyCommand.SetMode>().forEach { waiter ->
+                                    waiter.completion.complete(fallback)
+                                }
+                                DiagnosticsStore.add(selected.context, "Coordinator setMode failed: ${e.javaClass.simpleName}: ${e.message}")
+                            }
+                            is SonyCommand.Custom -> {
+                                selected.completion.complete(Result.failure(e))
+                                DiagnosticsStore.add(selected.context, "Coordinator custom failed: ${e.javaClass.simpleName}: ${e.message}")
+                            }
+                            else -> Unit
                         }
                     }
-                    continue
                 }
-                val command = if (first is SonyCommand.SetAmbientLevel) {
-                    val coalesced = coalesceAmbient(first)
-                    deferredCommand = coalesced.deferredCommand
-                    coalesced.command
-                } else {
-                    first
+            } finally {
+                synchronized(this@SonyCommandCoordinator) {
+                    workerStarted = false
                 }
-                execute(command)
-            }
-        }
-    }
-
-    private data class AmbientCoalesced(
-        val command: SonyCommand.SetAmbientLevel,
-        val deferredCommand: SonyCommand?
-    )
-
-    private fun coalesceAmbient(first: SonyCommand.SetAmbientLevel): AmbientCoalesced {
-        var latest = first
-        while (true) {
-            val next = commands.tryReceive().getOrNull() ?: return AmbientCoalesced(latest, null)
-            if (next is SonyCommand.SetAmbientLevel) {
-                latest = next
-            } else {
-                return AmbientCoalesced(latest, next)
             }
         }
     }
 
     private data class RefreshBatch(
         val primary: SonyCommand.Refresh,
-        val waiters: List<SonyCommand.Refresh>,
-        val deferredCommand: SonyCommand?
+        val waiters: List<SonyCommand.Refresh>
     )
 
-    private fun coalesceRefresh(first: SonyCommand.Refresh): RefreshBatch {
-        val requests = mutableListOf(first)
-        while (true) {
-            val next = commands.tryReceive().getOrNull()
-                ?: break
-            if (next is SonyCommand.Refresh) {
-                requests += next
-            } else {
-                val primaryRequest = requests.firstOrNull { !it.automatic } ?: first
-                val primary = primaryRequest.copy(
-                    context = first.context,
-                    device = requests.firstNotNullOfOrNull { it.device },
-                    startPolling = requests.any { it.startPolling },
-                    completion = first.completion,
-                    onComplete = first.onComplete,
-                    postInteraction = requests.all { it.postInteraction },
-                    automatic = requests.all { it.automatic },
-                    a2dpTriggered = requests.any { it.a2dpTriggered },
-                    automaticGeneration = primaryRequest.automaticGeneration
-                )
-                return RefreshBatch(primary, requests.drop(1), next)
-            }
-        }
+    private fun mergeRefreshBatch(requests: List<SonyCommand.Refresh>): RefreshBatch {
+        val first = requests.first()
         val primaryRequest = requests.firstOrNull { !it.automatic } ?: first
         val primary = primaryRequest.copy(
             context = first.context,
@@ -460,9 +486,9 @@ private object SonyCommandCoordinator {
             postInteraction = requests.all { it.postInteraction },
             automatic = requests.all { it.automatic },
             a2dpTriggered = requests.any { it.a2dpTriggered },
-            automaticGeneration = primaryRequest.automaticGeneration
+            automaticGeneration = requests.maxOf { it.automaticGeneration }
         )
-        return RefreshBatch(primary, requests.drop(1), null)
+        return RefreshBatch(primary, requests.drop(1))
     }
 
     @Synchronized
@@ -602,10 +628,20 @@ private object SonyCommandCoordinator {
         context: Context,
         label: String,
         bothEarbuds: Boolean,
+        interactive: Boolean,
         action: (SonyBatteryClient.SonySession) -> T
     ): Result<T> {
         val completion = CompletableDeferred<Result<Any?>>()
-        commands.send(SonyCommand.Custom(context.applicationContext, label, { action(it) }, completion, bothEarbuds))
+        commands.send(
+            SonyCommand.Custom(
+                context = context.applicationContext,
+                label = label,
+                action = { action(it) },
+                completion = completion,
+                bothEarbuds = bothEarbuds,
+                interactive = interactive
+            )
+        )
         startWorker()
         return completion.await().map { it as T }
     }
@@ -956,6 +992,98 @@ private object SonyCommandCoordinator {
     @Synchronized
     private fun currentAutomaticWorkGeneration(): Long = automaticWorkGeneration
 }
+
+internal enum class CommandPriority(val rank: Int) {
+    INTERACTIVE(0),
+    MANUAL_REFRESH(1),
+    BACKGROUND(2)
+}
+
+internal enum class CommandKind {
+    REFRESH,
+    SET_MODE,
+    SET_AMBIENT_LEVEL,
+    CUSTOM,
+    RECONNECT
+}
+
+internal interface PrioritizedCommand {
+    val kind: CommandKind
+    val priority: CommandPriority
+}
+
+internal data class CommandBatch<T : PrioritizedCommand>(
+    val selected: T,
+    val superseded: List<T> = emptyList()
+)
+
+internal fun <T : PrioritizedCommand> pickNextCommand(pending: MutableList<T>): CommandBatch<T>? {
+    if (pending.isEmpty()) return null
+    var bestIndex = 0
+    var bestRank = pending[0].priority.rank
+    for (i in 1 until pending.size) {
+        val rank = pending[i].priority.rank
+        if (rank < bestRank) {
+            bestRank = rank
+            bestIndex = i
+            if (bestRank == 0) break
+        }
+    }
+    val first = pending.removeAt(bestIndex)
+    return when (first.kind) {
+        CommandKind.SET_MODE -> coalesceInteractiveRun(first, CommandKind.SET_MODE, pending)
+        CommandKind.SET_AMBIENT_LEVEL -> coalesceInteractiveRun(first, CommandKind.SET_AMBIENT_LEVEL, pending)
+        CommandKind.REFRESH -> coalesceRefreshes(first, pending)
+        CommandKind.CUSTOM, CommandKind.RECONNECT -> CommandBatch(first)
+    }
+}
+
+private fun <T : PrioritizedCommand> coalesceInteractiveRun(
+    first: T,
+    kind: CommandKind,
+    pending: MutableList<T>
+): CommandBatch<T> {
+    val matches = mutableListOf(first)
+    val iterator = pending.iterator()
+    while (iterator.hasNext()) {
+        val next = iterator.next()
+        if (next.priority != CommandPriority.INTERACTIVE) continue
+        if (next.kind == kind) {
+            matches += next
+            iterator.remove()
+        } else {
+            // Stop at a different interactive command to preserve relative ordering.
+            break
+        }
+    }
+    return CommandBatch(selected = matches.last(), superseded = matches.dropLast(1))
+}
+
+private fun <T : PrioritizedCommand> coalesceRefreshes(
+    first: T,
+    pending: MutableList<T>
+): CommandBatch<T> {
+    val waiters = mutableListOf<T>()
+    val iterator = pending.iterator()
+    while (iterator.hasNext()) {
+        val next = iterator.next()
+        if (next.kind == CommandKind.REFRESH) {
+            waiters += next
+            iterator.remove()
+        }
+    }
+    return CommandBatch(selected = first, superseded = waiters)
+}
+
+internal fun customCommandPriority(label: String, interactive: Boolean = true): CommandPriority =
+    if (interactive && !label.equals("Read settings", ignoreCase = true)) {
+        CommandPriority.INTERACTIVE
+    } else {
+        CommandPriority.BACKGROUND
+    }
+
+internal fun refreshCommandPriority(automatic: Boolean, postInteraction: Boolean): CommandPriority =
+    if (!automatic && !postInteraction) CommandPriority.MANUAL_REFRESH else CommandPriority.BACKGROUND
 
 internal fun shouldRedrawWidget(
     previous: BatteryState,

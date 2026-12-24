@@ -7,6 +7,9 @@
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_SCAN"
+        android:usesPermissionFlags="neverForLocation" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
@@ -23,6 +26,11 @@
     <!-- Only for the call mic test, while it runs. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- Signature permission for the optional SunPods Notifications helper app. -->
+    <permission
+        android:name="com.peyi.sonypodsbattery.permission.NOTIFICATION_BRIDGE"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="com.peyi.sonypodsbattery.permission.NOTIFICATION_BRIDGE" />
     <!-- Pairing from setup uses Android's own device picker; phones without it pair in Settings. -->
     <uses-feature android:name="android.software.companion_device_setup" android:required="false" />
 
@@ -34,7 +42,7 @@
         <package android:name="com.google.android.apps.adm" />
     </queries>
 
-    <!-- To query system TTS engine and launchable user apps (for Spoken notifications). -->
+    <!-- To query system TTS engine and launchable user apps (for Spoken notifications and Quick Access). -->
     <queries>
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
@@ -48,6 +56,7 @@
     <!-- To tell whether Shizuku is installed and open it, for LE Audio pairing. -->
     <queries>
         <package android:name="moe.shizuku.privileged.api" />
+        <package android:name="com.peyi.sonypodsbattery.notifier" />
     </queries>
 
     <application
@@ -147,15 +156,16 @@
             android:name=".BatteryPollingService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
-        <service
-            android:name=".NotificationReaderService"
+        <receiver
+            android:name=".NotificationBridgeReceiver"
             android:exported="true"
-            android:label="@string/app_name"
-            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            android:permission="com.peyi.sonypodsbattery.permission.NOTIFICATION_BRIDGE">
             <intent-filter>
-                <action android:name="android.service.notification.NotificationListenerService" />
+                <action android:name="com.peyi.sonypodsbattery.action.NOTIFICATION_POSTED" />
+                <action android:name="com.peyi.sonypodsbattery.action.NOTIFICATION_REMOVED" />
+                <action android:name="com.peyi.sonypodsbattery.action.NOTIFICATION_DISCONNECTED" />
             </intent-filter>
-        </service>
+        </receiver>
         <receiver android:name=".InstallResultReceiver" android:exported="false" />
     </application>
 </manifest>

@@ -1,96 +1,162 @@
-import * as THREE from "three";
-import { HEADPHONE_DIMENSIONS, clampUnitRange } from "./dimensions.js";
-import { buildLoftedGeometry, evalSuperellipse } from "./geometryUtils.js";
+import * as THREE from '../lib/three.module.min.js';
+import {
+  buildLoftedGeometry,
+  clampUnitRange,
+  evalSuperellipse,
+  weldPolarSeamNormals,
+} from "./geometryUtils.js";
 import { createEarcupAssembly } from "./earcup.js";
 
-function createUpperStemGeometry(sideSign) {
-  const heightSegments = 16;
-  const radialSegments = 28;
-  const baseRadiusX = HEADPHONE_DIMENSIONS.sliderRadius * HEADPHONE_DIMENSIONS.sliderScaleX;
-  const baseRadiusZ = HEADPHONE_DIMENSIONS.sliderRadius * HEADPHONE_DIMENSIONS.sliderScaleZ;
-  const cutSlope = Math.tan(HEADPHONE_DIMENSIONS.hingeCutTiltRadians);
+function createUpperStemGeometry(sideSign, dims) {
+  const heightSegments = 14;
+  const radialSegments = 40;
+  const baseRadiusX = dims.sliderRadius * dims.sliderScaleX;
+  const baseRadiusZ = dims.sliderRadius * dims.sliderScaleZ;
+  const cutSlope = Math.tan(dims.hingeCutTiltRadians);
 
-  return buildLoftedGeometry({
+  const geom = buildLoftedGeometry({
     ringCount: heightSegments,
     segmentCount: radialSegments,
     fillVertex(_r, _s, uCoord, vCoord, positions, uvs) {
-      const thetaRadians = uCoord * Math.PI * 2;
-      const pt = evalSuperellipse(Math.cos(thetaRadians), Math.sin(thetaRadians), baseRadiusX, baseRadiusZ, 2 / 2.6);
-      // Slanted diagonal scarf cut at bottom of upper stem.
-      const cutY = -0.072 - sideSign * pt.x * cutSlope * 0.85;
-      const localY = THREE.MathUtils.lerp(0.012, cutY, vCoord);
-      positions.push(pt.x, localY, pt.y);
+      const theta = uCoord * Math.PI * 2;
+      const pt = evalSuperellipse(Math.cos(theta), Math.sin(theta), baseRadiusX, baseRadiusZ, 2 / 2.6);
+      const cutY = -(dims.sliderBaseExposedLength - 0.0094) - sideSign * pt.x * cutSlope * 0.85;
+      positions.push(pt.x, THREE.MathUtils.lerp(0.012, cutY, vCoord), pt.y);
       uvs.push(uCoord, vCoord);
     },
   });
+  weldPolarSeamNormals(geom, heightSegments, radialSegments);
+  return geom;
 }
 
-function createScarfCollarGeometry(sideSign) {
-  const rX = HEADPHONE_DIMENSIONS.sliderRadius * HEADPHONE_DIMENSIONS.sliderScaleX * 1.04;
-  const rZ = HEADPHONE_DIMENSIONS.sliderRadius * HEADPHONE_DIMENSIONS.sliderScaleZ * 1.04;
-  const cutSlope = Math.tan(HEADPHONE_DIMENSIONS.hingeCutTiltRadians);
-
-  return buildLoftedGeometry({
-    ringCount: 4,
-    segmentCount: 32,
+function createScarfGrooveGeometry(sideSign, dims, offsetY, bandHeight = 0.0018, insetScale = 0.985) {
+  const rX = dims.sliderRadius * dims.sliderScaleX * insetScale;
+  const rZ = dims.sliderRadius * dims.sliderScaleZ * insetScale;
+  const cutSlope = Math.tan(dims.hingeCutTiltRadians);
+  const segs = 40;
+  const geom = buildLoftedGeometry({
+    ringCount: 2,
+    segmentCount: segs,
+    flipWinding: true,
     fillVertex(_r, _s, uCoord, vCoord, positions, uvs) {
       const theta = uCoord * Math.PI * 2;
       const pt = evalSuperellipse(Math.cos(theta), Math.sin(theta), rX, rZ, 2 / 2.6);
-      const bandOffset = (vCoord - 0.5) * 0.014;
-      const localY = -sideSign * pt.x * cutSlope * 0.85 + bandOffset;
-      positions.push(pt.x, localY, pt.y);
+      positions.push(pt.x, -sideSign * pt.x * cutSlope * 0.85 + offsetY + (vCoord - 0.5) * bandHeight, pt.y);
       uvs.push(uCoord, vCoord);
     },
   });
+  weldPolarSeamNormals(geom, 2, segs);
+  return geom;
 }
 
-function createLowerHingeStemGeometry(sideSign) {
-  const tongueLength = HEADPHONE_DIMENSIONS.yokeTongueLength;
-  const widthZ = HEADPHONE_DIMENSIONS.yokeTongueWidthZ;
-  const thicknessX = HEADPHONE_DIMENSIONS.yokeTongueThicknessX;
-  const rX = HEADPHONE_DIMENSIONS.sliderRadius * HEADPHONE_DIMENSIONS.sliderScaleX;
-  const rZ = HEADPHONE_DIMENSIONS.sliderRadius * HEADPHONE_DIMENSIONS.sliderScaleZ;
-  const cutSlope = Math.tan(HEADPHONE_DIMENSIONS.hingeCutTiltRadians);
-
-  return buildLoftedGeometry({
-    ringCount: 24,
-    segmentCount: 32,
-    fillVertex(_hIdx, _aIdx, uCoord, vCoord, positions, uvs) {
+/**
+ * 360-degree diagonal brushed stainless scarf-joint collar with fixed outward winding.
+ */
+function createScarfCollarGeometry(sideSign, dims) {
+  const rX = dims.sliderRadius * dims.sliderScaleX * 1.012;
+  const rZ = dims.sliderRadius * dims.sliderScaleZ * 1.012;
+  const cutSlope = Math.tan(dims.hingeCutTiltRadians);
+  const segs = 56;
+  const profile = [
+    { dy: -0.0090, s: 0.985 },
+    { dy: -0.0078, s: 1.000 },
+    { dy: 0.0, s: 1.008 },
+    { dy: 0.0078, s: 1.000 },
+    { dy: 0.0090, s: 0.985 },
+  ];
+  const geom = buildLoftedGeometry({
+    ringCount: profile.length - 1,
+    segmentCount: segs,
+    flipWinding: true,
+    fillVertex(rIdx, _s, uCoord, vCoord, positions, uvs) {
       const theta = uCoord * Math.PI * 2;
-      const capsuleWeight = Math.min(1, vCoord / 0.30);
-      const smoothCapsule = capsuleWeight * capsuleWeight * (3 - 2 * capsuleWeight);
-      const tipRoundFactor =
-        vCoord > 0.88 ? Math.sqrt(Math.max(0, 1 - Math.pow((vCoord - 0.88) / 0.12, 2))) : 1;
+      const p = profile[rIdx];
+      const pt = evalSuperellipse(Math.cos(theta), Math.sin(theta), rX * p.s, rZ * p.s, 2 / 2.6);
+      positions.push(pt.x, -sideSign * pt.x * cutSlope * 0.85 + p.dy, pt.y);
+      uvs.push(uCoord * 2.0, vCoord);
+    },
+  });
+  weldPolarSeamNormals(geom, profile.length - 1, segs);
+  return geom;
+}
 
-      const halfX = THREE.MathUtils.lerp(rX, thicknessX / 2, smoothCapsule) * tipRoundFactor;
-      const halfZ = THREE.MathUtils.lerp(rZ, widthZ / 2, smoothCapsule) * tipRoundFactor;
-      const pt = evalSuperellipse(Math.cos(theta), Math.sin(theta), halfX, halfZ, 2 / 2.6);
-      const topScarfY = 0.010 - sideSign * pt.x * cutSlope * 0.85;
-      const bottomTipY = -tongueLength;
-      const localY = THREE.MathUtils.lerp(topScarfY, bottomTipY, vCoord);
-      positions.push(pt.x, localY, pt.y);
+function evalLowerTonguePoint(theta, vCoord, sideSign, dims) {
+  const rX = dims.sliderRadius * dims.sliderScaleX;
+  const rZ = dims.sliderRadius * dims.sliderScaleZ;
+  const capsuleWeight = Math.min(1, vCoord / 0.30);
+  const smoothCapsule = capsuleWeight * capsuleWeight * (3 - 2 * capsuleWeight);
+  const tipRoundFactor = vCoord > 0.88 ? Math.sqrt(Math.max(0, 1 - Math.pow((vCoord - 0.88) / 0.12, 2))) : 1;
+  const halfX = THREE.MathUtils.lerp(rX, dims.yokeTongueThicknessX / 2, smoothCapsule) * tipRoundFactor;
+  const halfZ = THREE.MathUtils.lerp(rZ, dims.yokeTongueWidthZ / 2, smoothCapsule) * tipRoundFactor;
+  const pt = evalSuperellipse(Math.cos(theta), Math.sin(theta), halfX, halfZ, 2 / 2.6);
+  const topScarfY = -0.0094 - sideSign * pt.x * Math.tan(dims.hingeCutTiltRadians) * 0.85;
+  return { x: pt.x, y: THREE.MathUtils.lerp(topScarfY, -dims.yokeTongueLength, vCoord), z: pt.y };
+}
+
+function createLowerHingeStemGeometry(sideSign, dims) {
+  const radialSegs = 40;
+  const geom = buildLoftedGeometry({
+    ringCount: 24,
+    segmentCount: radialSegs,
+    fillVertex(_hIdx, _aIdx, uCoord, vCoord, positions, uvs) {
+      const p = evalLowerTonguePoint(uCoord * Math.PI * 2, vCoord, sideSign, dims);
+      positions.push(p.x, p.y, p.z);
       uvs.push(uCoord, vCoord);
     },
   });
+  weldPolarSeamNormals(geom, 24, radialSegs);
+  return geom;
 }
 
-function createVerticalSonyWordmark(sideSign, materials) {
-  const logoGeometry = new THREE.PlaneGeometry(0.044, 0.126);
-  logoGeometry.rotateY(sideSign * (Math.PI / 2));
-  const logoMaterial =
-    sideSign > 0 ? materials.leftWordmarkMaterial : materials.rightWordmarkMaterial;
-  const logoMesh = new THREE.Mesh(logoGeometry, logoMaterial);
+function createConformedSonyWordmark(sideSign, materials, dims) {
+  const vStart = 0.20;
+  const vEnd = 0.54;
+  const thetaSpread = 0.44;
+  const centerTheta = sideSign > 0 ? 0.0 : Math.PI;
+  const radialOffset = 0.0011;
+  const segU = 10;
+  const segV = 14;
+  const positions = [];
+  const uvs = [];
+  const indices = [];
 
-  logoMesh.position.set(
-    sideSign * (HEADPHONE_DIMENSIONS.yokeTongueThicknessX / 2 + 0.0024),
-    -HEADPHONE_DIMENSIONS.yokeTongueLength * 0.31,
-    0,
-  );
+  for (let iv = 0; iv <= segV; iv += 1) {
+    const vFrac = iv / segV;
+    const vCoord = THREE.MathUtils.lerp(vEnd, vStart, vFrac);
+    for (let iu = 0; iu <= segU; iu += 1) {
+      const uFrac = iu / segU;
+      const theta = centerTheta + (0.5 - uFrac) * 2.0 * thetaSpread;
+      const p = evalLowerTonguePoint(theta, vCoord, sideSign, dims);
+      const nLen = Math.hypot(p.x, p.z) || 1;
+      const ox = THREE.MathUtils.lerp(p.x / nLen, sideSign, 0.55);
+      const oz = THREE.MathUtils.lerp(p.z / nLen, 0, 0.55);
+      const oLen = Math.hypot(ox, oz) || 1;
+      positions.push(p.x + (ox / oLen) * radialOffset, p.y, p.z + (oz / oLen) * radialOffset);
+      uvs.push(uFrac, vFrac);
+    }
+  }
+  const stride = segU + 1;
+  for (let iv = 0; iv < segV; iv += 1) {
+    for (let iu = 0; iu < segU; iu += 1) {
+      const a = iv * stride + iu;
+      const b = (iv + 1) * stride + iu;
+      const c = (iv + 1) * stride + iu + 1;
+      const d = iv * stride + iu + 1;
+      indices.push(a, d, b, b, d, c);
+    }
+  }
+  const geom = new THREE.BufferGeometry();
+  geom.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geom.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  geom.setIndex(indices);
+  geom.computeVertexNormals();
+
+  const logoMesh = new THREE.Mesh(geom, sideSign > 0 ? materials.leftWordmarkMaterial : materials.rightWordmarkMaterial);
   logoMesh.name = "sonyWordmark";
   return logoMesh;
 }
 
-export function createSideAssembly(sideSign, tipAnchor, materials) {
+export function createSideAssembly(sideSign, tipAnchor, materials, dims) {
   const sideLabel = sideSign > 0 ? "left" : "right";
   const sideAssembly = new THREE.Group();
   sideAssembly.name = `${sideLabel}SideAssembly`;
@@ -100,77 +166,112 @@ export function createSideAssembly(sideSign, tipAnchor, materials) {
     sideAssembly.position.copy(nextTipAnchor.position);
     sideAssembly.quaternion.setFromUnitVectors(defaultDownwardAxis, nextTipAnchor.downwardTangent);
   }
-
   updateTipAnchor(tipAnchor);
 
   const sliderTrackGroup = new THREE.Group();
   sliderTrackGroup.name = `${sideLabel}SliderTrack`;
   sideAssembly.add(sliderTrackGroup);
 
-  const sliderArmGeometry = new THREE.CylinderGeometry(
-    HEADPHONE_DIMENSIONS.sliderRadius,
-    HEADPHONE_DIMENSIONS.sliderRadius,
-    1,
-    32,
-  );
-  sliderArmGeometry.scale(HEADPHONE_DIMENSIONS.sliderScaleX, 1, HEADPHONE_DIMENSIONS.sliderScaleZ);
-  const sliderArm = new THREE.Mesh(sliderArmGeometry, materials.sliderStemMaterial);
+  const sliderArmGeo = new THREE.CylinderGeometry(dims.sliderRadius, dims.sliderRadius, 1, 32);
+  sliderArmGeo.scale(dims.sliderScaleX, 1, dims.sliderScaleZ);
+  const sliderArm = new THREE.Mesh(sliderArmGeo, materials.sliderBrushedMaterial);
   sliderArm.name = "sliderArm";
   sideAssembly.add(sliderArm);
 
-  const upperStemMesh = new THREE.Mesh(createUpperStemGeometry(sideSign), materials.sliderStemMaterial);
-  upperStemMesh.name = `${sideLabel}UpperStem`;
+  const upperStemMesh = new THREE.Mesh(createUpperStemGeometry(sideSign, dims), materials.sliderBrushedMaterial);
   sliderTrackGroup.add(upperStemMesh);
 
   const foldPivot = new THREE.Group();
   foldPivot.name = "foldPivot";
-  foldPivot.position.y = -HEADPHONE_DIMENSIONS.sliderBaseExposedLength;
+  foldPivot.position.y = -dims.sliderBaseExposedLength;
 
   const swivelPivot = new THREE.Group();
   swivelPivot.name = "swivelPivot";
-
   const tiltPivot = new THREE.Group();
   tiltPivot.name = "tiltPivot";
 
-  // Exposed diagonal metallic scarf collar sits right inside the folding break.
-  const scarfCollarMesh = new THREE.Mesh(createScarfCollarGeometry(sideSign), materials.scarfCollarMaterial);
+  const upperGrooveMesh = new THREE.Mesh(createScarfGrooveGeometry(sideSign, dims, 0.00915, 0.0026, 0.994), materials.scarfGrooveMaterial);
+  const lowerGrooveMesh = new THREE.Mesh(createScarfGrooveGeometry(sideSign, dims, -0.00915, 0.0026, 0.994), materials.scarfGrooveMaterial);
+  const scarfCollarMesh = new THREE.Mesh(createScarfCollarGeometry(sideSign, dims), materials.scarfCollarBrushedMaterial);
   scarfCollarMesh.name = "scarfHingeCollar";
 
-  const swivelKnuckleGeometry = new THREE.SphereGeometry(HEADPHONE_DIMENSIONS.sliderRadius, 24, 16);
-  swivelKnuckleGeometry.scale(HEADPHONE_DIMENSIONS.sliderScaleX, 0.9, HEADPHONE_DIMENSIONS.sliderScaleZ);
-  const swivelKnuckleMesh = new THREE.Mesh(swivelKnuckleGeometry, materials.scarfCollarMaterial);
-  swivelKnuckleMesh.name = "swivelKnuckle";
+  const swivelKnuckleGeo = new THREE.SphereGeometry(dims.sliderRadius * 0.72, 22, 14);
+  swivelKnuckleGeo.scale(dims.sliderScaleX, 0.82, dims.sliderScaleZ);
+  const swivelKnuckleMesh = new THREE.Mesh(swivelKnuckleGeo, materials.scarfGrooveMaterial);
+  const yokeTongue = new THREE.Mesh(createLowerHingeStemGeometry(sideSign, dims), materials.sliderBrushedMaterial);
 
-  const yokeTongue = new THREE.Mesh(createLowerHingeStemGeometry(sideSign), materials.sliderStemMaterial);
-  yokeTongue.name = "yokeTongue";
+  const slotCollarGeom = buildLoftedGeometry({
+    ringCount: 10,
+    segmentCount: 32,
+    fillVertex(_r, _s, uCoord, vCoord, positions, uvs) {
+      const t = THREE.MathUtils.lerp(0.62, 1.0, vCoord);
+      const p = evalLowerTonguePoint(uCoord * Math.PI * 2, t, sideSign, dims);
+      positions.push(p.x * 1.12 - sideSign * 0.0095, p.y - 0.004 * vCoord, p.z * 1.18);
+      uvs.push(uCoord, vCoord);
+    },
+  });
+  weldPolarSeamNormals(slotCollarGeom, 10, 32);
+  const slotCollarMesh = new THREE.Mesh(slotCollarGeom, materials.yokeSlotCavityMaterial);
 
-  const sonyWordmarkMesh = createVerticalSonyWordmark(sideSign, materials);
+  const lipRingSpecs = [
+    { t: 0.72, scaleX: 1.09, scaleZ: 1.15, radOff: 0.0, ao: 0.42 },
+    { t: 0.66, scaleX: 1.12, scaleZ: 1.18, radOff: 0.0020, ao: 0.88 },
+    { t: 0.625, scaleX: 1.14, scaleZ: 1.20, radOff: 0.0035, ao: 1.00 },
+    { t: 0.605, scaleX: 1.10, scaleZ: 1.16, radOff: 0.0010, ao: 0.78 },
+  ];
+  const lipSegs = 36;
+  const lipGeom = buildLoftedGeometry({
+    ringCount: lipRingSpecs.length - 1,
+    segmentCount: lipSegs,
+    flipWinding: true,
+    fillVertex(rIdx, _sIdx, uCoord, vCoord, positions, uvs) {
+      const spec = lipRingSpecs[rIdx];
+      const pt = evalLowerTonguePoint(uCoord * Math.PI * 2, spec.t, sideSign, dims);
+      const nLen = Math.hypot(pt.x, pt.z) || 1;
+      positions.push(
+        pt.x * spec.scaleX + (pt.x / nLen) * spec.radOff - sideSign * 0.0068,
+        pt.y - 0.0015 * (spec.t - 0.62),
+        pt.z * spec.scaleZ + (pt.z / nLen) * spec.radOff,
+      );
+      uvs.push(uCoord, vCoord);
+    },
+  });
+  {
+    const colors = new Float32Array(lipGeom.getAttribute("position").count * 3);
+    const stride = lipSegs + 1;
+    for (let rIdx = 0; rIdx < lipRingSpecs.length; rIdx += 1) {
+      const ao = lipRingSpecs[rIdx].ao;
+      for (let sIdx = 0; sIdx <= lipSegs; sIdx += 1) {
+        const vi = (rIdx * stride + sIdx) * 3;
+        colors[vi] = colors[vi + 1] = colors[vi + 2] = ao;
+      }
+    }
+    lipGeom.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  }
+  weldPolarSeamNormals(lipGeom, lipRingSpecs.length - 1, lipSegs);
+  const slotLipMesh = new THREE.Mesh(lipGeom, materials.yokeSlotLipMaterial);
 
-  const { earcupGroup, touchFaceMesh, earcupShell, earpadCushion, acousticScrim } = createEarcupAssembly(
-    sideSign,
-    materials,
-  );
+  const sonyWordmarkMesh = createConformedSonyWordmark(sideSign, materials, dims);
+  const { earcupGroup, touchFaceMesh, earcupShell, earpadCushion, acousticScrim } = createEarcupAssembly(sideSign, materials, dims);
   const sweepPivot = new THREE.Group();
   sweepPivot.name = "sweepPivot";
   sweepPivot.position.set(-sideSign * 0.165, -0.158, 0);
   earcupGroup.position.set(0, -0.356, 0);
   sweepPivot.add(earcupGroup);
 
-  tiltPivot.add(scarfCollarMesh, swivelKnuckleMesh, yokeTongue, sonyWordmarkMesh, sweepPivot);
+  tiltPivot.add(upperGrooveMesh, lowerGrooveMesh, scarfCollarMesh, swivelKnuckleMesh, yokeTongue, slotCollarMesh, slotLipMesh, sonyWordmarkMesh, sweepPivot);
   swivelPivot.add(tiltPivot);
   foldPivot.add(swivelPivot);
   sliderTrackGroup.add(foldPivot);
 
   let currentExtension = null;
-
   function setExtension(extensionRatio) {
     const clampedExtension = clampUnitRange(extensionRatio);
     if (clampedExtension === currentExtension) return;
     currentExtension = clampedExtension;
-    const travelOffset = clampedExtension * HEADPHONE_DIMENSIONS.sliderMaxExtension;
-    const topAnchorY = HEADPHONE_DIMENSIONS.sliderTopAnchorY;
-    const bottomSwivelY = -(HEADPHONE_DIMENSIONS.sliderBaseExposedLength + travelOffset);
-
+    const travelOffset = clampedExtension * dims.sliderMaxExtension;
+    const topAnchorY = dims.sliderTopAnchorY;
+    const bottomSwivelY = -(dims.sliderBaseExposedLength + travelOffset);
     sliderArm.scale.set(1, topAnchorY - bottomSwivelY, 1);
     sliderArm.position.y = (topAnchorY + bottomSwivelY) / 2;
     sliderTrackGroup.position.y = -travelOffset;
@@ -178,36 +279,15 @@ export function createSideAssembly(sideSign, tipAnchor, materials) {
 
   let currentSwivel = 0;
   let currentFold = 0;
-
   function applyArticulation() {
     const neutralFactor = 1 - Math.max(currentSwivel, currentFold);
-    // Fold inward inside the headband arch first, then swivel cups flat for compact case storage.
-    foldPivot.rotation.z =
-      -sideSign * currentFold * HEADPHONE_DIMENSIONS.earcupFoldInwardAngleRadians;
-    foldPivot.rotation.x = sideSign * 0.42 * currentFold;
-    swivelPivot.rotation.y =
-      -sideSign * currentSwivel * HEADPHONE_DIMENSIONS.earcupFlatFoldAngleRadians;
-    tiltPivot.rotation.z =
-      -sideSign * HEADPHONE_DIMENSIONS.earcupInwardTiltRadians * neutralFactor;
-    tiltPivot.rotation.x = -0.14 * currentSwivel * (1 - currentFold * 0.85);
-    sweepPivot.rotation.x =
-      HEADPHONE_DIMENSIONS.earcupForwardSweepRadians * neutralFactor;
-    sweepPivot.rotation.z =
-      -sideSign * HEADPHONE_DIMENSIONS.earcupSweepInwardTiltRadians * neutralFactor;
-  }
-
-  function setSwivel(swivelRatio) {
-    const nextSwivel = clampUnitRange(swivelRatio);
-    if (nextSwivel === currentSwivel) return;
-    currentSwivel = nextSwivel;
-    applyArticulation();
-  }
-
-  function setFold(foldRatio) {
-    const nextFold = clampUnitRange(foldRatio);
-    if (nextFold === currentFold) return;
-    currentFold = nextFold;
-    applyArticulation();
+    foldPivot.rotation.z = -sideSign * currentFold * dims.earcupFoldInwardAngleRadians;
+    foldPivot.rotation.x = 0;
+    swivelPivot.rotation.y = -sideSign * currentSwivel * dims.earcupFlatFoldAngleRadians;
+    tiltPivot.rotation.z = 0;
+    tiltPivot.rotation.x = 0;
+    sweepPivot.rotation.x = dims.earcupForwardSweepRadians * neutralFactor;
+    sweepPivot.rotation.z = -sideSign * (dims.earcupSweepInwardTiltRadians + dims.earcupInwardTiltRadians) * neutralFactor;
   }
 
   setExtension(0);
@@ -215,6 +295,7 @@ export function createSideAssembly(sideSign, tipAnchor, materials) {
 
   return {
     sideAssembly,
+    earcupGroup,
     sliderArm,
     swivelPivot,
     foldPivot,
@@ -225,8 +306,18 @@ export function createSideAssembly(sideSign, tipAnchor, materials) {
     earpadCushion,
     acousticScrim,
     setExtension,
-    setSwivel,
-    setFold,
+    setSwivel(v) {
+      const next = clampUnitRange(v);
+      if (next === currentSwivel) return;
+      currentSwivel = next;
+      applyArticulation();
+    },
+    setFold(v) {
+      const next = clampUnitRange(v);
+      if (next === currentFold) return;
+      currentFold = next;
+      applyArticulation();
+    },
     updateTipAnchor,
   };
 }

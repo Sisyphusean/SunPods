@@ -5,33 +5,47 @@ import { createWh1000Xm6Model } from './wh1000xm6/model.js';
 
 function buildFinishes(THREE) {
   const tmp = new THREE.Color();
-  const toLin = (hexOrCss) => {
+  const hexToLin = (hexOrCss) => {
     tmp.set(hexOrCss);
     return [tmp.r, tmp.g, tmp.b];
   };
+  const copyLin = (rgb) => [rgb[0], rgb[1], rgb[2]];
   const out = {};
   for (const key of ['black', 'silver', 'blue', 'pink']) {
     const p = COLORWAY_PRESETS[key];
-    const cp = CASE_COLORWAY_PRESETS[key];
     out[key] = {
-      shell: toLin(p.shellHex),
-      touchFace: toLin(p.touchFaceHex),
-      seam: toLin(p.seamHex),
-      leather: toLin(p.leatherHex),
-      leatherSheen: toLin(p.leatherSheenHex),
-      slider: toLin(p.sliderHex),
-      hingeCut: toLin(p.hingeCutHex),
-      metalTrim: toLin(p.metalTrimHex),
-      button: toLin(p.buttonHex),
-      micGrille: toLin(p.micGrilleHex),
-      scrimTint: toLin(p.scrimTintHex),
-      brandingAccent: toLin(p.brandingAccentHex),
-      brandingEmissive: toLin(p.brandingEmissiveHex),
+      shell: copyLin(p.shellLin),
+      touchFace: copyLin(p.touchFaceLin),
+      seam: copyLin(p.seamLin),
+      touchSeam: copyLin(p.touchSeamLin),
+      padSeam: copyLin(p.padSeamLin),
+      scarfGroove: copyLin(p.scarfGrooveLin),
+      yokeSlotCavity: copyLin(p.yokeSlotCavityLin),
+      sliderSocket: copyLin(p.sliderSocketLin),
+      portAoMoat: copyLin(p.portAoMoatLin),
+      leather: copyLin(p.leatherLin),
+      leatherSheen: hexToLin(p.leatherSheenHex),
+      slider: copyLin(p.sliderLin),
+      hingeCut: copyLin(p.hingeCutLin),
+      metalTrim: copyLin(p.metalTrimLin),
+      button: copyLin(p.buttonLin),
+      micPlate: copyLin(p.micPlateLin),
+      micBezel: copyLin(p.micBezelLin),
+      usbBezel: copyLin(p.usbBezelLin),
+      usbInnerLip: copyLin(p.usbInnerLipLin),
+      irBezel: copyLin(p.irBezelLin),
+      scrimTint: copyLin(p.scrimLin),
+      brandingAccent: copyLin(p.brandingAccentLin),
+      brandingEmissive: hexToLin(p.brandingEmissiveHex),
       brandingEmissiveIntensity: [p.brandingEmissiveIntensity, p.brandingEmissiveIntensity, p.brandingEmissiveIntensity],
-      rimLabel: toLin(p.rimLabelHex),
-      caseSeam: toLin(cp.seamHex),
-      claspStrap: toLin(cp.claspStrapHex),
-      claspTrim: toLin(cp.claspTrimHex),
+      rimLabel: hexToLin(p.rimLabelHex),
+      caseSeam: copyLin(p.caseLipLin),
+      caseClaspSlot: copyLin(p.caseClaspSlotLin),
+      claspTrim: copyLin(p.caseClaspTrimLin),
+      caseCable: copyLin(p.caseCableLin),
+      caseFabricSheen: hexToLin(p.caseFabricSheenHex),
+      caseFeltSheen: hexToLin(p.caseFeltSheenHex),
+      caseStrapSheen: hexToLin(p.caseStrapSheenHex),
     };
   }
   return out;
@@ -82,7 +96,6 @@ export function createWH1000XM6(ctx) {
   const headphoneModel = createWh1000Xm6Model('black', { decorateMaterial: decorateStudioMaterial });
   const carryCaseModel = createCarryCaseModel('black', { decorateMaterial: decorateStudioMaterial });
 
-  // Measure neutral vs stowed folded centers for seamless unpack interpolation.
   headphoneModel.setSliderExtension(HERO.ext);
   headphoneModel.setEarcupSwivel(0);
   headphoneModel.setFold(0);
@@ -193,12 +206,7 @@ export function createWH1000XM6(ctx) {
 
     if (legacyCaseWithLid) {
       const lid = clampUnitRange(st.lid);
-      setCaseStageTransform(
-        vCurCenter.set(CASEREST.pos[0], CASEREST.pos[1], CASEREST.pos[2]),
-        qCaseRest,
-        CASEREST.scale,
-        a,
-      );
+      setCaseStageTransform(vCurCenter.set(CASEREST.pos[0], CASEREST.pos[1], CASEREST.pos[2]), qCaseRest, CASEREST.scale, a);
       carryCaseModel.setOpenAmount(lid);
       carryCaseModel.setOpacity(1);
       kaseRoot.visible = true;
@@ -278,6 +286,7 @@ export function createWH1000XM6(ctx) {
   function setColorTarget(name) {
     const key = resolveColorwayKey(name);
     if (key in CASE_COLORWAY_PRESETS) {
+      headphoneModel.setColorTarget(key);
       carryCaseModel.setColorTarget(key);
     }
   }

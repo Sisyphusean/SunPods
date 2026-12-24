@@ -20,10 +20,14 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 
@@ -35,12 +39,18 @@ class MainActivity : ComponentActivity() {
     private var showAddDevice by mutableStateOf(false)
     private var addingDeviceModel by mutableStateOf<EarbudModel?>(null)
     private var animateEntrance by mutableStateOf(false)
+    private var lightSystemBars = true
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) {
         hasPermission = hasBluetoothPermission()
-        if (!onboarding && hasPermission) vm.refreshAll()
+        if (!onboarding && hasPermission) {
+            vm.refreshAll()
+            if (Build.VERSION.SDK_INT >= 31 &&
+                checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED
+            ) ServiceLinkManager.sync(this)
+        }
         BackgroundAccess.askOnce(this)
     }
 
@@ -65,10 +75,13 @@ class MainActivity : ComponentActivity() {
                     .setDuration(300).setInterpolator(android.view.animation.AccelerateInterpolator()).start()
             }
             splash.view.animate().alpha(0f).setStartDelay(left + 180).setDuration(320)
-                .withEndAction { splash.remove() }.start()
+                .withEndAction {
+                    splash.remove()
+                    applySystemBarAppearance()
+                }.start()
         }
-        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         SpeakToChatGuard.init(applicationContext)
         hasPermission = hasBluetoothPermission()
         dynamicColor = getSharedPreferences("ui", MODE_PRIVATE).getBoolean("dynamic_color", false)
@@ -77,6 +90,14 @@ class MainActivity : ComponentActivity() {
         animateEntrance = OnboardingStore.heroIntroPending(this)
         setContent {
             SunpodsTheme(dynamicColor = dynamicColor) {
+                val view = LocalView.current
+                val lightBars = MaterialTheme.colorScheme.isLight
+                if (!view.isInEditMode) {
+                    SideEffect {
+                        lightSystemBars = lightBars
+                        applySystemBarAppearance(view)
+                    }
+                }
                 Box(Modifier.fillMaxSize()) {
                     if (!onboarding) {
                         SunpodsApp(
@@ -169,9 +190,20 @@ class MainActivity : ComponentActivity() {
         StartupLog.mark("resume")
         hasPermission = hasBluetoothPermission()
         vm.reloadCached()
+        if (SpokenNotificationStore.enabled(this)) NotificationBridge.syncConfigAsync(this)
         vm.checkUpdates()
-        if (!onboarding && hasPermission) vm.refreshIfStale()
+        if (!onboarding && hasPermission) {
+            vm.refreshIfStale()
+            ServiceLinkManager.sync(this)
+        }
         StartupLog.mark("resume done")
+    }
+
+    private fun applySystemBarAppearance(view: android.view.View = window.decorView) {
+        WindowCompat.getInsetsController(window, view).apply {
+            isAppearanceLightStatusBars = lightSystemBars
+            isAppearanceLightNavigationBars = lightSystemBars
+        }
     }
 
     private fun hasBluetoothPermission() = Build.VERSION.SDK_INT < 31 ||
@@ -179,7 +211,14 @@ class MainActivity : ComponentActivity() {
 
     private fun askForPermissions() {
         val wanted = buildList {
-            if (Build.VERSION.SDK_INT >= 31) add(Manifest.permission.BLUETOOTH_CONNECT)
+            if (Build.VERSION.SDK_INT >= 31) {
+                if (checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+                    add(Manifest.permission.BLUETOOTH_CONNECT)
+                }
+                if (checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) != PackageManager.PERMISSION_GRANTED) {
+                    add(Manifest.permission.BLUETOOTH_SCAN)
+                }
+            }
             if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
         }
         if (wanted.isEmpty()) {

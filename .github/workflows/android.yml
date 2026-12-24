@@ -34,11 +34,13 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Run tests and build APK
-        run: ./gradlew --no-daemon test assembleDebug
+        run: ./gradlew --no-daemon test assembleDebug :notifier:assembleDebug
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
           name: SunPods-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            notifier/build/outputs/apk/debug/notifier-debug.apk
           if-no-files-found: error

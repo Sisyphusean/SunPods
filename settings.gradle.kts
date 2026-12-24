@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "SunPods"
-include(":app")
+include(":app", ":notifier")

@@ -3,6 +3,9 @@
 package com.peyi.sonypodsbattery
 
 import androidx.compose.ui.draw.drawWithContent
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Build
 import android.text.format.DateUtils
 import androidx.compose.material3.Button
@@ -78,7 +81,12 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -172,6 +180,14 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -184,10 +200,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -476,7 +494,15 @@ fun SunpodsApp(
     androidx.activity.compose.BackHandler(enabled = page == null && tab != Tab.HOME) { go(Tab.HOME, null) }
 
     val buzz = rememberBuzz()
-    val refresh = { if (hasPermission) vm.refreshAll() else onRequestPermission() }
+    val appContext = LocalContext.current.applicationContext
+    val refresh = {
+        if (hasPermission) {
+            ServiceLinkManager.retryNow(appContext)
+            vm.refreshAll()
+        } else {
+            onRequestPermission()
+        }
+    }
     // The refresh arrow turns while SunPods talks to the earbuds, then eases into place.
     val spin = remember { androidx.compose.animation.core.Animatable(0f) }
     LaunchedEffect(busy) {
@@ -667,7 +693,10 @@ fun SunpodsApp(
                             if (shownPage != null) {
                                 PageContent(shownPage, settings, vm, onShareDiagnostics, onOpenBluetoothSettings, dynamicColor, onDynamicColorChange, onRunSetupAgain)
                             } else when (shownTab) {
-                                Tab.HOME -> HomeScreen(battery, settings, vm, busy, animateEntrance, onEntrancePlayed, onAddDevice)
+                                Tab.HOME -> HomeScreen(
+                                    battery, settings, vm, busy, animateEntrance, onEntrancePlayed, onAddDevice,
+                                    onSwitchDevice = { switchingDevice = true }
+                                )
                                 Tab.SOUND -> SoundScreen(settings, vm)
                                 Tab.CONTROLS -> ControlsScreen(settings, vm)
                                 Tab.BATTERY -> BatteryInsightsScreen(battery)
@@ -972,6 +1001,7 @@ private fun HomeScreen(
     animateEntrance: Boolean = false,
     onEntrancePlayed: () -> Unit = {},
     onAddDevice: (EarbudModel?) -> Unit = {},
+    onSwitchDevice: () -> Unit = {},
 ) {
     val update by vm.update.collectAsState()
     androidx.compose.animation.AnimatedVisibility(update != null, enter = revealIn(), exit = revealOut()) {
@@ -1019,6 +1049,11 @@ private fun HomeScreen(
         else modelAudioLinkUp(context, activeDevice.model)
     }
     val connected = (battery.left != null || battery.right != null) && linkUp
+    // Demo-only (TOOLS builds with simulated earbuds): connection/case/device shortcuts.
+    val demoSim = BuildConfig.TOOLS && SimMode.active(context)
+    var demoCaseOverride by remember { mutableStateOf<Boolean?>(null) }
+    // Once the real link state lands, let it drive the case pose again.
+    LaunchedEffect(connected) { demoCaseOverride = null }
     Column(verticalArrangement = Arrangement.spacedBy(GroupGap)) {
         Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
             val heroModelName = activeDevice?.model?.displayName ?: settings.modelName ?: EarbudModel.active.displayName
@@ -1031,6 +1066,7 @@ private fun HomeScreen(
                 device = LocalBudArt.current.device,
                 animateEntrance = animateEntrance,
                 onEntrancePlayed = onEntrancePlayed,
+                caseOverride = if (demoSim) demoCaseOverride else null,
             ) {
                 val next = when (battery.listeningMode) {
                     ListeningMode.NOISE_CANCELLING -> ListeningMode.AMBIENT
@@ -1038,6 +1074,26 @@ private fun HomeScreen(
                     else -> ListeningMode.NOISE_CANCELLING
                 }
                 vm.setListeningMode(next, battery.ambientLevel, battery.focusOnVoice)
+            }
+            if (demoSim) {
+                DemoSimToolbar(
+                    connected = connected,
+                    packed = demoCaseOverride ?: !connected,
+                    onToggleConnection = {
+                        val nextConnected = !connected
+                        // Drive the real pack/unpack transition while the simulated link flips.
+                        demoCaseOverride = !nextConnected
+                        vm.setSimConnected(nextConnected)
+                    },
+                    onToggleCase = { demoCaseOverride = !(demoCaseOverride ?: !connected) },
+                    onSwitchDevice = {
+                        demoCaseOverride = null
+                        val index = devices.indexOfFirst { it.id == activeId }
+                        if (devices.size >= 2 && index >= 0) {
+                            vm.selectDevice(devices[(index + 1) % devices.size].id)
+                        } else onSwitchDevice()
+                    }
+                )
             }
             androidx.compose.animation.AnimatedContent(
                 targetState = connected,
@@ -1068,6 +1124,65 @@ private fun HomeScreen(
             exit = revealOut()
         ) {
             LastSeenCard()
+        }
+    }
+}
+
+/** Debug demo (TOOLS builds with simulated earbuds): compact shortcuts under the hero. */
+@Composable
+private fun DemoSimToolbar(
+    connected: Boolean,
+    packed: Boolean,
+    onToggleConnection: () -> Unit,
+    onToggleCase: () -> Unit,
+    onSwitchDevice: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Surface(shape = CircleShape, color = colors.secondaryContainer, contentColor = colors.onSecondaryContainer) {
+            Text(
+                "DEMO",
+                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+            )
+        }
+        DemoSimChip(
+            label = if (connected) "Disconnect" else "Connect",
+            highlighted = !connected,
+            onClick = onToggleConnection
+        )
+        DemoSimChip(label = if (packed) "Open Case" else "Close Case", onClick = onToggleCase)
+        DemoSimChip(label = "Switch", onClick = onSwitchDevice)
+    }
+}
+
+@Composable
+private fun DemoSimChip(label: String, highlighted: Boolean = false, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        modifier = Modifier
+            .widthIn(min = 48.dp)
+            .heightIn(min = 48.dp)
+            .clip(CircleShape)
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = if (highlighted) colors.primaryContainer else colors.surfaceContainerHigh,
+            contentColor = if (highlighted) colors.onPrimaryContainer else colors.onSurface
+        ) {
+            Text(
+                label,
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+            )
         }
     }
 }
@@ -2059,10 +2174,181 @@ private fun ControlsScreen(settings: DeviceSettings, vm: SunpodsViewModel) {
             }
             if (left == TouchFunction.AMBIENT_SOUND_CONTROL || right == TouchFunction.AMBIENT_SOUND_CONTROL) {
                 RowDivider(inset = 16.dp)
-                NoiseCycleRow("Tap Cycles Through", "Tap Cycles Through", settings, vm)
+                NoiseCycleRow("Tap Cycles", "Tap Cycles Through", settings, vm)
             }
         }
         Footer("Tap an earbud to change what it does.")
+    }
+
+    val quickAccessSim = BuildConfig.TOOLS && (SimMode.active(context) || DemoMode.on(context))
+    val inLeAudio = settings.leOn == true || LeAudio.anyConnected(context)
+    val modelSupportsQuickAccess = settings.has(Feature.QUICK_ACCESS) || (inLeAudio && settings.has(Feature.LE_AUDIO_SWITCH))
+    if (modelSupportsQuickAccess || quickAccessSim) {
+        val model = EarbudModel.fromName(settings.modelName)
+            ?: (if (BuildConfig.TOOLS) SimMode.model(context) else null)
+            ?: EarbudModel.current(context)
+        val options = remember(model) { QuickAccessAction.options(model) }
+        val lockedByLeAudio = inLeAudio && !quickAccessSim
+        val scanGateTick = rememberResumeTick()
+        fun hasScanPermission() = Build.VERSION.SDK_INT < 31 ||
+            context.checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED
+        var scanGranted by remember(scanGateTick) { mutableStateOf(hasScanPermission()) }
+        val scanPermissionLauncher = rememberLauncherForActivityResult(
+            ActivityResultContracts.RequestPermission()
+        ) { granted ->
+            scanGranted = granted || hasScanPermission()
+            if (scanGranted) ServiceLinkManager.retryNow(context)
+        }
+        val needsScanPermission = Build.VERSION.SDK_INT >= 31 && !quickAccessSim && !lockedByLeAudio && !scanGranted
+        val doubleSummary = remember(settings.quickAccessDouble, settings.quickAccessDoubleApp) {
+            quickAccessSummary(context, settings.quickAccessDouble, settings.quickAccessDoubleApp)
+        }
+        val tripleSummary = remember(settings.quickAccessTriple, settings.quickAccessTripleApp) {
+            quickAccessSummary(context, settings.quickAccessTriple, settings.quickAccessTripleApp)
+        }
+        var doubleOpen by remember { mutableStateOf(false) }
+        var doublePendingAppPick by remember { mutableStateOf(false) }
+        var doublePickingApp by remember { mutableStateOf(false) }
+        var tripleOpen by remember { mutableStateOf(false) }
+        var triplePendingAppPick by remember { mutableStateOf(false) }
+        var triplePickingApp by remember { mutableStateOf(false) }
+        var pendingScanPrompt by remember { mutableStateOf(false) }
+        fun launchScanPromptIfPending() {
+            if (!pendingScanPrompt) return
+            pendingScanPrompt = false
+            if (needsScanPermission && !hasScanPermission()) {
+                scanPermissionLauncher.launch(Manifest.permission.BLUETOOTH_SCAN)
+            }
+        }
+        fun applyQuickAccess(
+            action: QuickAccessAction,
+            appPackage: String?,
+            set: (QuickAccessAction, String?) -> Unit
+        ) {
+            set(action, appPackage)
+            if (action != QuickAccessAction.NONE && needsScanPermission) {
+                pendingScanPrompt = true
+            }
+        }
+        val quickAccessFooter = when {
+            lockedByLeAudio -> "Turn off LE Audio in Calls to use these shortcuts."
+            needsScanPermission -> "Allow Nearby Devices so SunPods can detect Quick Access taps."
+            !model.headphones -> "Works over Classic Bluetooth (turns off LDAC). Uses the earbud set to Noise Control."
+            else -> "Works over Classic Bluetooth (turns off LDAC)."
+        }
+        Group(
+            "Quick Access Shortcuts",
+            footer = quickAccessFooter,
+            rows = buildList {
+                if (needsScanPermission) {
+                    add {
+                        NavRow(
+                            Icons.Rounded.Bluetooth,
+                            "Allow Bluetooth Scan",
+                            "Required",
+                            note = "Needed for Quick Access"
+                        ) { scanPermissionLauncher.launch(Manifest.permission.BLUETOOTH_SCAN) }
+                    }
+                }
+                if (lockedByLeAudio) {
+                    add {
+                        SettingRow(
+                            Icons.Rounded.TouchApp, "Double Tap", enabled = false, trailing = {
+                                Text(
+                                    doubleSummary,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        )
+                    }
+                    add {
+                        SettingRow(
+                            Icons.Rounded.TouchApp, "Triple Tap", enabled = false, trailing = {
+                                Text(
+                                    tripleSummary,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        )
+                    }
+                } else {
+                    add { NavRow(Icons.Rounded.TouchApp, "Double Tap", doubleSummary) { doubleOpen = true } }
+                    add { NavRow(Icons.Rounded.TouchApp, "Triple Tap", tripleSummary) { tripleOpen = true } }
+                }
+            }
+        )
+        if (!lockedByLeAudio) {
+            if (doubleOpen) ChoiceSheet(
+                "Double Tap",
+                options,
+                settings.quickAccessDouble,
+                label = { it.label },
+                onDismiss = {
+                    doubleOpen = false
+                    if (doublePendingAppPick) {
+                        doublePendingAppPick = false
+                        doublePickingApp = true
+                    } else {
+                        launchScanPromptIfPending()
+                    }
+                },
+                onPick = { picked ->
+                    if (picked == QuickAccessAction.LAUNCH_APP) {
+                        doublePendingAppPick = true
+                    } else {
+                        applyQuickAccess(picked, null, vm::setQuickAccessDouble)
+                    }
+                }
+            )
+            if (doublePickingApp) QuickAccessAppPickerSheet(
+                title = "Choose App",
+                subtitle = "Opens on Double Tap",
+                selectedPackage = settings.quickAccessDoubleApp,
+                onDismiss = {
+                    doublePickingApp = false
+                    launchScanPromptIfPending()
+                },
+                onPick = { pkg -> applyQuickAccess(QuickAccessAction.LAUNCH_APP, pkg, vm::setQuickAccessDouble) }
+            )
+            if (tripleOpen) ChoiceSheet(
+                "Triple Tap",
+                options,
+                settings.quickAccessTriple,
+                label = { it.label },
+                onDismiss = {
+                    tripleOpen = false
+                    if (triplePendingAppPick) {
+                        triplePendingAppPick = false
+                        triplePickingApp = true
+                    } else {
+                        launchScanPromptIfPending()
+                    }
+                },
+                onPick = { picked ->
+                    if (picked == QuickAccessAction.LAUNCH_APP) {
+                        triplePendingAppPick = true
+                    } else {
+                        applyQuickAccess(picked, null, vm::setQuickAccessTriple)
+                    }
+                }
+            )
+            if (triplePickingApp) QuickAccessAppPickerSheet(
+                title = "Choose App",
+                subtitle = "Opens on Triple Tap",
+                selectedPackage = settings.quickAccessTripleApp,
+                onDismiss = {
+                    triplePickingApp = false
+                    launchScanPromptIfPending()
+                },
+                onPick = { pkg -> applyQuickAccess(QuickAccessAction.LAUNCH_APP, pkg, vm::setQuickAccessTriple) }
+            )
+        }
     }
 
     val singleBudRevision by SingleBudAnc.revision.collectAsState()
@@ -2099,6 +2385,187 @@ private fun ControlsScreen(settings: DeviceSettings, vm: SunpodsViewModel) {
 }
 
 private fun onOff(v: Boolean?) = when (v) { true -> "On"; false -> "Off"; null -> null }
+
+private fun resolveAppLabel(context: Context, pkg: String?): String? {
+    if (pkg.isNullOrBlank()) return null
+    val pm = context.packageManager
+    return runCatching {
+        val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            pm.getApplicationInfo(pkg, PackageManager.ApplicationInfoFlags.of(0L))
+        } else {
+            @Suppress("DEPRECATION")
+            pm.getApplicationInfo(pkg, 0)
+        }
+        pm.getApplicationLabel(info)?.toString()?.trim()?.ifEmpty { pkg }
+    }.getOrDefault(pkg)
+}
+
+private fun quickAccessSummary(
+    context: Context,
+    action: QuickAccessAction,
+    appPackage: String?
+): String = if (action == QuickAccessAction.LAUNCH_APP) {
+    resolveAppLabel(context, appPackage)?.let { "Open $it" } ?: action.shortLabel
+} else {
+    action.shortLabel
+}
+
+@Composable
+private fun QuickAccessAppPickerSheet(
+    title: String,
+    subtitle: String,
+    selectedPackage: String?,
+    onDismiss: () -> Unit,
+    onPick: (String) -> Unit
+) {
+    val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    val buzz = rememberBuzz()
+    var query by rememberSaveable { mutableStateOf("") }
+    var chosen by remember { mutableStateOf(selectedPackage) }
+    var closing by remember { mutableStateOf(false) }
+    var apps by remember { mutableStateOf<List<LaunchableApp>?>(null) }
+
+    LaunchedEffect(Unit) {
+        apps = withContext(Dispatchers.IO) {
+            loadLaunchableApps(context)
+        }
+    }
+
+    val filtered = remember(apps, query) {
+        val list = apps ?: return@remember emptyList()
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) list
+        else list.filter { it.label.lowercase().contains(q) || it.packageName.lowercase().contains(q) }
+    }
+
+    val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 16.dp
+
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet) {
+        Column(Modifier.imePadding()) {
+            Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.semantics { heading() }
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            TextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text("Search apps") },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                trailingIcon = if (query.isNotEmpty()) {
+                    {
+                        IconButton(onClick = { query = "" }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Clear search")
+                        }
+                    }
+                } else null,
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+                shape = CircleShape,
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                    disabledIndicatorColor = Color.Transparent
+                ),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)
+            )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            when {
+                apps == null -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 240.dp)
+                            .padding(horizontal = 24.dp)
+                            .padding(bottom = bottomInset),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(24.dp),
+                            strokeWidth = 2.5.dp
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            "Loading apps…",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                filtered.isEmpty() -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 240.dp)
+                            .padding(horizontal = 24.dp)
+                            .padding(bottom = bottomInset),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            "No matching apps",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                else -> {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .heightIn(min = 240.dp, max = 460.dp),
+                        contentPadding = PaddingValues(bottom = bottomInset)
+                    ) {
+                        items(filtered, key = { it.packageName }) { app ->
+                            val isSelected = app.packageName == chosen
+                            ListItem(
+                                modifier = Modifier
+                                    .selectable(
+                                        selected = isSelected,
+                                        role = Role.RadioButton,
+                                        enabled = !closing,
+                                        onClick = {
+                                            focusManager.clearFocus()
+                                            closing = true
+                                            chosen = app.packageName
+                                            buzz(Buzz.TICK)
+                                            onPick(app.packageName)
+                                            scope.launch {
+                                                delay(180)
+                                                sheet.hide()
+                                                onDismiss()
+                                            }
+                                        }
+                                    )
+                                    .padding(horizontal = 8.dp),
+                                headlineContent = {
+                                    Text(app.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                },
+                                leadingContent = { RadioButton(selected = isSelected, onClick = null) },
+                                colors = TransparentItem
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 
 @Composable
 private fun SpeakToChatPage(settings: DeviceSettings, vm: SunpodsViewModel) {
@@ -2596,7 +3063,7 @@ private fun HelpPage(onShareDiagnostics: () -> Unit, onOpenBluetoothSettings: ()
             }
         ),
         inset = 16.dp,
-        footer = "Free and open source under the GPL-3.0. No account, and nothing leaves your phone except the update check."
+        footer = "Source available under MIT + NO CLAUDE (MITNC-1.0). No account, and nothing leaves your phone except the update check."
     )
 }
 

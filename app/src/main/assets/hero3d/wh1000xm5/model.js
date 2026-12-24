@@ -1,62 +1,78 @@
-import * as THREE from "three";
-import { clampUnitRange } from "./dimensions.js";
-import { disposeObjectGeometries } from "./geometryUtils.js";
-import { createHeadphoneMaterials } from "./materials.js";
-import { createHeadbandAssembly } from "./headband.js";
-import { createSideAssembly } from "./hingeAssembly.js";
+import * as THREE from '../lib/three.module.min.js';
+import {
+  clampUnitRange,
+  disposeObjectGeometries,
+  resolveFinishId,
+  resolveHeadphoneDimensions,
+} from './geometryUtils.js';
+import { createDedicatedHeadphoneMaterials } from './materials.js';
+import { createHeadbandAssembly } from './headband.js';
+import { createSideAssembly } from './hingeAssembly.js';
 
-export function createWh1000Xm5Model(initialColorway = "black", options = {}) {
+export function createWh1000Xm5Model(initialColorway = 'black', options = {}) {
+  const dims = resolveHeadphoneDimensions(options.specs || null);
   const rootGroup = new THREE.Group();
-  rootGroup.name = "sonyWh1000Xm5";
+  rootGroup.name = 'sonyWh1000Xm5';
 
-  const modelAnchorGroup = new THREE.Group();
-  modelAnchorGroup.name = "wh1000xm5Anchor";
-  rootGroup.add(modelAnchorGroup);
+  const anchorGroup = new THREE.Group();
+  anchorGroup.name = 'wh1000xm5Anchor';
+  rootGroup.add(anchorGroup);
 
-  const materials = createHeadphoneMaterials(initialColorway, options);
-  const { headbandAssembly, leftTipAnchor, rightTipAnchor, setFlex } =
-    createHeadbandAssembly(materials);
+  const materials = createDedicatedHeadphoneMaterials(initialColorway, options);
+  const { headbandAssembly, leftTipAnchor, rightTipAnchor, setFlex } = createHeadbandAssembly(materials, dims);
+  const leftSide = createSideAssembly(1, leftTipAnchor, materials, dims);
+  const rightSide = createSideAssembly(-1, rightTipAnchor, materials, dims);
 
-  const leftSide = createSideAssembly(1, leftTipAnchor, materials);
-  const rightSide = createSideAssembly(-1, rightTipAnchor, materials);
+  anchorGroup.add(headbandAssembly, leftSide.sideAssembly, rightSide.sideAssembly);
 
-  modelAnchorGroup.add(headbandAssembly, leftSide.sideAssembly, rightSide.sideAssembly);
-
-  // Shift internal anchor upward so the neutral earcup bottom rests flush on the y = 0 studio floor.
   rootGroup.updateMatrixWorld(true);
-  const neutralBoundingBox = new THREE.Box3().setFromObject(modelAnchorGroup);
-  modelAnchorGroup.position.y = -neutralBoundingBox.min.y;
+  const neutralBox = new THREE.Box3().setFromObject(anchorGroup);
+  anchorGroup.position.y = -neutralBox.min.y;
   rootGroup.updateMatrixWorld(true);
+
+  function setColorTarget(finishId) {
+    materials.applyColorTarget(resolveFinishId(finishId));
+  }
 
   function applyLinearColors(finishObj) {
     materials.applyLinearColors(finishObj);
   }
 
-  function setSliderExtension(extensionRatio) {
-    leftSide.setExtension(extensionRatio);
-    rightSide.setExtension(extensionRatio);
+  function setSliderExtension(ratio) {
+    leftSide.setExtension(ratio);
+    rightSide.setExtension(ratio);
   }
 
-  function setEarcupSwivel(swivelRatio) {
-    leftSide.setSwivel(swivelRatio);
-    rightSide.setSwivel(swivelRatio);
+  function setEarcupSwivel(ratio) {
+    leftSide.setSwivel(ratio);
+    rightSide.setSwivel(ratio);
   }
 
-  function setHeadbandFlex(flexRatio) {
-    const clampedFlex = clampUnitRange(flexRatio);
-    const updatedAnchors = setFlex(clampedFlex);
-    leftSide.updateTipAnchor(updatedAnchors.leftTipAnchor);
-    rightSide.updateTipAnchor(updatedAnchors.rightTipAnchor);
+  function setHeadbandFlex(ratio) {
+    const clamped = clampUnitRange(ratio);
+    const nextAnchors = setFlex(clamped);
+    leftSide.updateTipAnchor(nextAnchors.leftTipAnchor);
+    rightSide.updateTipAnchor(nextAnchors.rightTipAnchor);
   }
 
   function dispose() {
+    const extraMats = new Set();
+    rootGroup.traverse((o) => {
+      if (o.material?.userData?.wh5Owned) extraMats.add(o.material);
+    });
     disposeObjectGeometries(rootGroup);
+    for (const m of extraMats) m.dispose();
     materials.dispose();
   }
 
   return {
     rootGroup,
+    group: rootGroup,
+    leftCup: leftSide.earcupGroup,
+    rightCup: rightSide.earcupGroup,
     materials,
+    setColorTarget,
+    updateFinish: setColorTarget,
     applyLinearColors,
     setSliderExtension,
     setEarcupSwivel,

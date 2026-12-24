@@ -49,10 +49,12 @@ internal fun AutomationsCard() {
     val resumeTick = rememberResumeTick()
     val spokenSummary = remember(spokenRevision, resumeTick) {
         val on = SpokenNotificationStore.enabled(context)
-        val granted = SpokenNotificationStore.isListenerGranted(context)
+        val helperInstalled = NotificationBridge.isHelperInstalled(context)
+        val granted = helperInstalled && SpokenNotificationStore.isListenerGranted(context)
         val appCount = SpokenNotificationStore.allowedPackages(context).size
         when {
             !on -> "Off"
+            !helperInstalled -> "Get helper"
             !granted -> "Needs access"
             appCount == 0 -> "No apps"
             appCount == 1 -> "1 app"

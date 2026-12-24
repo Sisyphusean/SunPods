@@ -1,6 +1,6 @@
 import { clampUnitRange } from './wh1000xm5/dimensions.js';
 import { CASE_COLORWAY_PRESETS, createCarryCaseModel } from './wh1000xm5/carryCase.js';
-import { COLORWAY_PRESETS, resolveColorwayKey } from './wh1000xm5/materials.js';
+import { FINISHES as CASE_FINISHES, HP_FINISH_TABLE, resolveColorwayKey } from './wh1000xm5/materials.js';
 import { createWh1000Xm5Model } from './wh1000xm5/model.js';
 
 function buildFinishes(THREE) {
@@ -11,33 +11,38 @@ function buildFinishes(THREE) {
   };
   const out = {};
   for (const key of ['black', 'silver', 'blue', 'pink']) {
-    const p = COLORWAY_PRESETS[key];
-    const cp = CASE_COLORWAY_PRESETS[key];
+    const p = HP_FINISH_TABLE[key];
+    const cf = CASE_FINISHES[key];
     out[key] = {
-      shell: toLin(p.shellHex),
-      seam: toLin(p.seamHex),
-      leather: toLin(p.leatherHex),
+      shell: p.shellLin.slice(),
+      shellSheen: toLin(p.shellSheenHex),
+      plateau: p.plateauLin.slice(),
+      leather: p.leatherLin.slice(),
       leatherSheen: toLin(p.leatherSheenHex),
-      slider: toLin(p.sliderHex),
-      metalTrim: toLin(p.metalTrimHex),
-      button: toLin(p.buttonHex),
+      slider: p.upperSliderLin.slice(),
+      upperSlider: p.upperSliderLin.slice(),
+      lowerYoke: p.lowerYokeLin.slice(),
+      seam: toLin(p.seamHex),
+      button: p.buttonLin.slice(),
       ancBronze: toLin(p.ancBronzeHex),
-      scrimTint: toLin(p.scrimTintHex),
-      brandingAccent: toLin(p.brandingAccentHex),
-      brandingEmissive: toLin(p.brandingEmissiveHex),
-      brandingEmissiveIntensity: [p.brandingEmissiveIntensity, p.brandingEmissiveIntensity, p.brandingEmissiveIntensity],
+      scrimTint: p.scrimLin.slice(),
+      scrimSheen: toLin(p.scrimSheenHex),
+      irBezel: toLin(p.irBezelHex),
+      brandingAccent: toLin(p.foilHex),
       rimLabel: toLin(p.rimLabelHex),
-      zipperTape: toLin(cp.zipperTapeHex),
-      zipperTeeth: toLin(cp.zipperTeethHex),
-      sliderMetal: toLin(cp.sliderMetalHex),
-      pullTab: toLin(cp.pullTabHex),
+      jackBezel: toLin(p.jackBezelHex),
+      metalTrim: toLin(p.jackBezelHex),
+      zipperTape: cf.zipperTapeLin.slice(),
+      zipperTeeth: cf.zipperTeethLin.slice(),
+      sliderMetal: cf.sliderMetalLin.slice(),
+      pullTab: cf.pullTabLin.slice(),
     };
   }
   return out;
 }
 
 const HERO0 = {
-  rot: [-42, 11, 0],     // [yaw, pitch, roll] deg: 3/4 Sony studio angle with balanced headroom
+  rot: [-42, 11, 0],
   scale: 2.02,
   pos: [0.0, -0.06, 0.0],
   ext: 0.04,
@@ -78,10 +83,15 @@ export function createWH1000XM5(ctx) {
     basic: !!mat.isMeshBasicMaterial,
   });
 
-  const headphoneModel = createWh1000Xm5Model('black', { decorateMaterial: decorateStudioMaterial });
-  const carryCaseModel = createCarryCaseModel('black', { decorateMaterial: decorateStudioMaterial });
+  const headphoneModel = createWh1000Xm5Model('black', {
+    decorateMaterial: decorateStudioMaterial,
+    renderer: ctx.renderer || null,
+  });
+  const carryCaseModel = createCarryCaseModel('black', {
+    decorateMaterial: decorateStudioMaterial,
+    renderer: ctx.renderer || null,
+  });
 
-  // Measure canonical local centers for neutral hero pose and flat-folded stowed pose.
   headphoneModel.setSliderExtension(HERO.ext);
   headphoneModel.setEarcupSwivel(0);
   headphoneModel.rootGroup.updateMatrixWorld(true);
@@ -165,7 +175,6 @@ export function createWH1000XM5(ctx) {
     mSeatedWorld.decompose(vPosSeated, qSeatedWorld, vScaleSeated);
   }
 
-  // Shared unpack articulation kinematics (reused by render tool clip_page.js).
   function applyUnpackKinematics(tLift, curCenterOut) {
     const unfoldT = smooth(clampUnitRange((tLift - 0.05) / 0.65));
     const extT = smooth(clampUnitRange((tLift - 0.35) / 0.65));
@@ -211,7 +220,6 @@ export function createWH1000XM5(ctx) {
       return;
     }
 
-    // Pure upright hero headphones (caseProgress === 0)
     if (p <= 0.0005) {
       kaseRoot.visible = false;
       carryCaseModel.setOpenAmount(0);
@@ -229,7 +237,6 @@ export function createWH1000XM5(ctx) {
       return;
     }
 
-    // Continuous 3D coming-out-of-the-case choreography (p in (0, 1])
     const tOpen = smooth(clampUnitRange((1 - p) / 0.28));
     const tExit = smooth(clampUnitRange((0.30 - p) / 0.28));
     const tLift = smooth(clampUnitRange((0.74 - p) / 0.58));
@@ -256,7 +263,6 @@ export function createWH1000XM5(ctx) {
     heroWorldQuat(a);
     applyUnpackKinematics(tLift, vCenterCur);
 
-    // Gentle forward + upward arc keeps crown well below top canvas edge while clearing tray cleanly.
     const arcSin = Math.sin(Math.PI * tLift);
     vCurCenter.lerpVectors(vCenterSeated, vHeroCenter, tLift);
     vCurCenter.y += 0.65 * arcSin;
@@ -274,6 +280,7 @@ export function createWH1000XM5(ctx) {
 
   function setColorTarget(name) {
     const key = resolveColorwayKey(name);
+    headphoneModel.setColorTarget(key);
     if (key in CASE_COLORWAY_PRESETS) {
       carryCaseModel.setColorTarget(key);
     }
