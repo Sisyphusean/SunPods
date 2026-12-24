@@ -23,7 +23,7 @@ Android 10 or later.
 Open SunPods, pick your device and follow the guided setup (it walks you through pairing or picks up an existing Bluetooth pairing). Have more than one Sony pair? Add extra devices from the Devices tab and switch anytime, or let SunPods follow whichever saved pair connects.
 Close Sony Sound Connect while you use SunPods: Sony earbuds and headphones only talk to one control app at a time.
 
-SunPods tells you when a new version is out. To have updates installed for you, use
+SunPods tells you when a new version is out, and updates install right over the existing app (no need to uninstall). To have updates installed for you, use
 [Obtainium](https://obtainium.imranr.dev/): in Obtainium tap **Add App**, paste
 `https://github.com/Sisyphusean/SunPods` and tap **Add**. On a phone with Obtainium installed, this
 button does the same:
@@ -38,15 +38,17 @@ button does the same:
 - **Noise control**: noise cancelling, ambient sound with level and focus on voice, or off
 - **Equaliser**: Sony's presets, your own five-band curve and Clear Bass, or ten bands on the WF-1000XM6 and WH-1000XM6
 - **LE Audio**: switch between Classic and LE Audio from the app on supported earbuds, for clearer calls
-- **Touch controls and buttons**: pick what each earbud or headphone button does from the options your
-  device offers, with the gestures spelled out
+- **Touch controls, buttons and Quick Access shortcuts**: pick what each earbud or headphone button
+  does, and map Double Tap and Triple Tap on supported models to hear battery or time, switch Noise
+  Control, toggle Speak-to-Chat or Multipoint, ring a lost phone, or open any app
 - **Your device's own settings**: Speak-to-Chat, pause when you take them off, DSEE Extreme,
   connection quality, voice guidance, automatic power off, plus **Now Playing** controls
 - **Devices**: see, connect and switch between the devices yours remember
 - **Safe Listening and Call mic test**: live listening level in dB with volume protection, plus a
   mic check to hear how calls sound
-- **Automations** for calls and walks, **battery health** over time, and where your device was
-  **last seen**
+- **Automations**: Single Earbud ANC, call and walk rules, optional on-device **Spoken Notifications**
+  (via a separate optional helper app so the main APK never asks for Notification Access), **battery
+  health** over time, and where your device was **last seen**
 
 Everything stays on your phone. The only thing SunPods does online is check GitHub for a
 new version, and you can turn that off.
@@ -56,13 +58,13 @@ new version, and you can turn that off.
 | Model | Status | Notes |
 | --- | --- | --- |
 | **WF-1000XM5** | ✅ Works | Classic and LE Audio, firmware 6.1.0 tested |
-| **WF-1000XM6** | 🧪 Testing | Earbuds. Built from Sony's own specs and Sound Connect's XM6 layouts, tested on simulated earbuds; needs a tester |
+| **WF-1000XM6** | 🧪 Testing | Earbuds. Community tested on real hardware; [report any quirks](https://github.com/Sisyphusean/SunPods/issues) |
 | **WF-C710N** | 🧪 Testing | Built from Sony's own app and tested on simulated earbuds; [needs a tester](https://github.com/Sisyphusean/SunPods/issues/2) |
-| **WF-1000XM4** | 🧪 Testing | Built from recorded replies (firmware 1.4.2) and tested on simulated earbuds; needs a tester |
+| **WF-1000XM4** | 🧪 Testing | Community tested on real hardware; [report any quirks](https://github.com/Sisyphusean/SunPods/issues) |
 | **WH-1000XM5** | 🧪 Testing | Headphones. Built from Sony's own app and other projects' captures, tested on simulated headphones; needs a tester |
 | **WH-1000XM6** | 🧪 Testing | Headphones. Built from other projects' captures and Sony's own app, tested on simulated headphones; needs a tester |
 | **WH-1000XM4** | 🧪 Testing | Headphones on Sony's older protocol. Built from Sony's v1 command table and other projects' captures, tested on simulated headphones; needs a tester |
-| LinkBuds, LinkBuds S, Fit, Open | ⏳ Not yet | |
+| LinkBuds, LinkBuds S, Fit, Open, Clip | ⏳ Not yet | |
 | Earbuds from other brands | ❌ Not supported | Sony only |
 
 SunPods grows one model at a time. Sony's earbuds and headphones share most of their commands, but
@@ -81,8 +83,22 @@ Shizuku, SunPods doesn't switch and tells you why.
 - LE Audio needs Android 13 or later and a phone that supports it. SunPods checks before switching.
 - Shizuku stops when your phone restarts, and some phones close it in the background. Set Shizuku's
   battery use to **Unrestricted**.
-- On LE Audio, Connect to Two Devices, the device list and DSEE Extreme are off. Switch back to
-  Classic to use them.
+- On LE Audio, Connect to Two Devices, the device list, Quick Access shortcuts and DSEE Extreme are
+  off. Switch back to Classic to use them.
+
+## Tips and troubleshooting
+
+- **Xiaomi / MIUI / HyperOS widgets**: MIUI and HyperOS block widget pinning by default. Enable
+  **Settings > Apps > SunPods > Other permissions > Home screen shortcuts**, or add the SunPods
+  widget directly from your home screen's Widgets drawer.
+- **Quick Access tap shortcuts**: Sony firmware binds Double Tap and Triple Tap shortcuts to
+  whichever earbud is assigned to **Noise Control** (or the NC/AMB button on over-ear headphones),
+  and only over Classic Bluetooth.
+- **Spoken Notifications and Play Protect**: Notification Access is kept out of the main SunPods
+  APK (and lives in an optional helper app) so Google Play Protect does not flag the main install.
+- **Single-tap / hold volume remap on WF-1000XM5**: Sony locks single-tap and hold assignments
+  inside earbud firmware, so only Sony's supported presets and Quick Access double/triple taps can
+  be customised.
 
 ## More
 
