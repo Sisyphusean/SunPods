@@ -610,7 +610,7 @@ internal class ServiceLinkBleClient(
         return when {
             needsPairing -> {
                 val lastBond = bondStateOf(target)
-                if (lastBond == BleBondState.BONDED) {
+                if (bondState != BleBondState.BONDED && lastBond == BleBondState.BONDED) {
                     // The user completed pairing while we were waiting; try again next sync rather than backing off.
                     log("candidate ${candidate.source.name.lowercase()} …${label(candidate.address)} failed after bonding; will retry")
                     ProbeOutcome.FAILED
@@ -932,7 +932,13 @@ internal class ServiceLinkBleClient(
                 when (newState) {
                     BluetoothProfile.STATE_CONNECTED -> {
                         log("connected to …$probeLabel (${candidate.source.name.lowercase()}); discovering services")
-                        if (!g.discoverServices()) fail("discoverServices refused")
+                        val started = try {
+                            g.discoverServices()
+                        } catch (_: SecurityException) {
+                            fail("Bluetooth permission denied")
+                            return
+                        }
+                        if (!started) fail("discoverServices refused")
                     }
                     BluetoothProfile.STATE_DISCONNECTED -> {
                         val reason = "link lost (status $status${statusSuffix(status)})"
@@ -1088,32 +1094,42 @@ internal class ServiceLinkBleClient(
         }
 
         private fun enableNotifications(g: BluetoothGatt, characteristic: BluetoothGattCharacteristic): Boolean {
-            if (!g.setCharacteristicNotification(characteristic, true)) return false
-            val descriptor = characteristic.getDescriptor(ServiceLinkBle.CCCD) ?: return false
-            val value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
-            return if (Build.VERSION.SDK_INT >= 33) {
-                g.writeDescriptor(descriptor, value) == 0
-            } else {
-                @Suppress("DEPRECATION")
-                run {
-                    descriptor.value = value
-                    g.writeDescriptor(descriptor)
+            return try {
+                if (!g.setCharacteristicNotification(characteristic, true)) return false
+                val descriptor = characteristic.getDescriptor(ServiceLinkBle.CCCD) ?: return false
+                val value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+                if (Build.VERSION.SDK_INT >= 33) {
+                    g.writeDescriptor(descriptor, value) == 0
+                } else {
+                    @Suppress("DEPRECATION")
+                    run {
+                        descriptor.value = value
+                        g.writeDescriptor(descriptor)
+                    }
                 }
+            } catch (_: SecurityException) {
+                fail("Bluetooth permission denied")
+                false
             }
         }
 
         private fun writeCommand(g: BluetoothGatt, bytes: ByteArray): Boolean {
             val c = synchronized(probeLock) { command } ?: return false
             log("tx ${ServiceLinkBle.hex(bytes)}")
-            return if (Build.VERSION.SDK_INT >= 33) {
-                g.writeCharacteristic(c, bytes, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT) == 0
-            } else {
-                @Suppress("DEPRECATION")
-                run {
-                    c.value = bytes
-                    c.writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
-                    g.writeCharacteristic(c)
+            return try {
+                if (Build.VERSION.SDK_INT >= 33) {
+                    g.writeCharacteristic(c, bytes, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT) == 0
+                } else {
+                    @Suppress("DEPRECATION")
+                    run {
+                        c.value = bytes
+                        c.writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+                        g.writeCharacteristic(c)
+                    }
                 }
+            } catch (_: SecurityException) {
+                fail("Bluetooth permission denied")
+                false
             }
         }
     }
@@ -1227,6 +1243,12 @@ internal object ServiceLinkManager {
             // Simulated earbuds answer the MDR Quick Access / Service Link commands in memory;
             // there is no real RFCOMM or GATT peripheral to attach to.
             stopAll(app, "simulated earbuds", log = false)
+            return
+        }
+        if (Build.VERSION.SDK_INT >= 31 &&
+            app.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
+        ) {
+            stopAll(app, "BLUETOOTH_CONNECT permission not granted", log = true)
             return
         }
         if (LeAudio.anyConnected(app) || settings.leOn == true) {
@@ -1790,15 +1812,24 @@ internal object QuickAccessActions {
         val current = settings.speakToChat ?: false
         val next = !current
         val result = RefreshCoordinator.awaitSession(context, "Quick Access: Speak-to-Chat") { session ->
-            val updated = SonyFeatures.setSpeakToChat(session, settings, next)
+            val latest = SettingsStore.load(context)
+            val updated = SonyFeatures.setSpeakToChat(session, latest, next)
             SettingsStore.save(context, updated)
             updated.speakToChat ?: next
         }
         val finalOn = result.getOrNull()
         if (finalOn != null) {
-            val text = if (finalOn) "Speak-to-Chat on" else "Speak-to-Chat off"
-            SpokenNotificationSpeaker.enqueue(context, SPEAK_TO_CHAT_KEY, text, isTest = true)
-            DiagnosticsStore.add(context, "Quick Access: Speak-to-Chat -> ${if (finalOn) "on" else "off"}")
+            if (finalOn != next) {
+                SpokenNotificationSpeaker.enqueue(context, SPEAK_TO_CHAT_KEY, "Couldn't change Speak-to-Chat", isTest = true)
+                DiagnosticsStore.add(
+                    context,
+                    "Quick Access: Speak-to-Chat stayed ${if (finalOn) "on" else "off"} (earbuds refused ${if (next) "on" else "off"})"
+                )
+            } else {
+                val text = if (finalOn) "Speak-to-Chat on" else "Speak-to-Chat off"
+                SpokenNotificationSpeaker.enqueue(context, SPEAK_TO_CHAT_KEY, text, isTest = true)
+                DiagnosticsStore.add(context, "Quick Access: Speak-to-Chat -> ${if (finalOn) "on" else "off"}")
+            }
         } else {
             DiagnosticsStore.add(
                 context,
@@ -1815,7 +1846,8 @@ internal object QuickAccessActions {
         }
         val next = !(multipoint.on ?: false)
         val result = RefreshCoordinator.awaitSession(context, "Quick Access: Multipoint") { session ->
-            val updated = SonyFeatures.setGeneral(session, settings, multipoint.slot, next)
+            val latest = SettingsStore.load(context)
+            val updated = SonyFeatures.setGeneral(session, latest, multipoint.slot, next)
             SettingsStore.save(context, updated)
             updated.general?.firstOrNull { it.slot == multipoint.slot }?.on ?: next
         }
@@ -1868,6 +1900,24 @@ internal object QuickAccessActions {
             return
         }
         val player = MediaPlayer()
+        player.setOnErrorListener { mp, what, extra ->
+            val handled = synchronized(ringLock) {
+                if (ringPlayer === mp) {
+                    ringPlayer = null
+                    ringTimeoutJob?.cancel()
+                    ringTimeoutJob = null
+                    runCatching { if (mp.isPlaying) mp.stop() }
+                    runCatching { mp.release() }
+                    true
+                } else {
+                    false
+                }
+            }
+            if (handled) {
+                DiagnosticsStore.add(context, "Quick Access: Find My Phone error ($what/$extra)")
+            }
+            true
+        }
         val started = runCatching {
             player.setAudioAttributes(
                 AudioAttributes.Builder()
@@ -1889,18 +1939,6 @@ internal object QuickAccessActions {
             )
             return
         }
-        val timeout = scope.launch {
-            delay(FIND_MY_PHONE_DURATION_MS)
-            synchronized(ringLock) {
-                if (ringPlayer === player) {
-                    ringPlayer = null
-                    ringTimeoutJob = null
-                    runCatching { if (player.isPlaying) player.stop() }
-                    runCatching { player.release() }
-                }
-            }
-            DiagnosticsStore.add(context, "Quick Access: Find My Phone finished")
-        }
         synchronized(ringLock) {
             ringPlayer?.let { old ->
                 runCatching { if (old.isPlaying) old.stop() }
@@ -1908,7 +1946,23 @@ internal object QuickAccessActions {
             }
             ringTimeoutJob?.cancel()
             ringPlayer = player
-            ringTimeoutJob = timeout
+            ringTimeoutJob = scope.launch {
+                delay(FIND_MY_PHONE_DURATION_MS)
+                val stoppedByTimeout = synchronized(ringLock) {
+                    if (ringPlayer === player) {
+                        ringPlayer = null
+                        ringTimeoutJob = null
+                        runCatching { if (player.isPlaying) player.stop() }
+                        runCatching { player.release() }
+                        true
+                    } else {
+                        false
+                    }
+                }
+                if (stoppedByTimeout) {
+                    DiagnosticsStore.add(context, "Quick Access: Find My Phone finished")
+                }
+            }
         }
         DiagnosticsStore.add(context, "Quick Access: Find My Phone ringing")
     }

@@ -896,7 +896,7 @@ const DEVICE_LIGHTING = {
     dirs: { key: [110, 315, 145], fill: [-220, 120, 190], sideFill: [300, 120, 100], lowBounce: [0, -160, 240], rearFill: [-130, 85, -240], rim: [-80, 190, -240] },
     dirsByFinish: {
       // Shift specular highlights slightly right on Glass Blue so reflections clear S in SONY cleanly.
-      blue: { exposure: 1.06, env: 0.88, hemi: 0, ambient: 0, key: 1.85, fill: 0.80, sideFill: 0.85, lowBounce: 0.62, rearFill: 0.72, rim: 1.25, probe: 0 },
+      blue: { key: [215, 315, 105], rim: [240, 165, -240] },
     },
     finishes: {
       black: { exposure: 1.05, env: 1.0, hemi: 0, ambient: 0, key: 0.68, fill: 0.34, sideFill: 0.22, lowBounce: 0.24, rearFill: 0.30, rim: 0.55, probe: 0 },

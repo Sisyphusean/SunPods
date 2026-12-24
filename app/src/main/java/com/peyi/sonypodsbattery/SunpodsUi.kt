@@ -2206,13 +2206,29 @@ private fun ControlsScreen(settings: DeviceSettings, vm: SunpodsViewModel) {
         val tripleSummary = remember(settings.quickAccessTriple, settings.quickAccessTripleApp) {
             quickAccessSummary(context, settings.quickAccessTriple, settings.quickAccessTripleApp)
         }
+        var doubleOpen by remember { mutableStateOf(false) }
+        var doublePendingAppPick by remember { mutableStateOf(false) }
+        var doublePickingApp by remember { mutableStateOf(false) }
+        var tripleOpen by remember { mutableStateOf(false) }
+        var triplePendingAppPick by remember { mutableStateOf(false) }
+        var triplePickingApp by remember { mutableStateOf(false) }
+        var pendingScanPrompt by remember { mutableStateOf(false) }
+        fun launchScanPromptIfPending() {
+            if (!pendingScanPrompt) return
+            pendingScanPrompt = false
+            if (needsScanPermission && !hasScanPermission()) {
+                scanPermissionLauncher.launch(Manifest.permission.BLUETOOTH_SCAN)
+            }
+        }
         fun applyQuickAccess(
             action: QuickAccessAction,
             appPackage: String?,
             set: (QuickAccessAction, String?) -> Unit
         ) {
             set(action, appPackage)
-            if (needsScanPermission) scanPermissionLauncher.launch(Manifest.permission.BLUETOOTH_SCAN)
+            if (action != QuickAccessAction.NONE && needsScanPermission) {
+                pendingScanPrompt = true
+            }
         }
         val quickAccessFooter = when {
             lockedByLeAudio -> "Turn off LE Audio in Calls to use these shortcuts."
@@ -2262,75 +2278,77 @@ private fun ControlsScreen(settings: DeviceSettings, vm: SunpodsViewModel) {
                         )
                     }
                 } else {
-                    add {
-                        var open by remember { mutableStateOf(false) }
-                        var pendingAppPick by remember { mutableStateOf(false) }
-                        var pickingApp by remember { mutableStateOf(false) }
-                        NavRow(Icons.Rounded.TouchApp, "Double Tap", doubleSummary) { open = true }
-                        if (open) ChoiceSheet(
-                            "Double Tap",
-                            options,
-                            settings.quickAccessDouble,
-                            label = { it.label },
-                            onDismiss = {
-                                open = false
-                                if (pendingAppPick) {
-                                    pendingAppPick = false
-                                    pickingApp = true
-                                }
-                            },
-                            onPick = { picked ->
-                                if (picked == QuickAccessAction.LAUNCH_APP) {
-                                    pendingAppPick = true
-                                } else {
-                                    applyQuickAccess(picked, null, vm::setQuickAccessDouble)
-                                }
-                            }
-                        )
-                        if (pickingApp) QuickAccessAppPickerSheet(
-                            title = "Choose App",
-                            subtitle = "Opens on Double Tap",
-                            selectedPackage = settings.quickAccessDoubleApp,
-                            onDismiss = { pickingApp = false },
-                            onPick = { pkg -> applyQuickAccess(QuickAccessAction.LAUNCH_APP, pkg, vm::setQuickAccessDouble) }
-                        )
-                    }
-                    add {
-                        var open by remember { mutableStateOf(false) }
-                        var pendingAppPick by remember { mutableStateOf(false) }
-                        var pickingApp by remember { mutableStateOf(false) }
-                        NavRow(Icons.Rounded.TouchApp, "Triple Tap", tripleSummary) { open = true }
-                        if (open) ChoiceSheet(
-                            "Triple Tap",
-                            options,
-                            settings.quickAccessTriple,
-                            label = { it.label },
-                            onDismiss = {
-                                open = false
-                                if (pendingAppPick) {
-                                    pendingAppPick = false
-                                    pickingApp = true
-                                }
-                            },
-                            onPick = { picked ->
-                                if (picked == QuickAccessAction.LAUNCH_APP) {
-                                    pendingAppPick = true
-                                } else {
-                                    applyQuickAccess(picked, null, vm::setQuickAccessTriple)
-                                }
-                            }
-                        )
-                        if (pickingApp) QuickAccessAppPickerSheet(
-                            title = "Choose App",
-                            subtitle = "Opens on Triple Tap",
-                            selectedPackage = settings.quickAccessTripleApp,
-                            onDismiss = { pickingApp = false },
-                            onPick = { pkg -> applyQuickAccess(QuickAccessAction.LAUNCH_APP, pkg, vm::setQuickAccessTriple) }
-                        )
-                    }
+                    add { NavRow(Icons.Rounded.TouchApp, "Double Tap", doubleSummary) { doubleOpen = true } }
+                    add { NavRow(Icons.Rounded.TouchApp, "Triple Tap", tripleSummary) { tripleOpen = true } }
                 }
             }
         )
+        if (!lockedByLeAudio) {
+            if (doubleOpen) ChoiceSheet(
+                "Double Tap",
+                options,
+                settings.quickAccessDouble,
+                label = { it.label },
+                onDismiss = {
+                    doubleOpen = false
+                    if (doublePendingAppPick) {
+                        doublePendingAppPick = false
+                        doublePickingApp = true
+                    } else {
+                        launchScanPromptIfPending()
+                    }
+                },
+                onPick = { picked ->
+                    if (picked == QuickAccessAction.LAUNCH_APP) {
+                        doublePendingAppPick = true
+                    } else {
+                        applyQuickAccess(picked, null, vm::setQuickAccessDouble)
+                    }
+                }
+            )
+            if (doublePickingApp) QuickAccessAppPickerSheet(
+                title = "Choose App",
+                subtitle = "Opens on Double Tap",
+                selectedPackage = settings.quickAccessDoubleApp,
+                onDismiss = {
+                    doublePickingApp = false
+                    launchScanPromptIfPending()
+                },
+                onPick = { pkg -> applyQuickAccess(QuickAccessAction.LAUNCH_APP, pkg, vm::setQuickAccessDouble) }
+            )
+            if (tripleOpen) ChoiceSheet(
+                "Triple Tap",
+                options,
+                settings.quickAccessTriple,
+                label = { it.label },
+                onDismiss = {
+                    tripleOpen = false
+                    if (triplePendingAppPick) {
+                        triplePendingAppPick = false
+                        triplePickingApp = true
+                    } else {
+                        launchScanPromptIfPending()
+                    }
+                },
+                onPick = { picked ->
+                    if (picked == QuickAccessAction.LAUNCH_APP) {
+                        triplePendingAppPick = true
+                    } else {
+                        applyQuickAccess(picked, null, vm::setQuickAccessTriple)
+                    }
+                }
+            )
+            if (triplePickingApp) QuickAccessAppPickerSheet(
+                title = "Choose App",
+                subtitle = "Opens on Triple Tap",
+                selectedPackage = settings.quickAccessTripleApp,
+                onDismiss = {
+                    triplePickingApp = false
+                    launchScanPromptIfPending()
+                },
+                onPick = { pkg -> applyQuickAccess(QuickAccessAction.LAUNCH_APP, pkg, vm::setQuickAccessTriple) }
+            )
+        }
     }
 
     val singleBudRevision by SingleBudAnc.revision.collectAsState()

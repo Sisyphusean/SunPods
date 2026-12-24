@@ -195,6 +195,7 @@ class SunpodsViewModel(application: Application) : AndroidViewModel(application)
         _savedDevices.value = SavedDevices.all(app)
         _activeDeviceId.value = chosen.id
         attachBatteryListener(chosen.id)
+        attachSettingsListener(chosen.id)
         _battery.value = BatteryStore.load(app, chosen.id)
         _settings.value = SettingsStore.load(app, chosen.id)
         _assistant.value = null
@@ -222,6 +223,7 @@ class SunpodsViewModel(application: Application) : AndroidViewModel(application)
         _savedDevices.value = remaining
         _activeDeviceId.value = active
         attachBatteryListener(active)
+        attachSettingsListener(active)
         _battery.value = BatteryStore.load(app, active)
         _settings.value = SettingsStore.load(app, active)
         checkUnregisteredConnected()
@@ -270,7 +272,6 @@ class SunpodsViewModel(application: Application) : AndroidViewModel(application)
     fun refreshAll() {
         if (_busy.value) return
         val targetId = _activeDeviceId.value ?: SavedDevices.activeId(app)
-        val startSettings = _settings.value
         _busy.value = true
         viewModelScope.launch {
             try {
@@ -295,7 +296,8 @@ class SunpodsViewModel(application: Application) : AndroidViewModel(application)
                 settingsLock.withLock {
                     if (_activeDeviceId.value != targetId) return@withLock
                     RefreshCoordinator.awaitSession(app, "Read settings") { session ->
-                        SonyFeatures.readAll(session, startSettings)
+                        val latest = SettingsStore.load(app, targetId)
+                        SonyFeatures.readAll(session, latest)
                     }.onSuccess { storeSettings(it, targetId) }
                 }
             } finally {

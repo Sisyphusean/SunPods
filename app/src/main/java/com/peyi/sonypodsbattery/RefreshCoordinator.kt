@@ -2,6 +2,7 @@ package com.peyi.sonypodsbattery
 
 import android.bluetooth.BluetoothDevice
 import android.content.Context
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -392,43 +393,77 @@ private object SonyCommandCoordinator {
         workerStarted = true
         scope.launch {
             val pending = mutableListOf<SonyCommand>()
-            while (isActive) {
-                if (pending.isEmpty()) {
-                    pending += commands.receive()
+            try {
+                while (isActive) {
+                    if (pending.isEmpty()) {
+                        pending += commands.receive()
+                    }
+                    while (true) {
+                        val next = commands.tryReceive().getOrNull() ?: break
+                        pending += next
+                    }
+                    val batch = pickNextCommand(pending) ?: continue
+                    try {
+                        when (val selected = batch.selected) {
+                            is SonyCommand.Refresh -> {
+                                val requests = listOf(selected) + batch.superseded.filterIsInstance<SonyCommand.Refresh>()
+                                val merged = mergeRefreshBatch(requests)
+                                if (merged.primary.postInteraction || merged.waiters.any { it.postInteraction }) {
+                                    postInteractionRefreshQueued = false
+                                }
+                                if (merged.primary.a2dpTriggered || merged.waiters.any { it.a2dpTriggered }) {
+                                    a2dpRefreshQueued = false
+                                }
+                                val state = executeRefresh(merged.primary)
+                                merged.primary.completion.complete(state)
+                                merged.waiters.forEach { waiter ->
+                                    waiter.completion.complete(state)
+                                    waiter.onComplete?.invoke()
+                                }
+                            }
+                            is SonyCommand.SetMode -> {
+                                val state = executeSetMode(selected)
+                                selected.completion.complete(state)
+                                batch.superseded.filterIsInstance<SonyCommand.SetMode>().forEach { waiter ->
+                                    waiter.completion.complete(state)
+                                }
+                            }
+                            is SonyCommand.SetAmbientLevel -> {
+                                executeAmbientLevel(selected)
+                            }
+                            else -> execute(selected)
+                        }
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (e: Exception) {
+                        when (val selected = batch.selected) {
+                            is SonyCommand.Refresh -> {
+                                val requests = listOf(selected) + batch.superseded.filterIsInstance<SonyCommand.Refresh>()
+                                val fallback = BatteryStore.load(selected.context)
+                                requests.forEach { req ->
+                                    if (req.completion.complete(fallback)) req.onComplete?.invoke()
+                                }
+                                DiagnosticsStore.add(selected.context, "Coordinator refresh failed: ${e.javaClass.simpleName}: ${e.message}")
+                            }
+                            is SonyCommand.SetMode -> {
+                                val fallback = BatteryStore.load(selected.context)
+                                selected.completion.complete(fallback)
+                                batch.superseded.filterIsInstance<SonyCommand.SetMode>().forEach { waiter ->
+                                    waiter.completion.complete(fallback)
+                                }
+                                DiagnosticsStore.add(selected.context, "Coordinator setMode failed: ${e.javaClass.simpleName}: ${e.message}")
+                            }
+                            is SonyCommand.Custom -> {
+                                selected.completion.complete(Result.failure(e))
+                                DiagnosticsStore.add(selected.context, "Coordinator custom failed: ${e.javaClass.simpleName}: ${e.message}")
+                            }
+                            else -> Unit
+                        }
+                    }
                 }
-                while (true) {
-                    val next = commands.tryReceive().getOrNull() ?: break
-                    pending += next
-                }
-                val batch = pickNextCommand(pending) ?: continue
-                when (val selected = batch.selected) {
-                    is SonyCommand.Refresh -> {
-                        val requests = listOf(selected) + batch.superseded.filterIsInstance<SonyCommand.Refresh>()
-                        val merged = mergeRefreshBatch(requests)
-                        if (merged.primary.postInteraction || merged.waiters.any { it.postInteraction }) {
-                            postInteractionRefreshQueued = false
-                        }
-                        if (merged.primary.a2dpTriggered || merged.waiters.any { it.a2dpTriggered }) {
-                            a2dpRefreshQueued = false
-                        }
-                        val state = executeRefresh(merged.primary)
-                        merged.primary.completion.complete(state)
-                        merged.waiters.forEach { waiter ->
-                            waiter.completion.complete(state)
-                            waiter.onComplete?.invoke()
-                        }
-                    }
-                    is SonyCommand.SetMode -> {
-                        val state = executeSetMode(selected)
-                        selected.completion.complete(state)
-                        batch.superseded.filterIsInstance<SonyCommand.SetMode>().forEach { waiter ->
-                            waiter.completion.complete(state)
-                        }
-                    }
-                    is SonyCommand.SetAmbientLevel -> {
-                        executeAmbientLevel(selected)
-                    }
-                    else -> execute(selected)
+            } finally {
+                synchronized(this@SonyCommandCoordinator) {
+                    workerStarted = false
                 }
             }
         }
@@ -451,7 +486,7 @@ private object SonyCommandCoordinator {
             postInteraction = requests.all { it.postInteraction },
             automatic = requests.all { it.automatic },
             a2dpTriggered = requests.any { it.a2dpTriggered },
-            automaticGeneration = primaryRequest.automaticGeneration
+            automaticGeneration = requests.maxOf { it.automaticGeneration }
         )
         return RefreshBatch(primary, requests.drop(1))
     }

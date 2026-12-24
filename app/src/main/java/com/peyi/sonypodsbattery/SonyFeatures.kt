@@ -1236,7 +1236,7 @@ internal object QuickAccessMdr {
                 FALLBACK_FUNCTIONS
             ).filter { it != primary }.distinct()
         val used = current.toSet()
-        val secondary = if (YOUTUBE_MUSIC in secondaryCandidates && YOUTUBE_MUSIC in base) {
+        val secondary = if (YOUTUBE_MUSIC in secondaryCandidates && (YOUTUBE_MUSIC in base || YOUTUBE_MUSIC in used)) {
             YOUTUBE_MUSIC
         } else {
             secondaryCandidates.firstOrNull { it !in used }
@@ -1268,7 +1268,9 @@ internal object QuickAccessMdr {
     ): DeviceSettings {
         if (s.v1) return r
         if (doubleAction == QuickAccessAction.NONE && tripleAction == QuickAccessAction.NONE) {
-            s.command(quickAccessSetFrame(NONE, NONE))
+            if (!s.command(quickAccessSetFrame(NONE, NONE))) {
+                throw EarbudsUnavailableException("Couldn't change Quick Access on your ${EarbudModel.active.noun}.")
+            }
             s.command(serviceLinkSetFrame(false))
             return r.copy(
                 quickAccessDouble = QuickAccessAction.NONE,
