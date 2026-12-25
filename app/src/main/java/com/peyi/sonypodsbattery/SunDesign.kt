@@ -141,9 +141,11 @@ internal data class BudArt(
     /** Setup clips: the case button held until the light flashes blue, and the case opening. */
     val pairClip: Int, val openClip: Int,
     val model: EarbudModel = EarbudModel.WF_1000XM5,
+    /** Optional override for the 3D hero directory when a beta-preview model temporarily reuses another model's hero. */
+    val heroDevice: String? = null,
 ) {
     /** The 3D hero's model: "xm5", "c710n", ... */
-    val device: String get() = model.id
+    val device: String get() = heroDevice ?: model.id
 
     /** The picture for one battery: headphones use their one still for MAIN. */
     fun image(part: BatteryPart): Int = when (part) { BatteryPart.RIGHT -> right; BatteryPart.CASE -> case; else -> left }
@@ -160,9 +162,12 @@ internal fun budArt(colorCode: Int?, model: EarbudModel = EarbudModel.active): B
     val c = colorCode?.let { if (it in 0x11..0x1e) it - 0x10 else it }
     return when (model) {
         EarbudModel.WF_C710N -> c710nArt(c)
+        EarbudModel.LINKBUDS_CLIP -> linkbudsClipArt(c)
+        EarbudModel.LINKBUDS_S -> linkbudsSArt(c)
         EarbudModel.WF_1000XM6 -> wf1000xm6Art(c)
         EarbudModel.WH_1000XM5 -> wh1000xm5Art(c)
         EarbudModel.WH_1000XM6 -> wh1000xm6Art(c)
+        EarbudModel.WH_1000XM4C -> wh1000xm4cArt(c)
         EarbudModel.WH_1000XM4 -> wh1000xm4Art(c)
         EarbudModel.WF_1000XM4 -> wf1000xm4Art(c)
         EarbudModel.WF_1000XM5 -> when (c) {
@@ -223,6 +228,30 @@ private fun wh1000xm4Art(c: Int?): BudArt = when (c) {
     0x05 -> BudArt(R.drawable.wh1000xm4_side_blue, R.drawable.wh1000xm4_front_blue, R.drawable.wh1000xm4_case_blue, R.drawable.wh1000xm4_pair_blue, "blue", R.raw.wh1000xm4_anim_pair_black, R.raw.wh1000xm4_anim_open_black, model = EarbudModel.WH_1000XM4)
     0x02 -> BudArt(R.drawable.wh1000xm4_side_white, R.drawable.wh1000xm4_front_white, R.drawable.wh1000xm4_case_white, R.drawable.wh1000xm4_pair_white, "white", R.raw.wh1000xm4_anim_pair_black, R.raw.wh1000xm4_anim_open_black, model = EarbudModel.WH_1000XM4)
     else -> BudArt(R.drawable.wh1000xm4_side_black, R.drawable.wh1000xm4_front_black, R.drawable.wh1000xm4_case_black, R.drawable.wh1000xm4_pair_black, "black", R.raw.wh1000xm4_anim_pair_black, R.raw.wh1000xm4_anim_open_black, model = EarbudModel.WH_1000XM4)
+}
+
+/** LinkBuds Clip finishes: Black (0x01), Green (0x08), Greige (0x09/0x0b), Lavender (0x0e/0x06). */
+private fun linkbudsClipArt(c: Int?): BudArt = when (c) {
+    0x08 -> BudArt(R.drawable.linkbuds_clip_bud_left_green, R.drawable.linkbuds_clip_bud_right_green, R.drawable.linkbuds_clip_bud_case_green, R.drawable.linkbuds_clip_buds_pair_green, "green", R.raw.linkbuds_clip_anim_pair_black, R.raw.linkbuds_clip_anim_open_black, model = EarbudModel.LINKBUDS_CLIP)
+    0x09, 0x0b -> BudArt(R.drawable.linkbuds_clip_bud_left_greige, R.drawable.linkbuds_clip_bud_right_greige, R.drawable.linkbuds_clip_bud_case_greige, R.drawable.linkbuds_clip_buds_pair_greige, "greige", R.raw.linkbuds_clip_anim_pair_black, R.raw.linkbuds_clip_anim_open_black, model = EarbudModel.LINKBUDS_CLIP)
+    0x0e, 0x06 -> BudArt(R.drawable.linkbuds_clip_bud_left_lavender, R.drawable.linkbuds_clip_bud_right_lavender, R.drawable.linkbuds_clip_bud_case_lavender, R.drawable.linkbuds_clip_buds_pair_lavender, "lavender", R.raw.linkbuds_clip_anim_pair_black, R.raw.linkbuds_clip_anim_open_black, model = EarbudModel.LINKBUDS_CLIP)
+    else -> BudArt(R.drawable.linkbuds_clip_bud_left_black, R.drawable.linkbuds_clip_bud_right_black, R.drawable.linkbuds_clip_bud_case_black, R.drawable.linkbuds_clip_buds_pair_black, "black", R.raw.linkbuds_clip_anim_pair_black, R.raw.linkbuds_clip_anim_open_black, model = EarbudModel.LINKBUDS_CLIP)
+}
+
+/** LinkBuds S finishes: Black (0x01), White (0x02), Ecru (0x0b), Earth Blue (0x05), Violet (0x0e). */
+private fun linkbudsSArt(c: Int?): BudArt = when (c) {
+    0x02 -> BudArt(R.drawable.linkbuds_s_bud_left_white, R.drawable.linkbuds_s_bud_right_white, R.drawable.linkbuds_s_bud_case_white, R.drawable.linkbuds_s_buds_pair_white, "white", R.raw.linkbuds_s_anim_pair_black, R.raw.linkbuds_s_anim_open_black, model = EarbudModel.LINKBUDS_S)
+    0x0b -> BudArt(R.drawable.linkbuds_s_bud_left_ecru, R.drawable.linkbuds_s_bud_right_ecru, R.drawable.linkbuds_s_bud_case_ecru, R.drawable.linkbuds_s_buds_pair_ecru, "ecru", R.raw.linkbuds_s_anim_pair_black, R.raw.linkbuds_s_anim_open_black, model = EarbudModel.LINKBUDS_S)
+    0x05 -> BudArt(R.drawable.linkbuds_s_bud_left_blue, R.drawable.linkbuds_s_bud_right_blue, R.drawable.linkbuds_s_bud_case_blue, R.drawable.linkbuds_s_buds_pair_blue, "blue", R.raw.linkbuds_s_anim_pair_black, R.raw.linkbuds_s_anim_open_black, model = EarbudModel.LINKBUDS_S)
+    0x0e -> BudArt(R.drawable.linkbuds_s_bud_left_violet, R.drawable.linkbuds_s_bud_right_violet, R.drawable.linkbuds_s_bud_case_violet, R.drawable.linkbuds_s_buds_pair_violet, "violet", R.raw.linkbuds_s_anim_pair_black, R.raw.linkbuds_s_anim_open_black, model = EarbudModel.LINKBUDS_S)
+    else -> BudArt(R.drawable.linkbuds_s_bud_left_black, R.drawable.linkbuds_s_bud_right_black, R.drawable.linkbuds_s_bud_case_black, R.drawable.linkbuds_s_buds_pair_black, "black", R.raw.linkbuds_s_anim_pair_black, R.raw.linkbuds_s_anim_open_black, model = EarbudModel.LINKBUDS_S)
+}
+
+/** WH-1000XM4C finishes: Black (0x01), Platinum Silver (0x03), Lavender (0x0e). */
+private fun wh1000xm4cArt(c: Int?): BudArt = when (c) {
+    0x03 -> BudArt(R.drawable.wh1000xm4c_side_silver, R.drawable.wh1000xm4c_front_silver, R.drawable.wh1000xm4c_case_silver, R.drawable.wh1000xm4c_pair_silver, "silver", R.raw.wh1000xm4c_anim_pair_black, R.raw.wh1000xm4c_anim_open_black, model = EarbudModel.WH_1000XM4C)
+    0x0e -> BudArt(R.drawable.wh1000xm4c_side_lavender, R.drawable.wh1000xm4c_front_lavender, R.drawable.wh1000xm4c_case_lavender, R.drawable.wh1000xm4c_pair_lavender, "lavender", R.raw.wh1000xm4c_anim_pair_black, R.raw.wh1000xm4c_anim_open_black, model = EarbudModel.WH_1000XM4C)
+    else -> BudArt(R.drawable.wh1000xm4c_side_black, R.drawable.wh1000xm4c_front_black, R.drawable.wh1000xm4c_case_black, R.drawable.wh1000xm4c_pair_black, "black", R.raw.wh1000xm4c_anim_pair_black, R.raw.wh1000xm4c_anim_open_black, model = EarbudModel.WH_1000XM4C)
 }
 
 /** The current earbuds' pictures; provided by the app shell from the colour the earbuds report. */

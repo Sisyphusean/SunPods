@@ -22,8 +22,8 @@ android {
         applicationId = "com.peyi.sonypodsbattery"
         minSdk = 29
         targetSdk = 35
-        versionCode = 107
-        versionName = "3.7.1"
+        versionCode = 108
+        versionName = "3.8.0-beta.1"
         testInstrumentationRunner = "android.test.InstrumentationTestRunner"
     }
 
@@ -48,6 +48,7 @@ android {
             }
             // Simulated earbuds, the adb hook and start-up timing marks (never in releases)
             buildConfigField("boolean", "TOOLS", "true")
+            buildConfigField("boolean", "IS_BETA", "false")
         }
         release {
             resValue("string", "app_name", "SunPods")
@@ -58,6 +59,18 @@ android {
             }
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             buildConfigField("boolean", "TOOLS", "false")
+            buildConfigField("boolean", "IS_BETA", "false")
+        }
+        // Public beta channel: release speed and signing key, side-by-side package so testers
+        // keep their stable SunPods and data untouched while testing upcoming models and features.
+        create("beta") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".beta"
+            resValue("string", "app_name", "SunPods Beta")
+            signingConfig = signingConfigs.getByName(if (hasLocalSigning) "localStable" else "debug")
+            matchingFallbacks += listOf("release")
+            buildConfigField("boolean", "TOOLS", "false")
+            buildConfigField("boolean", "IS_BETA", "true")
         }
         // Release code and speed with the tools on, installed beside the app: for timing start-up
         // and screens honestly (debug builds run Compose several times slower).
@@ -68,6 +81,7 @@ android {
             signingConfig = signingConfigs.getByName(if (hasLocalSigning) "localStable" else "debug")
             matchingFallbacks += listOf("release")
             buildConfigField("boolean", "TOOLS", "true")
+            buildConfigField("boolean", "IS_BETA", "false")
         }
     }
 
@@ -111,6 +125,7 @@ dependencies {
     implementation("androidx.core:core-splashscreen:1.0.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }
 
 // The changelog ships inside the app, so "What's New" works offline and after any kind of update.

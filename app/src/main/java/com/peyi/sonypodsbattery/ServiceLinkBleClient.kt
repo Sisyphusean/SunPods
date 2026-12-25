@@ -210,9 +210,10 @@ internal object ServiceLinkCandidates {
     /** True when [name] belongs to the active Sony model, the Classic device, or any known Sony model. */
     fun nameMatchesDevice(name: String?, classicName: String?, model: EarbudModel?): Boolean {
         if (name.isNullOrBlank()) return false
-        if (!classicName.isNullOrBlank() && name.equals(classicName, ignoreCase = true)) return true
-        if (model != null && model.matches(name)) return true
-        return EarbudModel.fromName(name) != null
+        val bare = if (name.startsWith("LE_", ignoreCase = true)) name.substring(3) else name
+        if (!classicName.isNullOrBlank() && (name.equals(classicName, ignoreCase = true) || bare.equals(classicName, ignoreCase = true))) return true
+        if (model != null && (model.matches(name) || model.matches(bare))) return true
+        return EarbudModel.fromName(name) != null || EarbudModel.fromName(bare) != null
     }
 
     /** Already-connected GATT devices are usable when named like the Sony device or matching an LE address we saved. */

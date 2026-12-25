@@ -13,14 +13,22 @@ Debug builds include an adb hook for protocol work (`DebugCommandReceiver`, reac
 
 ## Releasing
 
-1. Bump `versionCode` and `versionName` in `app/build.gradle.kts`.
-2. Add the changes to `CHANGELOG.md`.
-3. Merge to `main`.
+### Stable releases (`com.peyi.sonypodsbattery`)
 
-`.github/workflows/release.yml` sees a version with no release yet, then tests, builds and signs the
-APK, tags the commit `v<version>` and publishes the release. Merges that don't change the version ship
-nothing. Every release is signed with the same key (see `SECURITY.md` for its fingerprint), because
-Android only installs an update signed like the app already installed.
+1. Bump `versionCode` and `versionName` (without `-beta`) in `app/build.gradle.kts`.
+2. Add the changes to `CHANGELOG.md`.
+3. Verify the APK on a phone first, then push tag `v<version>` or run `.github/workflows/release.yml` manually (`workflow_dispatch`).
+
+`.github/workflows/release.yml` runs tests, builds and signs the release APK and optional Notifications helper APK, and publishes the GitHub release as **Latest**. Every release is signed with the same key (see `SECURITY.md` for its fingerprint), because Android only installs an update signed like the app already installed.
+
+### Beta pre-releases (`com.peyi.sonypodsbattery.beta`)
+
+1. Work on the `beta` branch (keeping `main` on the latest stable version).
+2. Bump `versionCode` and set `versionName` with a `-beta` suffix (for example `3.8.0-beta.1`) in `app/build.gradle.kts`.
+3. Add the matching `## <version>` section to `CHANGELOG.md`.
+4. Push to `beta` (or push tag `v*-beta*` / run `.github/workflows/beta.yml` manually).
+
+`.github/workflows/beta.yml` checks if `v<version>` is new, builds `:app:assembleBeta` (signed with the same release key so side-by-side install and the Notifications helper work cleanly), attaches `SunPods-Beta-v<version>.apk` and `SunPods-Notifications-v<version>.apk`, and publishes a GitHub **Pre-release** (`make_latest: false`) without affecting stable users. When ready for stable, merge `beta` into `main`, remove the `-beta` suffix, and run the stable release workflow.
 
 ## Protocol
 

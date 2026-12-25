@@ -23,11 +23,18 @@ class DebugCommandReceiver : BroadcastReceiver() {
         // on the next start, so the process ends itself.
         intent.getStringExtra("sim")?.let { model ->
             val ui = context.getSharedPreferences("sunpods_ui", Context.MODE_PRIVATE).edit()
-            if (EarbudModel.fromId(model) != null) { ui.putString("sim_model", model); OnboardingStore.setDone(context, true) } else ui.remove("sim_model")
+            if (EarbudModel.fromId(model) != null) {
+                ui.putString("sim_model", model)
+                ui.putString("chosen_model", model)
+                OnboardingStore.setDone(context, true)
+            } else {
+                ui.remove("sim_model")
+            }
             // --ei color 5: the simulated earbuds' colour code.
             if (intent.hasExtra("color")) ui.putInt("sim_color", intent.getIntExtra("color", 1))
             ui.commit()
-            // A different pair: start without the last pair's saved settings and battery.
+            // A different pair: start without the last pair's saved settings, battery, or saved-device slot.
+            SavedDevices.prefs(context).edit().clear().commit()
             SettingsStore.clear(context, commit = true)
             Log.i("SunPods", "Debug: simulated earbuds ${if (EarbudModel.fromId(model) != null) model else "off"}")
             android.os.Process.killProcess(android.os.Process.myPid())

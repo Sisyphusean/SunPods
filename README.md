@@ -17,8 +17,10 @@ Not made by or affiliated with Sony.
 
 ## Download
 
-Get the APK from the [latest release](https://github.com/Sisyphusean/SunPods/releases/latest).
+Get the stable APK from the [latest release](https://github.com/Sisyphusean/SunPods/releases/latest).
 Android 10 or later.
+
+Want to test upcoming Sony models early? Grab a **SunPods Beta** pre-release from [GitHub Releases](https://github.com/Sisyphusean/SunPods/releases). Beta builds install side by side as a separate app (`SunPods Beta`), leaving your regular SunPods app and data untouched. Beta versions are early test builds, so if anything misbehaves you can switch straight back to stable SunPods anytime.
 
 Open SunPods, pick your device and follow the guided setup (it walks you through pairing or picks up an existing Bluetooth pairing). Have more than one Sony pair? Add extra devices from the Devices tab and switch anytime, or let SunPods follow whichever saved pair connects.
 Close Sony Sound Connect while you use SunPods: Sony earbuds and headphones only talk to one control app at a time.
@@ -64,7 +66,10 @@ new version, and you can turn that off.
 | **WH-1000XM5** | 🧪 Testing | Headphones. Built from Sony's own app and other projects' captures, tested on simulated headphones; needs a tester |
 | **WH-1000XM6** | 🧪 Testing | Headphones. Built from other projects' captures and Sony's own app, tested on simulated headphones; needs a tester |
 | **WH-1000XM4** | 🧪 Testing | Headphones on Sony's older protocol. Built from Sony's v1 command table and other projects' captures, tested on simulated headphones; needs a tester |
-| LinkBuds, LinkBuds S, Fit, Open, Clip | ⏳ Not yet | |
+| **LinkBuds Clip** | 🧪 Beta | Open-ear clip-on earbuds with full 3D visuals. Available now in **SunPods Beta** (`3.8.0-beta.1`); needs a tester |
+| **LinkBuds S** | 🧪 Beta | Earbuds with LE Audio and full 3D visuals. Available now in **SunPods Beta** (`3.8.0-beta.1`); needs a tester |
+| **WH-1000XM4C** | 🧪 Beta | Headphones with full 3D visuals. Available now in **SunPods Beta** (`3.8.0-beta.1`); needs a tester |
+| WF-C510, WF-C700N, ULT WEAR, WH-CH720N, LinkBuds (WF-L900), Fit, Open | ⏳ Not yet | Rolling out in upcoming beta updates |
 | Earbuds from other brands | ❌ Not supported | Sony only |
 
 SunPods grows one model at a time. Sony's earbuds and headphones share most of their commands, but

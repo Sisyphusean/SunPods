@@ -65,7 +65,7 @@ class SimulatedWh1000xm4Test {
         assertEquals(EarbudModel.WH_1000XM4, EarbudModel.fromName("WH1000XM4"))
         // The BLE pairing helper has no control channel, and the XM4C is a newer v2 product.
         assertNull(EarbudModel.fromName("LE_WH-1000XM4"))
-        assertNull(EarbudModel.fromName("WH-1000XM4C"))
+        assertEquals(EarbudModel.WH_1000XM4C, EarbudModel.fromName("WH-1000XM4C"))
         // Earbuds and headphones never match each other's names.
         assertEquals(EarbudModel.WF_1000XM4, EarbudModel.fromName("WF-1000XM4"))
         assertEquals(EarbudModel.WH_1000XM5, EarbudModel.fromName("WH-1000XM5"))

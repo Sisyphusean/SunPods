@@ -546,9 +546,20 @@ fun SunpodsApp(
             onRefresh = refresh,
             modifier = Modifier.fillMaxSize().padding(padding)
         ) {
+            val activeBudArt = budArt(settings, savedDevices.firstOrNull { it.id == activeDeviceId }?.model)
+            val appLifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+            LaunchedEffect(activeBudArt.device) {
+                preloadHero3D(appLifecycle, activeBudArt.device)
+            }
+            LaunchedEffect(savedDevices) {
+                if (savedDevices.size > 1) {
+                    delay(1200)
+                    savedDevices.map { budArt(null, it.model).device }.distinct().forEach { preloadHero3D(appLifecycle, it) }
+                }
+            }
             androidx.compose.runtime.CompositionLocalProvider(
                 LocalOpenPage provides { go(tab, it) },
-                LocalBudArt provides budArt(settings, savedDevices.firstOrNull { it.id == activeDeviceId }?.model),
+                LocalBudArt provides activeBudArt,
                 LocalActiveDeviceId provides activeDeviceId
             ) {
                 navTransition.AnimatedContent(
@@ -1095,6 +1106,15 @@ private fun HomeScreen(
                     }
                 )
             }
+            if (BuildConfig.IS_BETA && LocalBudArt.current.model.betaOnly) {
+                Text(
+                    "Beta preview · temporary visuals. Send Diagnostics on GitHub if anything looks off.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                )
+            }
             androidx.compose.animation.AnimatedContent(
                 targetState = connected,
                 transitionSpec = {
@@ -1218,7 +1238,13 @@ private fun UpdateCard(release: Updates.Release, vm: SunpodsViewModel) {
                 IconTile(Icons.Rounded.SystemUpdate)
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("SunPods ${release.version}", style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                    val betaTag = BuildConfig.IS_BETA && !release.version.contains("beta", ignoreCase = true)
+                    Text(
+                        if (betaTag) "SunPods Beta ${release.version}" else "SunPods ${release.version}",
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                     Text(
                         listOfNotNull("Update available", size).joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant
@@ -1228,11 +1254,12 @@ private fun UpdateCard(release: Updates.Release, vm: SunpodsViewModel) {
             Spacer(Modifier.height(10.dp))
             Text(headline, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (notes != null) {
-                Text(
-                    "What's new",
-                    style = MaterialTheme.typography.bodyMedium, color = colors.primary,
-                    modifier = Modifier.padding(top = 2.dp).clip(RoundedCornerShape(6.dp)).clickable { reading = true }.padding(vertical = 4.dp)
-                )
+                Box(
+                    Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(8.dp)).clickable { reading = true }.padding(horizontal = 4.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    Text("What's new", style = MaterialTheme.typography.bodyMedium, color = colors.primary)
+                }
             }
             val problem = when (val st = state) {
                 is SelfUpdate.State.Failed -> st.message
@@ -1545,9 +1572,10 @@ private fun LastSeenCard() {
                         Spacer(Modifier.width(16.dp))
                         Text("Turn On Last Seen", style = MaterialTheme.typography.titleMedium)
                     }
+                    val noun = LocalBudArt.current.model.noun
                     Text(
-                        if (enabled) "Location access is off for SunPods, so Last Seen can't save where your ${EarbudModel.active.noun} disconnect."
-                        else "SunPods can save where your ${EarbudModel.active.noun} disconnect, so you know where to look. The location stays on this phone.",
+                        if (enabled) "Location access is off for SunPods, so Last Seen can't save where your $noun disconnect."
+                        else "SunPods can save where your $noun disconnect, so you know where to look. The location stays on this phone.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.onSurfaceVariant
                     )
@@ -1584,7 +1612,7 @@ private fun LastSeenCard() {
         SunCard {
             if (spot == null) {
                 Text(
-                    "SunPods saves the location the next time your ${EarbudModel.active.noun} disconnect.",
+                    "SunPods saves the location the next time your ${LocalBudArt.current.model.noun} disconnect.",
                     style = MaterialTheme.typography.bodyLarge,
                     color = colors.onSurfaceVariant,
                     modifier = Modifier.padding(20.dp)
@@ -1793,7 +1821,7 @@ private fun NoiseControl(battery: BatteryState, settings: DeviceSettings, vm: Su
         val context = LocalContext.current
         val automation = remember(battery.listeningMode, battery.updatedAt) { AutomationStore.active(context) }
         Footer(automation?.let { "Set automatically: $it. Choose a mode to take over." } ?: when {
-            EarbudModel.active == EarbudModel.WH_1000XM4 -> "You can also press the CUSTOM button to switch modes."
+            LocalBudArt.current.model == EarbudModel.WH_1000XM4 -> "You can also press the CUSTOM button to switch modes."
             hasNcAmbButton -> "You can also press the NC/AMB button to switch modes."
             else -> "You can also tap the earbuds to switch modes."
         })
@@ -2799,13 +2827,25 @@ private fun DeviceScreen(settings: DeviceSettings, vm: SunpodsViewModel, onAddDe
                 }
         )
         Spacer(Modifier.height(4.dp))
-        Text(settings.modelName ?: EarbudModel.active.displayName, style = MaterialTheme.typography.titleLarge)
+        val viewedModel = LocalBudArt.current.model
+        Text(settings.modelName ?: viewedModel.displayName, style = MaterialTheme.typography.titleLarge)
         Spacer(Modifier.height(2.dp))
         Text(
-            listOfNotNull(settings.firmware?.let { "Firmware $it" }, settings.codec).joinToString("  ·  ").ifEmpty { "Sony wireless ${EarbudModel.active.noun}" },
+            listOfNotNull(settings.firmware?.let { "Firmware $it" }, settings.codec).joinToString("  ·  ").ifEmpty { "Sony wireless ${viewedModel.noun}" },
             style = MaterialTheme.typography.bodyMedium,
             color = colors.onSurfaceVariant
         )
+        if (BuildConfig.IS_BETA && LocalBudArt.current.model.betaOnly) {
+            Spacer(Modifier.height(6.dp))
+            Surface(shape = CircleShape, color = colors.secondaryContainer) {
+                Text(
+                    "Beta preview · temporary visuals",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.onSecondaryContainer,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                )
+            }
+        }
     }
 
     EarbudsGroup(settings)
@@ -3209,7 +3249,11 @@ private fun UpdatesGroup(updateVm: SunpodsViewModel? = null) {
                 val release = found
                 NavRow(
                     Icons.Rounded.Refresh,
-                    if (release != null) "Get SunPods ${release.version}" else "Check Now",
+                    when {
+                        release != null && BuildConfig.IS_BETA && !release.version.contains("beta", ignoreCase = true) -> "Get SunPods Beta ${release.version}"
+                        release != null -> "Get SunPods ${release.version}"
+                        else -> "Check Now"
+                    },
                     if (checking) "Checking" else result ?: SunpodsInfo.VERSION
                 ) {
                     if (release != null) {
@@ -3232,7 +3276,11 @@ private fun UpdatesGroup(updateVm: SunpodsViewModel? = null) {
                 }
             },
         ),
-        footer = "Checks GitHub automatically in the background and when you open the app. Nothing else is sent."
+        footer = if (BuildConfig.IS_BETA) {
+            "Beta updates are checked automatically. Your regular SunPods app stays separate."
+        } else {
+            "Checks GitHub automatically in the background and when you open the app. Nothing else is sent."
+        }
     )
 }
 

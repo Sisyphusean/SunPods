@@ -1,5 +1,18 @@
 # Changelog
 
+## 3.8.0-beta.1
+
+First public beta of SunPods 3.8.0, adding LinkBuds Clip, LinkBuds S, and WH-1000XM4C with full 3D visuals.
+
+**New**
+- Full support and 3D visuals for LinkBuds Clip, LinkBuds S, and WH-1000XM4C
+- Installs side by side as SunPods Beta, keeping your stable app and data untouched
+- More Sony models will roll out in upcoming beta updates
+
+**Improved**
+- Faster 3D loading when you open the app
+- Smoother case open and close animations
+
 ## 3.7.1
 
 Merry Christmas from SunPods! This update brings custom tap and button shortcuts, sharper 3D visuals, and a faster, more responsive app.

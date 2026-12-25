@@ -20,6 +20,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -81,11 +82,17 @@ internal object Updates {
     }
 
     /** The newest published release, or null if GitHub can't be reached. */
-    suspend fun latest(): Release? = fetchLatest(etag = null).first
+    suspend fun latest(betaChannel: Boolean = BuildConfig.IS_BETA): Release? =
+        fetchLatest(etag = null, betaChannel = betaChannel).first
 
-    private suspend fun fetchLatest(etag: String?): Pair<Release?, String?> = withContext(Dispatchers.IO) {
+    internal suspend fun fetchLatest(etag: String?, betaChannel: Boolean = BuildConfig.IS_BETA): Pair<Release?, String?> = withContext(Dispatchers.IO) {
         runCatching {
-            val c = URL("https://api.github.com/repos/$REPO/releases/latest").openConnection() as HttpURLConnection
+            val endpoint = if (betaChannel) {
+                "https://api.github.com/repos/$REPO/releases?per_page=15"
+            } else {
+                "https://api.github.com/repos/$REPO/releases/latest"
+            }
+            val c = URL(endpoint).openConnection() as HttpURLConnection
             c.connectTimeout = 10_000
             c.readTimeout = 10_000
             c.setRequestProperty("Accept", "application/vnd.github+json")
@@ -95,24 +102,14 @@ internal object Updates {
                 when (c.responseCode) {
                     HttpURLConnection.HTTP_NOT_MODIFIED -> null to etag
                     200 -> {
-                        val o = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
+                        val body = c.inputStream.bufferedReader().use { it.readText() }
                         val nextEtag = c.getHeaderField("ETag")
-                        if (o.optBoolean("draft") || o.optBoolean("prerelease")) null to nextEtag
-                        else {
-                            val assets = o.optJSONArray("assets")
-                            val apkList = (0 until (assets?.length() ?: 0)).map { assets!!.getJSONObject(it) }
-                                .filter { it.optString("name").endsWith(".apk", ignoreCase = true) }
-                            val asset = apkList.firstOrNull { !it.optString("name").contains("Notifications", ignoreCase = true) }
-                            val helperAsset = apkList.firstOrNull { it.optString("name").contains("Notifications", ignoreCase = true) }
-                            val prefix = "https://github.com/$REPO/releases/download/"
-                            val apk = asset?.optString("browser_download_url")?.takeIf { it.startsWith(prefix) }
-                            val helperApk = helperAsset?.optString("browser_download_url")?.takeIf { it.startsWith(prefix) }
-                            Release(
-                                o.getString("tag_name").trimStart('v', 'V'), o.optString("html_url", RELEASES_PAGE), apk,
-                                o.optString("body").takeIf { it.isNotBlank() }, asset?.optLong("size")?.takeIf { it > 0 },
-                                helperApk
-                            ) to nextEtag
+                        val release = if (betaChannel) {
+                            parseBetaReleaseFromJson(body)
+                        } else {
+                            parseStableReleaseFromJson(body)
                         }
+                        release to nextEtag
                     }
                     else -> null to null
                 }
@@ -122,17 +119,88 @@ internal object Updates {
         }.getOrElse { null to null }
     }
 
-    /** True when [candidate] (like "2.28.1") is a later version than [current]. */
+    internal fun parseStableReleaseFromJson(json: String): Release? = runCatching {
+        parseReleaseObject(JSONObject(json), betaChannel = false)
+    }.getOrNull()
+
+    internal fun parseBetaReleaseFromJson(json: String): Release? = runCatching {
+        val array = JSONArray(json)
+        var best: Release? = null
+        for (i in 0 until array.length()) {
+            val o = array.optJSONObject(i) ?: continue
+            val release = parseReleaseObject(o, betaChannel = true) ?: continue
+            if (best == null || isNewer(release.version, best.version)) best = release
+        }
+        best
+    }.getOrNull()
+
+    private fun parseReleaseObject(o: JSONObject, betaChannel: Boolean): Release? {
+        if (o.optBoolean("draft")) return null
+        if (!betaChannel && o.optBoolean("prerelease")) return null
+        val assets = o.optJSONArray("assets")
+        val apkList = (0 until (assets?.length() ?: 0)).mapNotNull { assets?.optJSONObject(it) }
+            .filter { it.optString("name").endsWith(".apk", ignoreCase = true) }
+        val asset = if (betaChannel) {
+            apkList.firstOrNull {
+                val name = it.optString("name")
+                name.contains("Beta", ignoreCase = true) && !name.contains("Notifications", ignoreCase = true)
+            }
+        } else {
+            apkList.firstOrNull {
+                val name = it.optString("name")
+                !name.contains("Notifications", ignoreCase = true) && !name.contains("Beta", ignoreCase = true)
+            }
+        }
+        if (betaChannel && asset == null) return null
+        val helperAsset = apkList.firstOrNull { it.optString("name").contains("Notifications", ignoreCase = true) }
+        val prefix = "https://github.com/$REPO/releases/download/"
+        val apk = asset?.optString("browser_download_url")?.takeIf { it.startsWith(prefix) }
+        if (betaChannel && apk == null) return null
+        val helperApk = helperAsset?.optString("browser_download_url")?.takeIf { it.startsWith(prefix) }
+        val tag = o.optString("tag_name").takeIf { it.isNotBlank() } ?: return null
+        val body = if (o.isNull("body")) null else o.optString("body").takeIf { it.isNotBlank() }
+        val repoUrlPrefix = "https://github.com/$REPO/"
+        val htmlUrl = o.optString("html_url", RELEASES_PAGE)
+            .takeIf { it.startsWith(repoUrlPrefix) } ?: RELEASES_PAGE
+        return Release(
+            version = tag.trimStart('v', 'V'),
+            url = htmlUrl,
+            apk = apk,
+            notes = body,
+            size = asset?.optLong("size")?.takeIf { it > 0 },
+            helperApk = helperApk
+        )
+    }
+
+    /** True when [candidate] (like "2.28.1" or "3.8.0-beta.2") is a later version than [current]. */
     fun isNewer(candidate: String, current: String): Boolean {
+        val aClean = candidate.substringBefore('+')
+        val bClean = current.substringBefore('+')
         fun parts(v: String) = v.substringBefore('-').split('.').map { it.toIntOrNull() ?: 0 }
-        val a = parts(candidate)
-        val b = parts(current)
+        val a = parts(aClean)
+        val b = parts(bClean)
         for (i in 0 until maxOf(a.size, b.size)) {
             val x = a.getOrElse(i) { 0 }
             val y = b.getOrElse(i) { 0 }
             if (x != y) return x > y
         }
-        return false
+        val aHasPre = '-' in aClean
+        val bHasPre = '-' in bClean
+        if (!aHasPre && !bHasPre) return false
+        if (!aHasPre) return true
+        if (!bHasPre) return false
+        val aPre = aClean.substringAfter('-').split('.')
+        val bPre = bClean.substringAfter('-').split('.')
+        for (i in 0 until minOf(aPre.size, bPre.size)) {
+            val x = aPre[i]
+            val y = bPre[i]
+            val xNum = x.toIntOrNull()
+            val yNum = y.toIntOrNull()
+            val cmp = if (xNum != null && yNum != null) xNum.compareTo(yNum)
+                else x.compareTo(y, ignoreCase = true)
+            if (cmp != 0) return cmp > 0
+        }
+        return aPre.size > bPre.size
     }
 
     /** Asks GitHub using ETag validation and remembers the answer; returns the newest release, newer or not. */
@@ -192,7 +260,7 @@ internal object Updates {
     /** The first plain sentence of the release notes, for a one-line summary. */
     fun headline(notes: String?): String? {
         val line = notes?.lines()?.map { it.trim() }?.firstOrNull {
-            it.isNotEmpty() && !it.startsWith("#") && !(it.startsWith("**") && it.endsWith("**")) && !it.startsWith("- ") && !it.startsWith("* ")
+            it.isNotEmpty() && !it.startsWith("#") && !it.startsWith(">") && !(it.startsWith("**") && it.endsWith("**")) && !it.startsWith("- ") && !it.startsWith("* ")
         } ?: notes?.lines()?.map { it.trim() }?.firstOrNull { it.startsWith("- ") || it.startsWith("* ") }?.drop(2)
         val clean = line?.replace("**", "")?.replace("`", "")?.substringBefore(" (")?.trim() ?: return null
         return clean.substringBefore(". ").trimEnd('.') .takeIf { it.isNotBlank() }?.let { "$it." }
@@ -236,11 +304,12 @@ internal object Updates {
             context, 31, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val appName = if (BuildConfig.IS_BETA) "SunPods Beta" else "SunPods"
         manager.notify(
             NOTE_ID,
             android.app.Notification.Builder(context, CHANNEL)
                 .setSmallIcon(R.drawable.ic_sunpods_mark)
-                .setContentTitle("SunPods ${release.version} is out")
+                .setContentTitle("$appName ${release.version} is out")
                 .setContentText("Tap to update.")
                 .setContentIntent(tap)
                 .setAutoCancel(true)

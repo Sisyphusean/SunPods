@@ -729,8 +729,11 @@ const DEVICES = {
   wf1000xm4: { url: './wf1000xm4.js', create: 'createWF1000XM4', colors: ['black', 'silver'] },
   wf1000xm6: { url: './wf1000xm6.js', create: 'createWF1000XM6', colors: ['black', 'silver'] },
   wh1000xm4: { url: './wh1000xm4.js', create: 'createWH1000XM4', colors: ['black', 'silver', 'blue', 'white'] },
+  wh1000xm4c: { url: './wh1000xm4c.js', create: 'createWH1000XM4C', colors: ['black', 'silver', 'lavender'] },
   wh1000xm5: { url: './wh1000xm5.js', create: 'createWH1000XM5', colors: ['black', 'silver', 'blue', 'pink'] },
   wh1000xm6: { url: './wh1000xm6.js', create: 'createWH1000XM6', colors: ['black', 'silver', 'blue', 'pink'] },
+  linkbuds_s: { url: './linkbuds_s.js', create: 'createLinkBudsS', colors: ['black', 'white', 'ecru', 'blue', 'violet'] },
+  linkbuds_clip: { url: './linkbuds_clip.js', create: 'createLinkBudsClip', colors: ['black', 'green', 'greige', 'lavender'] },
 };
 const rawCaseProgress = params.get('caseProgress');
 const hasCaseProgressParam = rawCaseProgress !== null && rawCaseProgress !== '';
@@ -936,6 +939,39 @@ const DEVICE_LIGHTING = {
       silver: { exposure: 1.00, env: 0.80, hemi: 0, ambient: 0, key: 1.50, fill: 1.55, sideFill: 0.90, lowBounce: 1.35, rearFill: 1.55, rim: 0.95, probe: 0 },
       blue: { exposure: 1.06, env: 0.74, hemi: 0, ambient: 0, key: 1.88, fill: 1.78, sideFill: 1.05, lowBounce: 1.68, rearFill: 1.82, rim: 1.02, probe: 0 },
       white: { exposure: 0.97, env: 0.82, hemi: 0, ambient: 0, key: 1.38, fill: 1.42, sideFill: 0.82, lowBounce: 1.28, rearFill: 1.42, rim: 0.90, probe: 0 },
+    },
+  },
+  wh1000xm4c: {
+    envProfile: 'wh',
+    colors: { key: 0xfffdf9, fill: 0xf9f8f6, sideFill: 0xf9f8f6, lowBounce: 0xf6f6f4, rearFill: 0xf7f6f4, rim: 0xfdfcfb },
+    dirs: { key: [2.4, 5.6, 3.2], fill: [-4.2, 2.4, 3.4], sideFill: [4.8, 1.8, 1.0], lowBounce: [0, -2.5, 4.2], rearFill: [-2.4, 1.8, -4.6], rim: [-1.6, 3.6, -4.4] },
+    finishes: {
+      black: { exposure: 1.08, env: 1.05, hemi: 0, ambient: 0, key: 0.92, fill: 0.58, sideFill: 0.42, lowBounce: 0.46, rearFill: 0.52, rim: 0.78, probe: 0 },
+      silver: { exposure: 1.02, env: 0.86, hemi: 0, ambient: 0, key: 1.62, fill: 1.48, sideFill: 0.95, lowBounce: 1.28, rearFill: 1.42, rim: 1.05, probe: 0 },
+      lavender: { exposure: 1.02, env: 0.86, hemi: 0, ambient: 0, key: 1.60, fill: 1.44, sideFill: 0.94, lowBounce: 1.24, rearFill: 1.38, rim: 1.02, probe: 0 },
+    },
+  },
+  linkbuds_s: {
+    envProfile: 'xm5',
+    colors: { key: 0xfffefb, fill: 0xf9f9f8, sideFill: 0xf9f9f8, lowBounce: 0xf5f5f4, rearFill: 0xf8f8f7, rim: 0xffffff },
+    dirs: { key: [-180, 290, 220], fill: [240, 110, 170], sideFill: [290, 90, 60], lowBounce: [0, -170, 220], rearFill: [-120, 95, -240], rim: [60, 210, -250] },
+    finishes: {
+      black: { exposure: 1.06, env: 0.96, hemi: 0, ambient: 0, key: 1.48, fill: 0.56, sideFill: 0.32, lowBounce: 0.30, rearFill: 0.42, rim: 0.96, probe: 0 },
+      white: { exposure: 0.97, env: 0.76, hemi: 0, ambient: 0, key: 1.72, fill: 0.66, sideFill: 0.42, lowBounce: 0.44, rearFill: 0.54, rim: 1.05, probe: 0 },
+      ecru: { exposure: 0.99, env: 0.78, hemi: 0, ambient: 0, key: 1.72, fill: 0.68, sideFill: 0.44, lowBounce: 0.46, rearFill: 0.56, rim: 1.05, probe: 0 },
+      blue: { exposure: 1.02, env: 0.84, hemi: 0, ambient: 0, key: 1.76, fill: 0.70, sideFill: 0.46, lowBounce: 0.48, rearFill: 0.58, rim: 1.12, probe: 0 },
+      violet: { exposure: 1.02, env: 0.84, hemi: 0, ambient: 0, key: 1.76, fill: 0.70, sideFill: 0.46, lowBounce: 0.48, rearFill: 0.58, rim: 1.12, probe: 0 },
+    },
+  },
+  linkbuds_clip: {
+    envProfile: 'xm5',
+    colors: { key: 0xfffefb, fill: 0xf9f9f8, sideFill: 0xf9f9f8, lowBounce: 0xf5f5f4, rearFill: 0xf8f8f7, rim: 0xffffff },
+    dirs: { key: [-180, 290, 220], fill: [240, 110, 170], sideFill: [290, 90, 60], lowBounce: [0, -170, 220], rearFill: [-120, 95, -240], rim: [60, 210, -250] },
+    finishes: {
+      black: { exposure: 1.06, env: 0.98, hemi: 0, ambient: 0, key: 1.52, fill: 0.58, sideFill: 0.34, lowBounce: 0.32, rearFill: 0.44, rim: 1.02, probe: 0 },
+      green: { exposure: 1.02, env: 0.82, hemi: 0, ambient: 0, key: 1.74, fill: 0.68, sideFill: 0.46, lowBounce: 0.46, rearFill: 0.58, rim: 1.08, probe: 0 },
+      greige: { exposure: 0.99, env: 0.78, hemi: 0, ambient: 0, key: 1.68, fill: 0.66, sideFill: 0.44, lowBounce: 0.44, rearFill: 0.56, rim: 1.02, probe: 0 },
+      lavender: { exposure: 1.00, env: 0.80, hemi: 0, ambient: 0, key: 1.72, fill: 0.68, sideFill: 0.46, lowBounce: 0.46, rearFill: 0.56, rim: 1.06, probe: 0 },
     },
   },
 };
@@ -1223,18 +1259,17 @@ function animateCaseTo(target, kind) {
   legacyLidMode = false;
   cancelCaseAnim();
   const dev = deviceTarget;
-  if (state.device !== dev || !isDeviceLoaded(dev, target)) {
+  if (state.device !== dev || !isDeviceLoaded(dev, target) || !gpuWarmed.has(dev)) {
     pendingCaseAction = { kind, target };
-    if (dev === 'xm5') {
-      const loads = [loadBuds()];
-      if (target > 0.0005 || state.caseProgress > 0.0005) loads.push(loadCase());
-      Promise.all(loads).then(() => {
-        if (pendingCaseAction && pendingCaseAction.kind === kind && deviceTarget === dev && state.device === dev && isDeviceLoaded(dev, target)) {
-          const p = pendingCaseAction; pendingCaseAction = null;
-          animateCaseTo(p.target, p.kind);
-        }
-      });
-    }
+    const readyLoads = dev === 'xm5'
+      ? Promise.all(target > 0.0005 || state.caseProgress > 0.0005 ? [loadBuds(), loadCase()] : [loadBuds()])
+      : loadMod(dev);
+    readyLoads.then(() => warmDeviceGPUAsync(dev)).then(() => {
+      if (pendingCaseAction && pendingCaseAction.kind === kind && deviceTarget === dev && state.device === dev && isDeviceLoaded(dev, target)) {
+        const p = pendingCaseAction; pendingCaseAction = null;
+        animateCaseTo(p.target, p.kind);
+      }
+    }).catch(() => {});
     return;
   }
   const startP = state.caseProgress;
@@ -1341,10 +1376,10 @@ function compileShown(root, forceVisible = false) {
   return renderer.compileAsync(ws, camera, scene);
 }
 // Pre-warm every shader program and PBR texture (buds, case and lid, shown or hidden) for a whole
-// device rig before it is animated. Child meshes are temporarily made visible for one offscreen
-// compile + texture-upload pass, then their exact visibility is restored.
-function warmRootsGPU(roots) {
-  const saved = [];
+// device rig offscreen without blocking the main thread or mutating live visibility.
+const gpuWarmed = new Set();
+const gpuWarmPromises = new Map();
+function collectRootTextures(roots) {
   const textures = new Set();
   const collectMaterial = (mat) => {
     if (!mat) return;
@@ -1361,24 +1396,60 @@ function warmRootsGPU(roots) {
       }
     }
   };
-  const seen = new Set();
   for (const root of roots) {
     if (!root) continue;
     root.traverse((o) => {
-      if (!seen.has(o)) { seen.add(o); saved.push([o, o.visible]); }
-      o.visible = true;
       if ((o.isMesh || o.isPoints || o.isLine || o.isSprite) && o.material) collectMaterial(o.material);
     });
   }
-  try {
-    scene.updateMatrixWorld(true);
-    camera.updateMatrixWorld();
-    try { renderer.compile(scene, camera); } catch (e) { /* rendering still falls back to lazy compile */ }
-    for (const tex of textures) {
-      try { renderer.initTexture(tex); } catch (e) { /* ignore unsupported texture */ }
+  return textures;
+}
+async function warmRootsGPUAsync(roots, includeCaseFade = false) {
+  const ws = new THREE.Scene();
+  for (const root of roots) {
+    if (!root) continue;
+    root.traverse((o) => {
+      if (o.isMesh && o.geometry && o.material) {
+        ws.add(new THREE.Mesh(o.geometry, o.material));
+      }
+    });
+  }
+  for (const tex of collectRootTextures(roots)) {
+    try { renderer.initTexture(tex); } catch (e) { /* ignore unsupported texture */ }
+  }
+  if (ws.children.length) {
+    try { await renderer.compileAsync(ws, camera, scene); } catch (e) { /* rendering falls back to lazy compile */ }
+    // Also pre-compile the transparent shader permutation for headphone carry cases that fade out
+    // during pack/unpack (Three.js r170 switches #define OPAQUE when material.transparent flips).
+    const caseRoot = includeCaseFade && roots.length > 1 ? roots[1] : null;
+    if (caseRoot) {
+      const wsTrans = new THREE.Scene();
+      const transMats = [];
+      const seenCase = new Set();
+      caseRoot.traverse((o) => {
+        if (!o.isMesh || !o.geometry || !o.material) return;
+        const list = Array.isArray(o.material) ? o.material : [o.material];
+        let hasOpaque = false;
+        for (const m of list) {
+          if (m && m.transparent === false) {
+            hasOpaque = true;
+            if (!seenCase.has(m)) { seenCase.add(m); transMats.push(m); }
+          }
+        }
+        if (hasOpaque) wsTrans.add(new THREE.Mesh(o.geometry, o.material));
+      });
+      if (wsTrans.children.length && transMats.length) {
+        let pTrans = null;
+        for (const m of transMats) m.transparent = true;
+        try {
+          pTrans = renderer.compileAsync(wsTrans, camera, scene);
+        } catch (e) { /* ignore */ }
+        for (const m of transMats) m.transparent = false;
+        if (pTrans) {
+          try { await pTrans; } catch (e) { /* ignore */ }
+        }
+      }
     }
-  } finally {
-    for (const [o, vis] of saved) o.visible = vis;
   }
 }
 function deviceRootsGPU(id) {
@@ -1386,8 +1457,25 @@ function deviceRootsGPU(id) {
   const slot = mods[id];
   return slot && slot.m ? [slot.m.buds.root, slot.m.kase.root] : [];
 }
+function warmDeviceGPUAsync(id) {
+  const fullyLoaded = id !== 'xm5' || (buds.loaded && kase.loaded);
+  if (fullyLoaded && gpuWarmed.has(id)) return Promise.resolve();
+  const existing = gpuWarmPromises.get(id);
+  if (existing) return existing;
+  const roots = deviceRootsGPU(id);
+  if (!roots.length) return Promise.resolve();
+  const slot = mods[id];
+  const hasCaseFade = !!(slot && slot.m && slot.m.carryCaseModel);
+  const p = warmRootsGPUAsync(roots, hasCaseFade).then(() => {
+    if (id !== 'xm5' || (buds.loaded && kase.loaded)) gpuWarmed.add(id);
+  }).catch(() => {}).finally(() => {
+    if (gpuWarmPromises.get(id) === p) gpuWarmPromises.delete(id);
+  });
+  gpuWarmPromises.set(id, p);
+  return p;
+}
 function warmDeviceGPU(id) {
-  warmRootsGPU(deviceRootsGPU(id));
+  return warmDeviceGPUAsync(id);
 }
 // The other finishes' programs, off screen, for switching finishes by hand (tools and demo); real
 // earbuds keep their own colour, so a normal start never needs them.
@@ -1399,6 +1487,8 @@ function modWarm(id) {
 }
 function buildMod(id, mod, overrides) {
   const slot = mods[id];
+  gpuWarmed.delete(id);
+  gpuWarmPromises.delete(id);
   if (slot.m) scene.remove(slot.m.buds.root, slot.m.kase.root);
   const m = slot.m = mod[DEVICES[id].create]({
     THREE, loader, patched, lin, smooth, merge, makeFinishCopy, DEBUG, overrides, caseRest: blenderMatrixToThree(CASE_REST),
@@ -1451,10 +1541,9 @@ function preload(d) {
   if (warmed.has(id)) return;
   warmed.add(id);
   if (id === 'xm5') {
-    loadBuds().then(() => { warmDeviceGPU(id); mark('preload ' + id + ' buds warm'); }).catch(() => {});
-    loadCase().then(() => { warmDeviceGPU(id); mark('preload ' + id + ' case warm'); }).catch(() => {});
+    Promise.all([loadBuds(), loadCase()]).then(() => warmDeviceGPUAsync(id)).then(() => mark('preload ' + id + ' warm')).catch(() => {});
   } else {
-    loadMod(id).then(() => { warmDeviceGPU(id); mark('preload ' + id + ' warm'); }).catch(() => {});
+    loadMod(id).then(() => warmDeviceGPUAsync(id)).then(() => mark('preload ' + id + ' warm')).catch(() => {});
   }
 }
 function flushPendingCaseAction(want) {
@@ -1519,6 +1608,13 @@ async function snapTo(d, c, progress, isCentered) {
   requestAnimationFrame(() => {
     if (token === deviceToken) host('snapped');
   });
+  // Warm the hidden half (carry case when connected, buds when disconnected) + GPU textures right after first paint
+  // so subsequent pack/unpack transitions never trigger mid-animation shader compilation.
+  setTimeout(() => {
+    if (token !== deviceToken) return;
+    const ensure = want === 'xm5' ? Promise.all([loadBuds(), loadCase()]) : Promise.resolve();
+    ensure.then(() => warmDeviceGPUAsync(want)).catch(() => {});
+  }, 60);
   return true;
 }
 
@@ -1532,9 +1628,8 @@ function setDevice(d, fadeMs) {
   const token = ++deviceToken;
   const fade = fadeMs > 0 ? Math.min(1000, fadeMs) : 0;   // a slower, softer fade for the Welcome page's cycle
   const ready = want !== 'xm5' ? loadMod(want) : Promise.all([loadBuds(), loadCase()]);
-  ready.then(() => {
+  ready.then(() => warmDeviceGPUAsync(want)).then(() => {
     if (token !== deviceToken) return;
-    warmDeviceGPU(want);
     mark('setDevice ' + want + ' warm');
     if (state.device === want) {
       deviceFading = false;
@@ -1738,21 +1833,18 @@ async function start() {
   if (M) {
     const id = state.device;
     setTimeout(() => {
-      if (!M.precompileClosedBoth || state.model !== 'case') {
-        compileShown(state.model === 'case' ? M.buds.root : M.kase.root).then(() => mark('other model ready')).catch(() => {});
-      }
+      warmDeviceGPUAsync(id).then(() => mark('other model ready')).catch(() => {});
       if (DEBUG) modWarm(id);
-    }, 600);
+    }, 120);
     return;
   }
   setTimeout(() => {
     (state.model === 'case' ? loadBuds() : loadCase()).then(() => {
-      // Compile the non-active root offscreen without ever toggling visibility on the live scene.
-      return compileShown(state.model === 'case' ? buds.root : kase.root, true);
+      return warmDeviceGPUAsync('xm5');
     }).then(() => {
       mark('other model ready');
     }).catch(() => {});
-  }, 600);
+  }, 150);
 }
 start().catch((e) => { console.error('hero3d', e); });
 

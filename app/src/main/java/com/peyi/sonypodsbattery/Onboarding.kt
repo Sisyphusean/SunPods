@@ -2,8 +2,12 @@ package com.peyi.sonypodsbattery
 
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
@@ -250,7 +254,7 @@ internal fun Onboarding(
     var selectedModel by rememberSaveable {
         mutableStateOf(
             initialModel
-                ?: if (addingDevice) EarbudModel.entries.firstOrNull { it !in alreadyAddedModels } ?: EarbudModel.WF_1000XM5
+                ?: if (addingDevice) EarbudModel.available.firstOrNull { it !in alreadyAddedModels } ?: EarbudModel.WF_1000XM5
                 else EarbudModel.chosen(context) ?: EarbudModel.WF_1000XM5
         )
     }
@@ -368,6 +372,12 @@ internal fun Onboarding(
         }
     }
     val tick = resumeTick()
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(selectedModel, step) {
+        if (step != OnboardingStep.WELCOME && step != OnboardingStep.DEVICE) {
+            preloadHero3D(lifecycle, budArt(null, selectedModel).device)
+        }
+    }
     LaunchedEffect(step, tick) {
         if (step.ordinal > OnboardingStep.NEARBY.ordinal && !OnboardingStore.hasNearby(context)) step = OnboardingStep.NEARBY
     }
@@ -547,14 +557,14 @@ private fun WelcomeStep(onStart: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Page(
         art = {
-            // The one live 3D hero: it steps through every supported model (EarbudModel.entries, so new
-            // models join by themselves), each in black, even when the user's own model is already known.
+            // The one live 3D hero: cycles models that have unique bespoke 3D art, each in black.
+            val showcaseModels = remember { EarbudModel.entries.filter { !it.betaOnly } }
             Hero3D(
                 centered = true,
                 caseProgress = 0f,
-                device = EarbudModel.entries.first().id,
+                device = showcaseModels.first().id,
                 color = "black",
-                cycleDevices = EarbudModel.entries.map { it.id },
+                cycleDevices = showcaseModels.map { it.id },
                 modifier = Modifier.fillMaxWidth(0.8f).height(200.dp)
                     .semantics { contentDescription = "Sony earbuds and headphones" }
                     .drawBehind {
@@ -627,7 +637,7 @@ private fun DeviceStep(
     val reduceMotion = rememberReduceMotion()
     var headphones by rememberSaveable { mutableStateOf(initialModel.headphones) }
     var selectedModel by rememberSaveable { mutableStateOf(initialModel) }
-    val models = remember(headphones) { EarbudModel.entries.filter { it.headphones == headphones } }
+    val models = remember(headphones) { EarbudModel.available.filter { it.headphones == headphones } }
     LaunchedEffect(selectedModel) { onModelChange(selectedModel) }
     var showAll by rememberSaveable { mutableStateOf(false) }
 
@@ -644,34 +654,34 @@ private fun DeviceStep(
                 val hp = i == 1
                 if (headphones != hp) {
                     headphones = hp
-                    selectedModel = EarbudModel.entries.firstOrNull { it.headphones == hp && it !in alreadyAddedModels }
-                        ?: EarbudModel.entries.first { it.headphones == hp }
+                    selectedModel = EarbudModel.available.firstOrNull { it.headphones == hp && it !in alreadyAddedModels }
+                        ?: EarbudModel.available.first { it.headphones == hp }
                 }
             }
         )
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-          val heroH = minOf(300.dp, maxHeight - 130.dp).coerceAtLeast(180.dp)
-          Box(Modifier.fillMaxWidth().height(heroH + 110.dp)) {
-            // Key by family so switching between Earbuds and Headphones never shrinks an active PagerState under HorizontalPager.
-            androidx.compose.runtime.key(headphones) {
-                val initialPage = remember(headphones) { models.indexOf(selectedModel).coerceAtLeast(0) }
-                val pager = androidx.compose.foundation.pager.rememberPagerState(initialPage = initialPage) { models.size }
-                LaunchedEffect(pager.currentPage, models) {
-                    val m = models.getOrNull(pager.currentPage) ?: models.firstOrNull() ?: return@LaunchedEffect
-                    selectedModel = m
-                }
-                fun goTo(i: Int) {
-                    val clamped = i.coerceIn(0, models.lastIndex)
-                    scope.launch { if (reduceMotion) pager.scrollToPage(clamped) else pager.animateScrollToPage(clamped) }
-                }
+          val heroH = minOf(280.dp, maxHeight - 156.dp).coerceAtLeast(160.dp)
+          // Key by family so switching between Earbuds and Headphones never shrinks an active PagerState under HorizontalPager.
+          androidx.compose.runtime.key(headphones) {
+            val initialPage = remember(headphones) { models.indexOf(selectedModel).coerceAtLeast(0) }
+            val pager = androidx.compose.foundation.pager.rememberPagerState(initialPage = initialPage) { models.size }
+            LaunchedEffect(pager.currentPage, models) {
+                val m = models.getOrNull(pager.currentPage) ?: models.firstOrNull() ?: return@LaunchedEffect
+                selectedModel = m
+            }
+            fun goTo(i: Int) {
+                val clamped = i.coerceIn(0, models.lastIndex)
+                scope.launch { if (reduceMotion) pager.scrollToPage(clamped) else pager.animateScrollToPage(clamped) }
+            }
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 androidx.compose.foundation.pager.HorizontalPager(
-                    state = pager, modifier = Modifier.fillMaxSize(), key = { models.getOrNull(it)?.id ?: it }
+                    state = pager, modifier = Modifier.fillMaxWidth(), key = { models.getOrNull(it)?.id ?: it }
                 ) { page ->
                     val m = models.getOrNull(page) ?: return@HorizontalPager
                     val alreadyAdded = m in alreadyAddedModels
                     Column(
-                        Modifier.fillMaxSize().semantics(mergeDescendants = true) {
-                            contentDescription = "${m.displayName}, ${m.noun}${if (alreadyAdded) ", already added" else ""}. ${page + 1} of ${models.size}"
+                        Modifier.fillMaxWidth().semantics(mergeDescendants = true) {
+                            contentDescription = "${m.displayName}, ${m.noun}${if (alreadyAdded) ", already added" else if (m.betaOnly) ", beta preview" else ""}. ${page + 1} of ${models.size}"
                             val actions = mutableListOf<CustomAccessibilityAction>()
                             if (page > 0) actions += CustomAccessibilityAction("Previous device") { goTo(page - 1); true }
                             if (page < models.size - 1) actions += CustomAccessibilityAction("Next device") { goTo(page + 1); true }
@@ -701,25 +711,42 @@ private fun DeviceStep(
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                                 )
                             }
+                        } else if (m.betaOnly) {
+                            Spacer(Modifier.height(6.dp))
+                            Surface(shape = CircleShape, color = colors.secondaryContainer) {
+                                Text(
+                                    "Beta preview",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = colors.onSecondaryContainer,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                )
+                            }
                         }
                     }
                 }
-                // Page dots; each is a 48dp target that jumps to its device.
-                if (models.size > 1) Row(Modifier.align(Alignment.BottomCenter), verticalAlignment = Alignment.CenterVertically) {
-                    models.forEachIndexed { i, m ->
-                        val on = i == pager.currentPage
-                        val w by androidx.compose.animation.core.animateDpAsState(
-                            if (on) 20.dp else 8.dp,
-                            if (reduceMotion) androidx.compose.animation.core.snap() else androidx.compose.animation.core.tween(200, easing = Motion.Arrive),
-                            label = "dot"
-                        )
-                        Box(
-                            Modifier.size(48.dp)
-                                .selectable(selected = on, role = Role.Tab, onClick = { goTo(i) })
-                                .semantics { contentDescription = "Show ${m.displayName}" },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Box(Modifier.size(width = w, height = 8.dp).clip(CircleShape).background(if (on) colors.primary else colors.outlineVariant))
+                // Page dots placed below the pager in a Column so titles, badges, and dots never collide.
+                if (models.size > 1) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        models.forEachIndexed { i, m ->
+                            val on = i == pager.currentPage
+                            val w by androidx.compose.animation.core.animateDpAsState(
+                                if (on) 20.dp else 8.dp,
+                                if (reduceMotion) androidx.compose.animation.core.snap() else androidx.compose.animation.core.tween(200, easing = Motion.Arrive),
+                                label = "dot"
+                            )
+                            Box(
+                                Modifier.width(48.dp).height(48.dp)
+                                    .selectable(selected = on, role = Role.Tab, onClick = { goTo(i) })
+                                    .semantics { contentDescription = "Show ${m.displayName}" },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Box(Modifier.size(width = w, height = 8.dp).clip(CircleShape).background(if (on) colors.primary else colors.outline))
+                            }
                         }
                     }
                 }
@@ -773,7 +800,7 @@ private fun FamilySwitch(labels: List<String>, selected: Int, reduceMotion: Bool
     }
 }
 
-/** Every supported model by series, with search. Everything comes from [EarbudModel.entries]. */
+/** Every supported model by series, with search. Everything comes from [EarbudModel.available]. */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun AllDevicesSheet(
@@ -801,7 +828,16 @@ private fun AllDevicesSheet(
                     androidx.compose.material3.IconButton(onClick = { query = "" }) { Icon(Icons.Rounded.Close, contentDescription = "Clear search") }
                 }) else null
             )
-            androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
+            val navBottom = androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            val cookieBg = if (colors.surface.luminance() > 0.5f) {
+                colors.surfaceContainerHighest
+            } else {
+                androidx.compose.ui.graphics.lerp(colors.surfaceContainerHighest, colors.onSurface, 0.28f)
+            }
+            androidx.compose.foundation.lazy.LazyColumn(
+                Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = navBottom + 24.dp)
+            ) {
                 if (groups.isEmpty()) item {
                     Text("Nothing matches that.", style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant, modifier = Modifier.padding(vertical = 24.dp))
                 }
@@ -818,23 +854,34 @@ private fun AllDevicesSheet(
                         Row(
                             Modifier.fillMaxWidth().heightIn(min = 76.dp).clip(RoundedCornerShape(16.dp))
                                 .clickable(enabled = !added, role = Role.Button) { onPick(m) }
+                                .padding(horizontal = 8.dp)
                                 .graphicsLayer { alpha = if (added) 0.45f else 1f }
-                                .semantics(mergeDescendants = true) { contentDescription = "${m.displayName}, ${m.noun}${if (added) ", already added" else ""}" },
+                                .semantics(mergeDescendants = true) { contentDescription = "${m.displayName}, ${m.noun}${if (added) ", already added" else if (m.betaOnly) ", beta preview" else ""}" },
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            // The model's own black picture on the same tonal cookie as every other icon.
-                            Box(
-                                Modifier.size(64.dp).clip(CookieShape()).background(colors.surfaceContainerHighest),
-                                contentAlignment = Alignment.Center
-                            ) {
+                            // Unclipped hardware still centered over a high-contrast tonal cookie tile.
+                            Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
+                                Box(Modifier.matchParentSize().clip(CookieShape()).background(cookieBg))
                                 Image(
                                     painterResource(budArt(0x01, m).pair), contentDescription = null,
-                                    contentScale = androidx.compose.ui.layout.ContentScale.Fit, modifier = Modifier.size(60.dp)
+                                    contentScale = androidx.compose.ui.layout.ContentScale.Fit, modifier = Modifier.size(48.dp)
                                 )
                             }
                             Spacer(Modifier.width(14.dp))
                             Column {
-                                Text(m.displayName, style = MaterialTheme.typography.titleSmall)
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(m.displayName, style = MaterialTheme.typography.titleSmall)
+                                    if (m.betaOnly) {
+                                        Surface(shape = CircleShape, color = colors.secondaryContainer) {
+                                            Text(
+                                                "Beta",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = colors.onSecondaryContainer,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
+                                }
                                 Text(if (added) "Already added" else m.titleNoun, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                             }
                         }

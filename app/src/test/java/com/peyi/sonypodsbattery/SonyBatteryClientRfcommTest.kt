@@ -105,9 +105,14 @@ class SonyBatteryClientRfcommTest {
     }
 
     @Test fun `last good attempt is tried first`() {
-        val order = buildRfcommAttemptOrder(cachedUuids = listOf(v1), targetModel = null, lastGood = v2 to false)
-        assertEquals(v2 to false, order.first())
+        val order = buildRfcommAttemptOrder(cachedUuids = listOf(v1), targetModel = null, lastGood = v1 to false)
+        assertEquals(v1 to false, order.first())
         assertEquals(4, order.size)
         assertEquals(4, order.toSet().size)
+    }
+
+    @Test fun `v2 lastGood does not override known v1-only models`() {
+        val order = buildRfcommAttemptOrder(cachedUuids = null, targetModel = EarbudModel.WH_1000XM4, lastGood = v2 to true)
+        assertEquals("v1 should stay first for WH-1000XM4", v1, order.first().first)
     }
 }

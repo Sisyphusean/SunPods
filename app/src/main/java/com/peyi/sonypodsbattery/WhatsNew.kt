@@ -82,6 +82,12 @@ internal fun WhatsNewSheet(version: String, notes: String, action: String? = nul
                         Text(line.trimStart().drop(2), style = MaterialTheme.typography.bodyMedium)
                     }
                     raw.startsWith("#") -> Text(line.trimStart('#', ' '), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+                    raw.trimStart().startsWith(">") -> Text(
+                        line.trimStart().trimStart('>').trimStart(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 3.dp)
+                    )
                     else -> Text(line, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(vertical = 3.dp))
                 }
             }

@@ -58,9 +58,12 @@ internal object SimProfiles {
         EarbudModel.WF_1000XM5 -> XM5
         EarbudModel.WF_1000XM6 -> Wf1000xm6Profile.build(color)
         EarbudModel.WF_C710N -> C710nProfile.build(color)
+        EarbudModel.LINKBUDS_CLIP -> LinkBudsClipProfile.build(color)
+        EarbudModel.LINKBUDS_S -> LinkBudsSProfile.build(color)
         EarbudModel.WH_1000XM5 -> Wh1000xm5Profile.build(color)
         EarbudModel.WF_1000XM4 -> Wf1000xm4Profile.build(color)
         EarbudModel.WH_1000XM6 -> Wh1000xm6Profile.build(color)
+        EarbudModel.WH_1000XM4C -> Wh1000xm4cProfile.build(color)
         EarbudModel.WH_1000XM4 -> Wh1000xm4Profile.build(color)
     }
 

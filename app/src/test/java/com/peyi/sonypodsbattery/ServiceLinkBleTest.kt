@@ -476,8 +476,7 @@ class ServiceLinkBleTest {
     @Test fun `connected GATT and scan matches work for every eligible Sony model`() {
         for (model in EarbudModel.entries) {
             val classicName = model.displayName
-            // WH-1000XM4's regex deliberately excludes the "LE_WH-1000XM4" pairing helper.
-            val leName = if (model == EarbudModel.WH_1000XM4) model.displayName else "LE_${model.displayName}"
+            val leName = "LE_${model.displayName}"
             assertTrue("${model.displayName} name", ServiceLinkCandidates.nameMatchesDevice(classicName, null, model))
             assertTrue("${model.displayName} LE name", ServiceLinkCandidates.nameMatchesDevice(leName, null, model))
             assertFalse(ServiceLinkCandidates.nameMatchesDevice("Pixel 9 Pro", classicName, model))

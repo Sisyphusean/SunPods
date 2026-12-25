@@ -82,7 +82,7 @@ class SimulatedVariantsTest {
         assertEquals(EarbudModel.WF_C710N, EarbudModel.fromName("LE_WF-C710N"))
         assertTrue(EarbudModel.WF_C710N.matchesLe("LE_WF-C710N"))
         assertEquals(EarbudModel.WF_1000XM5, EarbudModel.fromName("WF-1000XM5"))
-        assertNull(EarbudModel.fromName("WH-CH720N"))   // not supported
+        assertNull(EarbudModel.fromName("WH-CH720N"))   // not supported yet
         assertTrue(EarbudModel.WF_C710N.namePattern.matcher("WF-C710N").matches())
         assertTrue(EarbudModel.WF_1000XM5.namePattern.matcher("WF-1000XM5").matches())
     }

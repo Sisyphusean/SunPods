@@ -70,7 +70,10 @@ internal fun buildRfcommAttemptOrder(
     val second = if (preferV1) RFCOMM_UUID_V2 else RFCOMM_UUID_V1
     // Pair.second is "insecure": true = createInsecureRfcommSocketToServiceRecord.
     val attempts = listOf(first to true, second to true, first to false, second to false)
-    return if (lastGood != null && lastGood in attempts) listOf(lastGood) + attempts.filter { it != lastGood } else attempts
+    val promoteLastGood = lastGood != null &&
+        lastGood in attempts &&
+        (!preferV1 || lastGood.first == RFCOMM_UUID_V1)
+    return if (promoteLastGood) listOf(lastGood!!) + attempts.filter { it != lastGood } else attempts
 }
 
 /**
@@ -99,7 +102,7 @@ object SonyControlSessionManager {
     private var activeSession: SonyBatteryClient.SonySession? = null
     private const val IDLE_DROP_MS = 90_000L
     private var connectionGeneration = 0L
-    @Volatile private var lastGood: Pair<java.util.UUID, Boolean>? = null
+    private val lastGoodByAddress = java.util.concurrent.ConcurrentHashMap<String, Pair<java.util.UUID, Boolean>>()
 
     @Synchronized
     fun currentState(): SonySessionState = state
@@ -337,7 +340,7 @@ object SonyControlSessionManager {
             openGatt(context, device, generation, targetModel)?.let { return it }
         }
         val cachedUuids = runCatching { device.uuids?.map { it.uuid } }.getOrNull()
-        val attempts = buildRfcommAttemptOrder(cachedUuids, targetModel, lastGood)
+        val attempts = buildRfcommAttemptOrder(cachedUuids, targetModel, lastGoodByAddress[address])
         var timeouts = 0
         val triedUuids = mutableSetOf<UUID>()
         for ((uuid, insecure) in attempts) {
@@ -365,7 +368,7 @@ object SonyControlSessionManager {
                     activeSocket = socket
                     activeAddress = address
                     activeSession = session
-                    lastGood = uuid to insecure
+                    lastGoodByAddress[address] = uuid to insecure
                     updateStateLocked(context, SonySessionState.CONNECTED)
                 }
                 DiagnosticsStore.add(
@@ -905,7 +908,10 @@ class SonyBatteryClient(private val context: Context) {
                 return ModeReport.parseV1(p)?.also { reportedMode = it; it.wind?.let { w -> v1Wind = w } } ?: reportedMode
             }
             // The type these earbuds list for noise control, else the last one that answered, else probe.
-            val listed = functions()?.ncAsmType?.toByte()
+            // Open-ear models (e.g. LinkBuds Clip) explicitly omit NC/ASM from their supported functions.
+            val f = functions()
+            val listed = f?.ncAsmType?.toByte()
+            if (f != null && listed == null) return reportedMode
             val types = listed?.let { listOf(it) } ?: noiseType?.let { listOf(it) } ?: listOf<Byte>(0x17, 0x15, 0x19)
             for (t in types) {
                 val p = request(byteArrayOf(0x66, t), 800) ?: continue

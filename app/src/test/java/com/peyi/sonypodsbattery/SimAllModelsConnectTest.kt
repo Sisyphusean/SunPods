@@ -9,12 +9,12 @@ import org.junit.Test
 
 /**
  * Regression guard for Demo mode ("Demo: On"): every supported model, including the MDR v1
- * WH-1000XM4 and all three headphones, must open a simulated session, answer the handshake and
+ * WH-1000XM4 and all headphones, must open a simulated session, answer the handshake and
  * report battery/status without failing or throwing SonyControlChannelUnavailableException.
  */
 class SimAllModelsConnectTest {
-    @Test fun `all seven models connect initialize and report battery and status in SimMode`() {
-        assertEquals("expected all seven EarbudModel entries", 7, EarbudModel.entries.size)
+    @Test fun `all ten models connect initialize and report battery and status in SimMode`() {
+        assertEquals("expected all ten EarbudModel entries", 10, EarbudModel.entries.size)
         for (model in EarbudModel.entries) {
             val profile = SimProfiles.forModel(model, 0x01)
             assertEquals("profile belongs to ${model.id}", model, profile.model)
@@ -24,7 +24,7 @@ class SimAllModelsConnectTest {
                 session.initialize()
                 assertEquals(
                     "protocol mismatch for ${model.id}",
-                    model == EarbudModel.WH_1000XM4,
+                    model in RFCOMM_V1_ONLY_MODELS,
                     session.v1
                 )
                 val result = SonyBatteryClient.refreshOn(session, quietHours = {}, codec = {})
@@ -37,8 +37,14 @@ class SimAllModelsConnectTest {
                     assertNotNull("${model.id}: no right battery reported", result.right)
                     assertNotNull("${model.id}: no case battery reported", result.case)
                 }
-                assertNotNull("${model.id}: no listening mode/status reported", result.mode)
-                assertNotNull("${model.id}: follow-up status read failed", session.readMode())
+                if (model == EarbudModel.LINKBUDS_CLIP) {
+                    // Open-ear design has no ANC / Ambient Sound mode.
+                    assertNull("${model.id}: open-ear model should not report NC/ASM mode", result.mode)
+                    assertNull("${model.id}: open-ear readMode() should return null", session.readMode())
+                } else {
+                    assertNotNull("${model.id}: no listening mode/status reported", result.mode)
+                    assertNotNull("${model.id}: follow-up status read failed", session.readMode())
+                }
             } catch (error: SonyControlChannelUnavailableException) {
                 fail("${model.id} failed with SonyControlChannelUnavailableException: ${error.message}")
             } catch (error: Exception) {

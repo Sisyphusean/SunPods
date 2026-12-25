@@ -19,6 +19,7 @@ on:
   push:
     tags:
       - 'v*'
+      - '!v*-*'
   workflow_dispatch:
 
 permissions:
@@ -45,6 +46,12 @@ jobs:
         run: |
           version=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          case "$version" in
+            *-*)
+              echo "Version $version is a pre-release; use the Beta workflow instead."
+              exit 1
+              ;;
+          esac
           if [ "$REF_TYPE" = "tag" ] && [ "$REF_NAME" != "v$version" ]; then
             echo "Tag $REF_NAME doesn't match versionName $version."
             exit 1
@@ -91,7 +98,7 @@ jobs:
           KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
         run: |
-          if [ -z "$KEYSTORE" ]; then echo "Signing secrets are missing"; exit 1; fi
+          if [ -z "$KEYSTORE" ] || [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then echo "Signing secrets are missing"; exit 1; fi
           mkdir -p .signing
           echo "$KEYSTORE" | base64 --decode > .signing/release.jks
           {

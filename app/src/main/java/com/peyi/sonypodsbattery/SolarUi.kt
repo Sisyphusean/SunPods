@@ -258,7 +258,7 @@ internal fun SolarHero(
         if (!connected) {
             Spacer(Modifier.height(12.dp))
             Text(
-                disconnectedHint(EarbudModel.active),
+                disconnectedHint(LocalBudArt.current.model),
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.onSurfaceVariant
             )

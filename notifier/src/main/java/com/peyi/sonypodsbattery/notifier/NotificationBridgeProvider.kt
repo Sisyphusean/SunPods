@@ -25,6 +25,7 @@ internal object BridgeContract {
 
     val ALLOWED_HOSTS = setOf(
         "com.peyi.sonypodsbattery",
+        "com.peyi.sonypodsbattery.beta",
         "com.peyi.sonypodsbattery.debug",
         "com.peyi.sonypodsbattery.bench"
     )

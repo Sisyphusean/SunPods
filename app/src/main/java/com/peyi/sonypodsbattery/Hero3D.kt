@@ -246,6 +246,11 @@ private object HeroSnapshots {
     fun has(context: Context, device: String, color: String, model: String) = file(context, device, color, model).exists()
 }
 
+/** Preloads and compiles a 3D hero device offscreen in the shared WebView so switching to it is instant. */
+internal fun preloadHero3D(lifecycle: Lifecycle, device: String) {
+    HeroCache.stateFor(lifecycle).requestPreload(device)
+}
+
 /** Holds the hero's view and state for one screen (activity) lifetime. */
 private object HeroCache {
     private var owner: Lifecycle? = null
@@ -260,7 +265,13 @@ private object HeroCache {
     fun stateFor(lifecycle: Lifecycle): Hero3DState {
         if (owner !== lifecycle) {
             state?.cancelEntrance()
-            state?.view?.let { v -> (v.parent as? android.view.ViewGroup)?.removeView(v); v.stopLoading(); v.removeJavascriptInterface("SunPodsHost"); v.destroy() }
+            state?.view?.let { v ->
+                state?.view = null
+                (v.parent as? android.view.ViewGroup)?.removeView(v)
+                v.stopLoading()
+                v.removeJavascriptInterface("SunPodsHost")
+                v.destroy()
+            }
             owner = lifecycle
             state = Hero3DState()
             lifecycle.addObserver(LifecycleEventObserver { _, event ->
@@ -278,9 +289,16 @@ private object HeroCache {
     fun release(lifecycle: Lifecycle) {
         if (owner !== lifecycle) return
         state?.cancelEntrance()
-        state?.view?.let { v -> (v.parent as? android.view.ViewGroup)?.removeView(v); v.stopLoading(); v.removeJavascriptInterface("SunPodsHost"); v.destroy() }
+        state?.view?.let { v ->
+            state?.view = null
+            (v.parent as? android.view.ViewGroup)?.removeView(v)
+            v.stopLoading()
+            v.removeJavascriptInterface("SunPodsHost")
+            v.destroy()
+        }
         state = null
         owner = null
+        driver = null
         onTap = null
         onEntrancePlayed = null
         onUnpacked = null
@@ -325,6 +343,7 @@ private class Hero3DState {
     private var sentH = 0f
     private var sentCentered = false
     var preload: List<String> = emptyList()
+    private val queuedPreloads = mutableSetOf<String>()
     private val sentPreloads = mutableSetOf<String>()
     private var sentDevice: String? = null
     private var sentColor: String? = null
@@ -363,6 +382,20 @@ private class Hero3DState {
         unpackScheduled = false
     }
 
+    fun requestPreload(deviceId: String) {
+        if (deviceId.isBlank()) return
+        queuedPreloads.add(deviceId)
+        val v = view
+        if (ready && v != null && sentPreloads.add(deviceId)) {
+            v.callSunpods("preload", js(deviceId))
+        }
+    }
+
+    private fun flushPreloads(v: WebView) {
+        for (p in preload) if (sentPreloads.add(p)) v.callSunpods("preload", js(p))
+        for (p in queuedPreloads) if (sentPreloads.add(p)) v.callSunpods("preload", js(p))
+    }
+
     private fun scheduleEntranceIfReady() {
         val v = view ?: return
         if (!pendingUnpack || unpackScheduled || !ready || !drawn || !snapped) return
@@ -379,7 +412,7 @@ private class Hero3DState {
         }
         unpackRunnable = r
         // Fade-in (~240ms) plus a brief visual settle before the case opens and unpacks.
-        v.postDelayed(r, 480L)
+        v.postDelayed(r, 300L)
     }
 
     fun markLoaded(device: String, color: String, initialCaseProgress: Float) {
@@ -406,7 +439,7 @@ private class Hero3DState {
             sentCaseProgress = targetSnap
             snapped = false
             awaitingSnap = true
-            for (p in preload) if (sentPreloads.add(p)) v.callSunpods("preload", js(p))
+            flushPreloads(v)
             v.callSunpods("snapTo", "${js(device)}, ${js(color)}, $targetSnap, $centered")
             return
         }
@@ -416,7 +449,7 @@ private class Hero3DState {
             sentColor = null
             v.callSunpods("setDevice", "${js(device)}${if (soft) ", $SOFT_FADE_MS" else ""}")
         }
-        for (p in preload) if (sentPreloads.add(p)) v.callSunpods("preload", js(p))
+        flushPreloads(v)
         if (color != sentColor) {
             sentColor = color
             v.callSunpods("setColor", js(color))
@@ -438,8 +471,8 @@ private class Hero3DState {
         }
     }
 
-    // only short, known words are sent, but quote them safely anyway
-    private fun js(s: String) = "'" + s.filter { it.isLetterOrDigit() } + "'"
+    // only short, known words are sent, but quote them safely anyway (allow underscores for ids like linkbuds_s / linkbuds_clip)
+    private fun js(s: String) = "'" + s.filter { it.isLetterOrDigit() || it == '_' } + "'"
 }
 
 private val NO_STORE_HEADERS = mapOf("Cache-Control" to "no-store")
@@ -486,14 +519,15 @@ private fun createHeroWebView(context: Context, state: Hero3DState, onTap: () ->
 
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
     }
+    val appContext = context.applicationContext
     fun scheduleSnapshot(key: String, delayMs: Long) {
         val d = state.device; val c = state.color
-        if (!state.poseReadyForSnapshot || HeroSnapshots.has(context, d, c, key)) return
+        if (!state.poseReadyForSnapshot || HeroSnapshots.has(appContext, d, c, key)) return
         web.postDelayed({
             if (state.view === web && state.poseReadyForSnapshot && state.centered == (key == "centered") && state.device == d && state.color == c) {
                 web.evaluateJavascript("window.sunpods&&window.sunpods.snapshot()") { r ->
                     val url = r?.trim('"')?.takeIf { it.startsWith("data:image/png") } ?: return@evaluateJavascript
-                    Thread { HeroSnapshots.save(context.applicationContext, d, c, key, url) }.start()
+                    Thread { HeroSnapshots.save(appContext, d, c, key, url) }.start()
                 }
             }
         }, delayMs)

@@ -36,6 +36,10 @@ internal object NotificationBridge {
         return runCatching {
             context.contentResolver.call(BRIDGE_URI, "status", null, null)
                 ?.getBoolean("granted", false) ?: false
+        }.onFailure { err ->
+            if (err is SecurityException) {
+                DiagnosticsStore.add(context, "Notification helper rejected status check: ${err.message}")
+            }
         }.getOrDefault(false)
     }
 
@@ -54,6 +58,10 @@ internal object NotificationBridge {
         }
         runCatching {
             context.contentResolver.call(BRIDGE_URI, "sync", null, extras)
+        }.onFailure { err ->
+            if (err is SecurityException) {
+                DiagnosticsStore.add(context, "Notification helper rejected config sync: ${err.message}")
+            }
         }
     }
 

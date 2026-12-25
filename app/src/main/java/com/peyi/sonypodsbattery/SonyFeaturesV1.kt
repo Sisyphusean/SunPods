@@ -228,7 +228,7 @@ internal object SonyFeaturesV1 {
      * a fixed preset is swapped for Manual first, as Sony's app does.
      */
     fun setEqBands(s: SonyBatteryClient.SonySession, r: DeviceSettings, clearBass: Int, bands: List<Int>): DeviceSettings {
-        require(bands.size == 5) { "The WH-1000XM4 has five EQ bands" }
+        require(bands.size == 5) { "MDR v1 headphones have five EQ bands" }
         if (r.eqPreset?.isCustomisable != true) s.command(bytes(EQ_GET + 2, EQ, EqPreset.MANUAL.code, 0x00))
         val values = (listOf(clearBass) + bands).map { it.coerceIn(-10, 10) + EQ_OFFSET }
         val ok = s.command(bytes(EQ_GET + 2, EQ, KEEP_PRESET, EQ_BAND_COUNT, *values.toIntArray()))

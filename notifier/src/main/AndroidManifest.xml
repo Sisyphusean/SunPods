@@ -8,6 +8,7 @@
 
     <queries>
         <package android:name="com.peyi.sonypodsbattery" />
+        <package android:name="com.peyi.sonypodsbattery.beta" />
         <package android:name="com.peyi.sonypodsbattery.debug" />
         <package android:name="com.peyi.sonypodsbattery.bench" />
     </queries>

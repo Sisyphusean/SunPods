@@ -49,6 +49,18 @@ TURNTABLE_SPECS: list[tuple[str, str, str]] = [
     ("wh1000xm4", "silver", "wh1000xm4_silver.webp"),
     ("wh1000xm4", "blue", "wh1000xm4_blue.webp"),
     ("wh1000xm4", "white", "wh1000xm4_white.webp"),
+    ("wh1000xm4c", "black", "wh1000xm4c_black.webp"),
+    ("wh1000xm4c", "silver", "wh1000xm4c_silver.webp"),
+    ("wh1000xm4c", "lavender", "wh1000xm4c_lavender.webp"),
+    ("linkbuds_s", "black", "linkbuds_s_black.webp"),
+    ("linkbuds_s", "white", "linkbuds_s_white.webp"),
+    ("linkbuds_s", "ecru", "linkbuds_s_ecru.webp"),
+    ("linkbuds_s", "blue", "linkbuds_s_blue.webp"),
+    ("linkbuds_s", "violet", "linkbuds_s_violet.webp"),
+    ("linkbuds_clip", "black", "linkbuds_clip_black.webp"),
+    ("linkbuds_clip", "green", "linkbuds_clip_green.webp"),
+    ("linkbuds_clip", "greige", "linkbuds_clip_greige.webp"),
+    ("linkbuds_clip", "lavender", "linkbuds_clip_lavender.webp"),
 ]
 
 # Exact 92 drawable-nodpi bases: (device, color, raw_key, out_base, canvas_wh, box, is_pair)
@@ -72,6 +84,8 @@ def build_drawable_specs() -> list[tuple[str, str, str, str, tuple[int, int], tu
         ("wf1000xm6", ("black", "silver")),
         ("wf1000xm4", ("black", "silver")),
         ("c710n", ("black", "white", "blue", "pink")),
+        ("linkbuds_s", ("black", "white", "ecru", "blue", "violet")),
+        ("linkbuds_clip", ("black", "green", "greige", "lavender")),
     ):
         for c in cols:
             specs.append((dev, c, "budL", f"{dev}_bud_left_{c}", (280, 236), BUD_L_BOX_280, False))
@@ -83,6 +97,7 @@ def build_drawable_specs() -> list[tuple[str, str, str, str, tuple[int, int], tu
         ("wh1000xm6", ("black", "silver", "blue", "pink")),
         ("wh1000xm5", ("black", "silver", "blue", "pink")),
         ("wh1000xm4", ("black", "silver", "blue", "white")),
+        ("wh1000xm4c", ("black", "silver", "lavender")),
     ):
         for c in cols:
             specs.append((dev, c, "side", f"{dev}_side_{c}", (280, 236), HP_BOX_280, False))
@@ -112,6 +127,12 @@ CLIP_SPECS: list[tuple[str, str, str, int, int]] = [
     ("wh1000xm5_pair_black", "wh1000xm5_anim_pair_black.webp", "pair", 132, 42),
     ("wh1000xm6_open_black", "wh1000xm6_anim_open_black.webp", "open", 96, 42),
     ("wh1000xm6_pair_black", "wh1000xm6_anim_pair_black.webp", "pair", 132, 42),
+    ("wh1000xm4c_open_black", "wh1000xm4c_anim_open_black.webp", "open", 96, 42),
+    ("wh1000xm4c_pair_black", "wh1000xm4c_anim_pair_black.webp", "pair", 132, 42),
+    ("linkbuds_s_open_black", "linkbuds_s_anim_open_black.webp", "open", 96, 42),
+    ("linkbuds_s_pair_black", "linkbuds_s_anim_pair_black.webp", "pair", 132, 42),
+    ("linkbuds_clip_open_black", "linkbuds_clip_anim_open_black.webp", "open", 96, 42),
+    ("linkbuds_clip_pair_black", "linkbuds_clip_anim_pair_black.webp", "pair", 132, 42),
 ]
 
 
@@ -169,11 +190,12 @@ def parse_anmf_durations(raw_bytes: bytes) -> list[int]:
     return durs
 
 
-def pack_turntable(raw_dir: Path, repo: Path, q: int, alpha_q: int) -> int:
+def pack_turntable(raw_dir: Path, repo: Path, q: int, alpha_q: int, devices: set[str] | None = None) -> int:
     dst_dir = repo / "app" / "src" / "main" / "assets" / "turntable"
     dst_dir.mkdir(parents=True, exist_ok=True)
+    specs = [s for s in TURNTABLE_SPECS if devices is None or s[0] in devices]
     total = 0
-    for dev, col, fname in TURNTABLE_SPECS:
+    for dev, col, fname in specs:
         src = raw_dir / "stills" / dev / f"pair_{col}.png"
         if not src.exists():
             raise FileNotFoundError(f"Missing turntable source: {src}")
@@ -182,17 +204,26 @@ def pack_turntable(raw_dir: Path, repo: Path, q: int, alpha_q: int) -> int:
         im.save(dst, format="WEBP", quality=q, alpha_quality=alpha_q, method=6, lossless=False)
         sz = dst.stat().st_size
         total += sz
-        print(f"TT  {fname:<24s} 800x570  {sz/1024:6.1f} KB")
-    print(f"--> Turntable total: {len(TURNTABLE_SPECS)} files, {total/1048576:.3f} MB")
+        print(f"TT  {fname:<28s} 800x570  {sz/1024:6.1f} KB")
+    print(f"--> Turntable total: {len(specs)} files, {total/1048576:.3f} MB")
     return total
 
 
-def pack_drawables(raw_dir: Path, repo: Path, q_pair: int, q_small: int, alpha_q: int, replace_nodpi: bool) -> int:
+def pack_drawables(
+    raw_dir: Path,
+    repo: Path,
+    q_pair: int,
+    q_small: int,
+    alpha_q: int,
+    replace_nodpi: bool,
+    devices: set[str] | None = None,
+) -> int:
     dst_dir = repo / "app" / "src" / "main" / "res" / "drawable-nodpi"
     dst_dir.mkdir(parents=True, exist_ok=True)
+    specs = [s for s in DRAWABLE_SPECS if devices is None or s[0] in devices]
     total = 0
     expected_webps = set()
-    for dev, col, key, out_base, canvas_wh, box, is_pair in DRAWABLE_SPECS:
+    for dev, col, key, out_base, canvas_wh, box, is_pair in specs:
         src = raw_dir / "stills" / dev / f"{key}_{col}.png"
         if not src.exists():
             raise FileNotFoundError(f"Missing drawable source: {src}")
@@ -204,7 +235,7 @@ def pack_drawables(raw_dir: Path, repo: Path, q_pair: int, q_small: int, alpha_q
         sz = dst.stat().st_size
         total += sz
         expected_webps.add(fname)
-        print(f"DN  {fname:<34s} {canvas_wh[0]}x{canvas_wh[1]}  q={q}  {sz/1024:5.1f} KB")
+        print(f"DN  {fname:<38s} {canvas_wh[0]}x{canvas_wh[1]}  q={q}  {sz/1024:5.1f} KB")
     if replace_nodpi:
         removed = 0
         for p in sorted(dst_dir.glob("*.png")):
@@ -212,7 +243,7 @@ def pack_drawables(raw_dir: Path, repo: Path, q_pair: int, q_small: int, alpha_q
                 p.unlink()
                 removed += 1
         print(f"--> Removed {removed} replaced .png files from drawable-nodpi")
-    print(f"--> Drawable-nodpi total: {len(DRAWABLE_SPECS)} files, {total/1048576:.3f} MB")
+    print(f"--> Drawable-nodpi total: {len(specs)} files, {total/1048576:.3f} MB")
     return total
 
 
@@ -323,11 +354,13 @@ def pack_clips(
     q_pair: int,
     alpha_q: int,
     max_clip_kb: int,
+    devices: set[str] | None = None,
 ) -> int:
     dst_dir = repo / "app" / "src" / "main" / "res" / "raw"
     dst_dir.mkdir(parents=True, exist_ok=True)
+    specs = [s for s in CLIP_SPECS if devices is None or s[0].rsplit("_", 2)[0] in devices]
     total = 0
-    for folder, fname, kind, expected_n, dur_ms in CLIP_SPECS:
+    for folder, fname, kind, expected_n, dur_ms in specs:
         src_dir = raw_dir / "clips" / folder
         files = sorted(src_dir.glob("f*.png"))
         if not files:
@@ -360,7 +393,7 @@ def pack_clips(
             f"RAW {fname:<32s} {len(frames):2d}f@{dur_ms}ms  q={q} aq={qa}  {sz/1024:5.1f} KB  "
             f"clipped={clipped} loop_diff={loop_diff:.2f} anmf={len(anmf)}"
         )
-    print(f"--> Raw clips total: {len(CLIP_SPECS)} files, {total/1048576:.3f} MB")
+    print(f"--> Raw clips total: {len(specs)} files, {total/1048576:.3f} MB")
     return total
 
 
@@ -533,7 +566,8 @@ def verify(repo: Path, baseline_path: Path | None, sheet_path: Path | None) -> N
         for e in errors:
             print("  ERROR:", e)
         sys.exit(1)
-    print("\nVERIFICATION PASSED: 129/129 WebP RGBA files clean, zero leftover PNGs.")
+    expected_total = len(tt_expected) + len(dn_expected) + len(raw_expected)
+    print(f"\nVERIFICATION PASSED: {expected_total}/{expected_total} WebP RGBA files clean, zero leftover PNGs.")
 
 
 def main() -> None:
@@ -544,6 +578,7 @@ def main() -> None:
     pk.add_argument("--raw-dir", type=Path, required=True)
     pk.add_argument("--repo", type=Path, default=DEFAULT_REPO)
     pk.add_argument("--only", default="turntable,drawables,clips")
+    pk.add_argument("--devices", default=None)
     pk.add_argument("--q-tt", type=int, default=82)
     pk.add_argument("--q-pair", type=int, default=82)
     pk.add_argument("--q-small", type=int, default=84)
@@ -562,12 +597,13 @@ def main() -> None:
     args = p.parse_args()
     if args.cmd == "pack":
         parts = {s.strip() for s in args.only.split(",") if s.strip()}
+        devices = {s.strip() for s in args.devices.split(",") if s.strip()} if args.devices else None
         if "turntable" in parts:
-            pack_turntable(args.raw_dir, args.repo, args.q_tt, args.alpha_q_still)
+            pack_turntable(args.raw_dir, args.repo, args.q_tt, args.alpha_q_still, devices)
         if "drawables" in parts:
-            pack_drawables(args.raw_dir, args.repo, args.q_pair, args.q_small, args.alpha_q_still, args.replace_nodpi)
+            pack_drawables(args.raw_dir, args.repo, args.q_pair, args.q_small, args.alpha_q_still, args.replace_nodpi, devices)
         if "clips" in parts:
-            pack_clips(args.raw_dir, args.repo, args.q_open, args.q_anim_pair, args.alpha_q_clip, args.max_clip_kb)
+            pack_clips(args.raw_dir, args.repo, args.q_open, args.q_anim_pair, args.alpha_q_clip, args.max_clip_kb, devices)
     elif args.cmd == "verify":
         verify(args.repo, args.baseline, args.sheet)
 

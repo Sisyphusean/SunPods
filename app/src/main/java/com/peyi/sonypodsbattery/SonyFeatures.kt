@@ -272,11 +272,14 @@ enum class ConnectionPriority(val code: Int, val label: String, val detail: Stri
     /** Type 05 only (the WH-1000XM6): LE Audio. Shown when the headphones are in it, not offered. */
     LOW_LATENCY(0x02, "Low Latency", "Uses LE Audio for less delay in games and video", "Low Latency");
 
-    /** The WF-C710N has no LDAC: sound quality means AAC there. */
-    fun detailFor(model: EarbudModel): String = when {
-        model == EarbudModel.WF_C710N && this == SOUND_QUALITY -> "Uses AAC when your phone supports it"
-        model == EarbudModel.WF_C710N -> "Uses SBC for a steadier connection in crowded places"
-        else -> detail
+    /** Models without LDAC: sound quality means AAC there. */
+    fun detailFor(model: EarbudModel): String {
+        val noLdac = model == EarbudModel.WF_C710N || model == EarbudModel.LINKBUDS_CLIP
+        return when {
+            noLdac && this == SOUND_QUALITY -> "Uses AAC when your phone supports it"
+            noLdac -> "Uses SBC for a steadier connection in crowded places"
+            else -> detail
+        }
     }
 
     companion object {
@@ -426,8 +429,11 @@ data class DeviceSettings(
         SupportedFunctions.decode(functions1)?.let { SupportedFunctions(it, SupportedFunctions.decode(functions2), v1 = mdrV1) }
     }
 
-    /** Sony's name for the upscaler: DSEE Extreme on the WF-1000XM5, DSEE on the WF-C710N. */
-    val dseeName: String get() = if (EarbudModel.fromName(modelName) == EarbudModel.WF_C710N) "DSEE" else "DSEE Extreme"
+    /** Sony's name for the upscaler: DSEE Extreme or plain DSEE. */
+    val dseeName: String get() = when (EarbudModel.fromName(modelName, includeBeta = true)) {
+        EarbudModel.WF_C710N, EarbudModel.LINKBUDS_CLIP -> "DSEE"
+        else -> "DSEE Extreme"
+    }
 
     /**
      * True unless the earbuds' own list says they lack it (so earbuds not yet asked keep everything).

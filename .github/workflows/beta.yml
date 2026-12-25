@@ -1,0 +1,162 @@
+name: Beta Release
+
+# Publishes a side-by-side SunPods Beta pre-release (com.peyi.sonypodsbattery.beta)
+# without touching the stable "Latest" release channel.
+#
+# To publish a beta: ensure versionCode, versionName (with "-beta") and CHANGELOG.md are
+# updated, then either push tag v<version> (matching v*-beta*) or run this workflow manually.
+#
+# Uses the same repository secrets as Release:
+#   SIGNING_KEYSTORE_BASE64  the release keystore, base64 encoded
+#   SIGNING_STORE_PASSWORD   its store password
+#   SIGNING_KEY_ALIAS        the key alias
+#   SIGNING_KEY_PASSWORD     the key password
+
+on:
+  push:
+    branches:
+      - beta
+    tags:
+      - 'v*-beta*'
+  workflow_dispatch:
+    inputs:
+      release_notes:
+        description: Optional custom release notes (defaults to CHANGELOG.md section)
+        type: string
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: beta-release
+  cancel-in-progress: false
+
+jobs:
+  beta:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Is this a new beta version?
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          version=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          case "$version" in
+            *-beta*) ;;
+            *)
+              echo "Version $version does not contain -beta; aborting beta workflow."
+              exit 1
+              ;;
+          esac
+          if [ "$REF_TYPE" = "tag" ] && [ "$REF_NAME" != "v$version" ]; then
+            echo "Tag $REF_NAME doesn't match versionName $version."
+            exit 1
+          fi
+          if gh release view "v$version" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "v$version is already released; nothing to do."
+            echo "new=false" >> "$GITHUB_OUTPUT"
+          elif [ "$REF_TYPE" != "tag" ] \
+               && git ls-remote --exit-code --tags origin "refs/tags/v$version" > /dev/null 2>&1; then
+            echo "Tag v$version already exists on origin; nothing to do."
+            echo "new=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Releasing beta v$version."
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up Java 17
+        if: steps.version.outputs.new == 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        if: steps.version.outputs.new == 'true'
+        uses: android-actions/setup-android@v3
+        with:
+          # The default list asks for the old 'tools' package, which no longer exists.
+          packages: 'platform-tools'
+
+      - name: Install Android SDK components
+        if: steps.version.outputs.new == 'true'
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle
+        if: steps.version.outputs.new == 'true'
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Restore the signing key
+        if: steps.version.outputs.new == 'true'
+        env:
+          KEYSTORE: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE" ] || [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then echo "Signing secrets are missing"; exit 1; fi
+          mkdir -p .signing
+          echo "$KEYSTORE" | base64 --decode > .signing/release.jks
+          {
+            echo "storeFile=.signing/release.jks"
+            echo "storePassword=$STORE_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$KEY_PASSWORD"
+          } > signing.properties
+
+      - name: Test and build the beta APKs
+        if: steps.version.outputs.new == 'true'
+        run: ./gradlew --no-daemon testDebugUnitTest testBetaUnitTest :app:assembleBeta :notifier:assembleRelease
+
+      - name: Name the APKs
+        if: steps.version.outputs.new == 'true'
+        run: |
+          cp app/build/outputs/apk/beta/app-beta.apk "SunPods-Beta-v${{ steps.version.outputs.version }}.apk"
+          cp notifier/build/outputs/apk/release/notifier-release.apk "SunPods-Notifications-v${{ steps.version.outputs.version }}.apk"
+
+      - name: Prepare beta release notes
+        if: steps.version.outputs.new == 'true'
+        env:
+          CUSTOM_NOTES: ${{ inputs.release_notes }}
+        run: |
+          cat > notes.md <<'EOF'
+          > **Beta pre-release:** This is an early test build that installs side by side as **SunPods Beta** (`com.peyi.sonypodsbattery.beta`), leaving your stable SunPods app and data untouched. If anything misbehaves, switch back to stable SunPods and share your Diagnostics log on GitHub.
+
+          EOF
+          if [ -n "$CUSTOM_NOTES" ]; then
+            printf '%s\n' "$CUSTOM_NOTES" >> notes.md
+          else
+            awk -v v="## ${{ steps.version.outputs.version }}" '$0==v{f=1;next} /^## /{f=0} f' CHANGELOG.md > body.md
+            if [ -s body.md ]; then
+              cat body.md >> notes.md
+            else
+              echo "See CHANGELOG.md for what's new in this beta." >> notes.md
+            fi
+          fi
+
+      - name: Publish the beta release
+        if: steps.version.outputs.new == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.version.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          name: SunPods Beta ${{ steps.version.outputs.version }}
+          body_path: notes.md
+          prerelease: true
+          make_latest: false
+          files: |
+            SunPods-Beta-v${{ steps.version.outputs.version }}.apk
+            SunPods-Notifications-v${{ steps.version.outputs.version }}.apk
+
+      - name: Remove the signing key
+        if: always()
+        run: rm -f .signing/release.jks signing.properties

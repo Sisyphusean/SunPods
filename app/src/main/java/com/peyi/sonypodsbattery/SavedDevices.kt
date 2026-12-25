@@ -52,8 +52,8 @@ internal object SavedDevices {
         val hasLegacyBattery = batteryPrefs.getLong("updated_at", 0L) > 0L ||
             batteryPrefs.getInt("left", -1) in 0..100 ||
             File(context.filesDir, "battery_history.csv").exists()
-        val chosen = EarbudModel.fromId(ui.getString("chosen_model", null))
-        val detectedModel = EarbudModel.fromName(settingsModelName) ?: chosen
+        val chosen = EarbudModel.fromId(ui.getString("chosen_model", null))?.takeIf { it in EarbudModel.available }
+        val detectedModel = EarbudModel.fromName(settingsModelName) ?: chosen ?: SimMode.model(context)
         val onboardingDone = ui.getBoolean("onboarding_done", false)
 
         if (onboardingDone || detectedModel != null || hasLegacyBattery) {
@@ -290,7 +290,7 @@ internal object SavedDevices {
             buildList {
                 for (i in 0 until a.length()) {
                     val o = a.getJSONObject(i)
-                    val model = EarbudModel.fromId(o.optString("model")) ?: continue
+                    val model = EarbudModel.fromId(o.optString("model"))?.takeIf { it in EarbudModel.available } ?: continue
                     val id = o.optString("id").takeIf { it.isNotBlank() } ?: continue
                     add(
                         SavedDevice(
