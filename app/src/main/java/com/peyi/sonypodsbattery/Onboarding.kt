@@ -278,6 +278,9 @@ internal fun Onboarding(
         if (addingDevice && initialModel != null && addedDeviceId == null) {
             val added = SavedDevices.add(context, initialModel, activate = true)
             addedDeviceId = added.id
+            if (BuildConfig.TOOLS && demoOn) {
+                SimMode.switchModel(context, initialModel)
+            }
             vm.syncDevices()
         }
     }
@@ -830,9 +833,9 @@ private fun AllDevicesSheet(
             )
             val navBottom = androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             val cookieBg = if (colors.surface.luminance() > 0.5f) {
-                colors.surfaceContainerHighest
+                androidx.compose.ui.graphics.lerp(colors.secondaryContainer, colors.primaryContainer, 0.35f)
             } else {
-                androidx.compose.ui.graphics.lerp(colors.surfaceContainerHighest, colors.onSurface, 0.28f)
+                androidx.compose.ui.graphics.lerp(colors.secondaryContainer, colors.primary, 0.24f)
             }
             androidx.compose.foundation.lazy.LazyColumn(
                 Modifier.weight(1f).fillMaxWidth(),
@@ -959,6 +962,8 @@ private fun EarbudsStep(
     onNext: () -> Unit,
 ) {
     val context = LocalContext.current
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(model) { preloadHero3D(lifecycle, budArt(null, model).device) }
     var state by remember(model) { mutableStateOf<Buds>(if (demo) Buds.NotPaired else Buds.Checking) }
     var refreshed by remember(model) { mutableStateOf(false) }
     /** "Pair different earbuds": stay on the pairing page even though this model is paired. */
@@ -1409,7 +1414,13 @@ private fun ExtrasStep(model: EarbudModel, tick: Int, onNext: () -> Unit) {
                 RowDivider()
                 SettingRow(Icons.Rounded.GraphicEq, "Automations", note = "Set them up later in Controls")
             }
-            Footer("Locations stay on this phone. Automations change noise control on calls, while you walk or run, in Do Not Disturb, or by Wi-Fi.")
+            Footer(
+                if (model.hasNoiseControl) {
+                    "Locations stay on this phone. Automations change noise control on calls, while you walk or run, in Do Not Disturb, or by Wi-Fi."
+                } else {
+                    "Locations stay on this phone. Automations cover Auto Play and Spoken Notifications."
+                }
+            )
         }
     }
 }
@@ -1457,7 +1468,13 @@ private fun DoneStep(vm: SunpodsViewModel, model: EarbudModel, onDone: () -> Uni
             onDone()
         }
     ) {
-        if (connected) { Levels(battery, model); Spacer(Modifier.height(24.dp)) }
+        if (connected) { Levels(battery, model); Spacer(Modifier.height(16.dp)) }
+        SetupInfo(
+            Icons.Rounded.ErrorOutline,
+            "Close Sony Sound Connect",
+            "Your ${model.noun} can only talk to one app at a time. Close Sony Sound Connect while using SunPods so battery and controls stay in sync."
+        )
+        Spacer(Modifier.height(16.dp))
         SunCard {
             SetupRow(
                 Icons.Rounded.Widgets, "Add a Widget",

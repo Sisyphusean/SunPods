@@ -13,8 +13,8 @@ import org.junit.Test
  * report battery/status without failing or throwing SonyControlChannelUnavailableException.
  */
 class SimAllModelsConnectTest {
-    @Test fun `all ten models connect initialize and report battery and status in SimMode`() {
-        assertEquals("expected all ten EarbudModel entries", 10, EarbudModel.entries.size)
+    @Test fun `all seventeen models connect initialize and report battery and status in SimMode`() {
+        assertEquals("expected all seventeen EarbudModel entries", 17, EarbudModel.entries.size)
         for (model in EarbudModel.entries) {
             val profile = SimProfiles.forModel(model, 0x01)
             assertEquals("profile belongs to ${model.id}", model, profile.model)
@@ -37,8 +37,8 @@ class SimAllModelsConnectTest {
                     assertNotNull("${model.id}: no right battery reported", result.right)
                     assertNotNull("${model.id}: no case battery reported", result.case)
                 }
-                if (model == EarbudModel.LINKBUDS_CLIP) {
-                    // Open-ear design has no ANC / Ambient Sound mode.
+                if (model == EarbudModel.LINKBUDS_CLIP || model == EarbudModel.WF_L900) {
+                    // Open-ear / open-ring designs have no ANC / Ambient Sound mode.
                     assertNull("${model.id}: open-ear model should not report NC/ASM mode", result.mode)
                     assertNull("${model.id}: open-ear readMode() should return null", session.readMode())
                 } else {

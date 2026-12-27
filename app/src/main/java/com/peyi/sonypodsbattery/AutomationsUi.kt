@@ -65,41 +65,44 @@ internal fun AutomationsCard() {
         if (granted) AutomationStore.setRule(context, stepsFor, AutomationStore.rule(context, stepsFor).copy(enabled = true))
         tick++
     }
+    val model = LocalBudArt.current.model
     val placeLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { tick++ }
 
     key(tick) {
-        Column {
-            SunCard {
-                RuleRow(Icons.Rounded.Call, Trigger.CALL, "During Calls", "") { tick++ }
-                RowDivider()
-                RuleRow(Icons.Rounded.DirectionsRun, Trigger.RUNNING, "While Running", "") { on ->
-                    if (on && context.checkSelfPermission(Manifest.permission.ACTIVITY_RECOGNITION) != PackageManager.PERMISSION_GRANTED) {
-                        stepsFor = Trigger.RUNNING
-                        walkLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
-                        false
-                    } else { tick++; true }
+        if (model.hasNoiseControl) {
+            Column {
+                SunCard {
+                    RuleRow(Icons.Rounded.Call, Trigger.CALL, "During Calls", "") { tick++ }
+                    RowDivider()
+                    RuleRow(Icons.Rounded.DirectionsRun, Trigger.RUNNING, "While Running", "") { on ->
+                        if (on && context.checkSelfPermission(Manifest.permission.ACTIVITY_RECOGNITION) != PackageManager.PERMISSION_GRANTED) {
+                            stepsFor = Trigger.RUNNING
+                            walkLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
+                            false
+                        } else { tick++; true }
+                    }
+                    RowDivider()
+                    RuleRow(Icons.Rounded.DirectionsWalk, Trigger.WALKING, "While Walking", "") { on ->
+                        if (on && context.checkSelfPermission(Manifest.permission.ACTIVITY_RECOGNITION) != PackageManager.PERMISSION_GRANTED) {
+                            stepsFor = Trigger.WALKING
+                            walkLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
+                            false
+                        } else { tick++; true }
+                    }
+                    RowDivider()
+                    RuleRow(Icons.Rounded.DoNotDisturbOn, Trigger.FOCUS, "In Do Not Disturb", "") { tick++ }
                 }
-                RowDivider()
-                RuleRow(Icons.Rounded.DirectionsWalk, Trigger.WALKING, "While Walking", "") { on ->
-                    if (on && context.checkSelfPermission(Manifest.permission.ACTIVITY_RECOGNITION) != PackageManager.PERMISSION_GRANTED) {
-                        stepsFor = Trigger.WALKING
-                        walkLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
-                        false
-                    } else { tick++; true }
+                Footer("Noise control changes for you, and goes back when it ends.")
+            }
+            Column {
+                SectionHeader("Places")
+                SunCard {
+                    PlacesSection(onNeedLocation = {
+                        placeLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                    }) { tick++ }
                 }
-                RowDivider()
-                RuleRow(Icons.Rounded.DoNotDisturbOn, Trigger.FOCUS, "In Do Not Disturb", "") { tick++ }
+                Footer("A mode for the Wi-Fi you're on, like home or work.")
             }
-            Footer("Noise control changes for you, and goes back when it ends.")
-        }
-        Column {
-            SectionHeader("Places")
-            SunCard {
-                PlacesSection(onNeedLocation = {
-                    placeLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-                }) { tick++ }
-            }
-            Footer("A mode for the Wi-Fi you're on, like home or work.")
         }
         Column {
             SunCard {
@@ -112,14 +115,14 @@ internal fun AutomationsCard() {
                 PageRow(Icons.Rounded.NotificationsActive, Page.SPOKEN_NOTIFICATIONS, spokenSummary)
             }
             Footer(
-                if (EarbudModel.active.headphones) {
-                    "Auto Play resumes music when you put your headphones on. Spoken Notifications reads selected alerts aloud."
+                if (model.headphones) {
+                    "Auto Play resumes music when your headphones connect. Spoken Notifications reads selected alerts aloud."
                 } else {
                     "Auto Play resumes music when you take your earbuds out. Spoken Notifications reads selected alerts aloud."
                 }
             )
         }
-        if (!EarbudModel.active.headphones) {
+        if (!model.headphones && model.hasAnc) {
             Column {
                 SunCard {
                     var singleBudAnc by remember { mutableStateOf(SingleBudAnc.enabled(context)) }
@@ -155,11 +158,14 @@ private fun RuleRow(
             AutomationStore.setRule(context, trigger, rule)
         }
     }
+    val hasAnc = LocalBudArt.current.model.hasAnc
+    val effectiveAction = if (!hasAnc && rule.action == AutoAction.NC) AutoAction.AMBIENT else rule.action
     AnimatedVisibility(rule.enabled, enter = revealIn(), exit = revealOut()) {
-        ActionPill(rule.action) { pick = true }
+        ActionPill(effectiveAction) { pick = true }
     }
     if (pick) {
-        ChoiceSheet(title, AutoAction.entries.toList(), rule.action, label = { it.label }, onDismiss = { pick = false }) {
+        val choices = if (hasAnc) AutoAction.entries.toList() else AutoAction.entries.filter { it != AutoAction.NC }
+        ChoiceSheet(title, choices, effectiveAction, label = { it.label }, onDismiss = { pick = false }) {
             rule = rule.copy(action = it)
             AutomationStore.setRule(context, trigger, rule)
         }
@@ -186,6 +192,7 @@ private fun PlacesSection(onNeedLocation: () -> Unit, onChange: () -> Unit) {
     val here = remember { currentSsid(context) }
     val hasLocation = context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
     val hasBackground = LastSeenStore.hasBackgroundPermission(context)
+    val hasAnc = LocalBudArt.current.model.hasAnc
 
     Column(Modifier.fillMaxWidth()) {
         places.forEachIndexed { i, place ->
@@ -203,7 +210,9 @@ private fun PlacesSection(onNeedLocation: () -> Unit, onChange: () -> Unit) {
         when {
             !hasLocation -> SettingRow(Icons.Rounded.Wifi, "Allow Location to See Wi-Fi Names", modifier = Modifier.clickable(onClick = onNeedLocation))
             here == null -> SettingRow(Icons.Rounded.Wifi, "Connect to Wi-Fi to Add It", enabled = false)
-            places.none { it.ssid == here } -> SettingRow(Icons.Rounded.Add, "Add $here", modifier = Modifier.clickable { editing = Place(here, AutoAction.NC) })
+            places.none { it.ssid == here } -> SettingRow(Icons.Rounded.Add, "Add $here", modifier = Modifier.clickable {
+                editing = Place(here, if (hasAnc) AutoAction.NC else AutoAction.AMBIENT)
+            })
             else -> {}
         }
         if (places.isNotEmpty() && !hasBackground) {
@@ -216,7 +225,9 @@ private fun PlacesSection(onNeedLocation: () -> Unit, onChange: () -> Unit) {
         }
     }
     editing?.let { place ->
-        ChoiceSheet("At ${place.ssid}", AutoAction.entries.toList(), place.action, label = { it.label }, onDismiss = { editing = null }) { action ->
+        val hasAnc = LocalBudArt.current.model.hasAnc
+        val choices = if (hasAnc) AutoAction.entries.toList() else AutoAction.entries.filter { it != AutoAction.NC }
+        ChoiceSheet("At ${place.ssid}", choices, place.action, label = { it.label }, onDismiss = { editing = null }) { action ->
             places = places.filter { it.ssid != place.ssid } + place.copy(action = action)
             AutomationStore.setPlaces(context, places)
             onChange()

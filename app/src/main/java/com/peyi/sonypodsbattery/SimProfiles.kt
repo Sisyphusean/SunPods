@@ -58,13 +58,20 @@ internal object SimProfiles {
         EarbudModel.WF_1000XM5 -> XM5
         EarbudModel.WF_1000XM6 -> Wf1000xm6Profile.build(color)
         EarbudModel.WF_C710N -> C710nProfile.build(color)
+        EarbudModel.WF_C700N -> WfC700nProfile.build(color)
+        EarbudModel.WF_C510 -> WfC510Profile.build(color)
         EarbudModel.LINKBUDS_CLIP -> LinkBudsClipProfile.build(color)
         EarbudModel.LINKBUDS_S -> LinkBudsSProfile.build(color)
+        EarbudModel.WF_L900 -> WfL900Profile.build(color)
         EarbudModel.WH_1000XM5 -> Wh1000xm5Profile.build(color)
         EarbudModel.WF_1000XM4 -> Wf1000xm4Profile.build(color)
         EarbudModel.WH_1000XM6 -> Wh1000xm6Profile.build(color)
         EarbudModel.WH_1000XM4C -> Wh1000xm4cProfile.build(color)
         EarbudModel.WH_1000XM4 -> Wh1000xm4Profile.build(color)
+        EarbudModel.WI_1000XM2 -> Wi1000xm2Profile.build(color)
+        EarbudModel.WH_ULT900N -> WhUlt900nProfile.build(color)
+        EarbudModel.WH_CH720N -> WhCh720nProfile.build(color)
+        EarbudModel.WH_H910N -> WhH910nProfile.build(color)
     }
 
     val XM5 = SimProfile(

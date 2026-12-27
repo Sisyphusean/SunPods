@@ -126,7 +126,7 @@ internal fun Hero3D(
     // Suppress the standalone-buds placeholder while starting closed for the unpack entrance.
     val suppressPlaceholder = wantEntrance || state.pendingUnpack || targetProgress > 0.5f
     val snapKey = if (centered) "centered" else "buds"
-    val skipPlaceholderLoad = state.drawn || suppressPlaceholder
+    val skipPlaceholderLoad = (state.drawn && state.snapped) || suppressPlaceholder
     val placeholder = remember(shownDevice, color, snapKey, skipPlaceholderLoad) {
         if (skipPlaceholderLoad) null else HeroSnapshots.load(context, shownDevice, color, snapKey)
     }
@@ -165,12 +165,19 @@ internal fun Hero3D(
             modifier = Modifier.matchParentSize().graphicsLayer { alpha = webAlpha },
             factory = { ctx ->
                 state.hosts++
-                state.view?.also { (it.parent as? android.view.ViewGroup)?.removeView(it) }
+                val v = state.view?.also { (it.parent as? android.view.ViewGroup)?.removeView(it) }
                     ?: createHeroWebView(ctx, state) { HeroCache.onTap?.invoke() }
+                state.resumeWeb()
+                v
             },
             // Not destroyed here: the next Home screen picks the same view up again.
             // A page change can build the next screen's hero before this one is released; only the last host lets go.
-            onRelease = { view -> if (--state.hosts <= 0) (view.parent as? android.view.ViewGroup)?.removeView(view) },
+            onRelease = { view ->
+                if (--state.hosts <= 0) {
+                    (view.parent as? android.view.ViewGroup)?.removeView(view)
+                    state.pauseWeb()
+                }
+            },
         )
         if ((showPlaceholder || cover.value > 0.01f) && placeholder != null && !suppressPlaceholder) androidx.compose.foundation.Image(
             placeholder, contentDescription = null,
@@ -276,8 +283,8 @@ private object HeroCache {
             state = Hero3DState()
             lifecycle.addObserver(LifecycleEventObserver { _, event ->
                 when (event) {
-                    Lifecycle.Event.ON_RESUME -> state?.view?.onResume()
-                    Lifecycle.Event.ON_PAUSE -> state?.view?.onPause()
+                    Lifecycle.Event.ON_RESUME -> if ((state?.hosts ?: 0) > 0) state?.resumeWeb()
+                    Lifecycle.Event.ON_PAUSE -> state?.pauseWeb()
                     Lifecycle.Event.ON_DESTROY -> release(lifecycle)
                     else -> Unit
                 }
@@ -319,6 +326,23 @@ private class Hero3DState {
     var view: WebView? = null
     /** How many on-screen hosts currently hold the view. */
     var hosts = 0
+    private var webPaused = false
+
+    fun pauseWeb() {
+        if (webPaused) return
+        val v = view ?: return
+        webPaused = true
+        v.onPause()
+        v.pauseTimers()
+    }
+
+    fun resumeWeb() {
+        if (!webPaused) return
+        val v = view ?: return
+        webPaused = false
+        v.onResume()
+        v.resumeTimers()
+    }
     var ready = false
     /** The live view has drawn its first frame; the placeholder can go. */
     var drawn by androidx.compose.runtime.mutableStateOf(false)
@@ -444,10 +468,13 @@ private class Hero3DState {
             return
         }
         // Within the same screen: crossfade device swaps and animate pack/unpack transitions smoothly.
-        if (device != sentDevice) {
+        val deviceChanged = device != sentDevice
+        if (deviceChanged) {
             sentDevice = device
             sentColor = null
-            v.callSunpods("setDevice", "${js(device)}${if (soft) ", $SOFT_FADE_MS" else ""}")
+            val targetP = if (pendingUnpack) 1f else caseProgress
+            sentCaseProgress = targetP
+            v.callSunpods("setDevice", "${js(device)}, ${if (soft) SOFT_FADE_MS else 0}, $targetP")
         }
         flushPreloads(v)
         if (color != sentColor) {

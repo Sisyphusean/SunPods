@@ -1,6 +1,6 @@
 # SunPods
 
-An unofficial, free, source-available companion app for the Sony WF-1000XM5, WF-1000XM6, WF-1000XM4, WF-C710N, WH-1000XM5, WH-1000XM6 and WH-1000XM4 on Android.
+An unofficial, free, source-available companion app for the Sony WF-1000XM5, WF-1000XM6, WF-1000XM4, WF-C710N, WH-1000XM5, WH-1000XM6 and WH-1000XM4 on Android (plus 10 more Sony models in Beta).
 Not made by or affiliated with Sony.
 
 [![Build](https://github.com/Sisyphusean/SunPods/actions/workflows/android.yml/badge.svg)](https://github.com/Sisyphusean/SunPods/actions/workflows/android.yml)
@@ -43,7 +43,7 @@ button does the same:
 - **Touch controls, buttons and Quick Access shortcuts**: pick what each earbud or headphone button
   does, and map Double Tap and Triple Tap on supported models to hear battery or time, switch Noise
   Control, toggle Speak-to-Chat or Multipoint, ring a lost phone, or open any app
-- **Your device's own settings**: Speak-to-Chat, pause when you take them off, DSEE Extreme,
+- **Your device's own settings**: Speak-to-Chat, pause when you take them off, DSEE / DSEE HX / DSEE Extreme,
   connection quality, voice guidance, automatic power off, plus **Now Playing** controls
 - **Devices**: see, connect and switch between the devices yours remember
 - **Safe Listening and Call mic test**: live listening level in dB with volume protection, plus a
@@ -69,7 +69,14 @@ new version, and you can turn that off.
 | **LinkBuds Clip** | 🧪 Beta | Open-ear clip-on earbuds with full 3D visuals. Available now in **SunPods Beta** (`3.8.0-beta.1`); needs a tester |
 | **LinkBuds S** | 🧪 Beta | Earbuds with LE Audio and full 3D visuals. Available now in **SunPods Beta** (`3.8.0-beta.1`); needs a tester |
 | **WH-1000XM4C** | 🧪 Beta | Headphones with full 3D visuals. Available now in **SunPods Beta** (`3.8.0-beta.1`); needs a tester |
-| WF-C510, WF-C700N, ULT WEAR, WH-CH720N, LinkBuds (WF-L900), Fit, Open | ⏳ Not yet | Rolling out in upcoming beta updates |
+| **WF-C510** | 🧪 Beta | Compact Ambient Sound earbuds with full 3D visuals. Available now in **SunPods Beta** (`3.8.0-beta.2`); needs a tester |
+| **WF-C700N** | 🧪 Beta | Noise-cancelling earbuds with full 3D visuals. Available now in **SunPods Beta** (`3.8.0-beta.2`); needs a tester |
+| **LinkBuds (WF-L900)** | 🧪 Beta | Open-ring earbuds with full 3D visuals. Available now in **SunPods Beta** (`3.8.0-beta.2`); needs a tester |
+| **ULT WEAR (WH-ULT900N)** | 🧪 Beta | Over-ear ANC headphones with carry case and full 3D visuals. Available now in **SunPods Beta** (`3.8.0-beta.2`); needs a tester |
+| **WH-CH720N** | 🧪 Beta | Lightweight over-ear ANC headphones with full 3D visuals. Available now in **SunPods Beta** (`3.8.0-beta.2`); needs a tester |
+| **WH-H910N (h.ear on 3)** | 🧪 Beta | Two-tone over-ear ANC headphones (MDR v1) with full 3D visuals. Available now in **SunPods Beta** (`3.8.0-beta.2`); needs a tester |
+| **WI-1000XM2** | 🧪 Beta | Neckband ANC earphones (MDR v1) with carry case and full 3D visuals. Available now in **SunPods Beta** (`3.8.0-beta.2`); needs a tester |
+| LinkBuds Fit, LinkBuds Open | ⏳ Not yet | Rolling out in upcoming beta updates |
 | Earbuds from other brands | ❌ Not supported | Sony only |
 
 SunPods grows one model at a time. Sony's earbuds and headphones share most of their commands, but

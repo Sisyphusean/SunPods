@@ -61,6 +61,30 @@ TURNTABLE_SPECS: list[tuple[str, str, str]] = [
     ("linkbuds_clip", "green", "linkbuds_clip_green.webp"),
     ("linkbuds_clip", "greige", "linkbuds_clip_greige.webp"),
     ("linkbuds_clip", "lavender", "linkbuds_clip_lavender.webp"),
+    ("wf_c510", "black", "wf_c510_black.webp"),
+    ("wf_c510", "white", "wf_c510_white.webp"),
+    ("wf_c510", "blue", "wf_c510_blue.webp"),
+    ("wf_c510", "yellow", "wf_c510_yellow.webp"),
+    ("wf_c700n", "black", "wf_c700n_black.webp"),
+    ("wf_c700n", "white", "wf_c700n_white.webp"),
+    ("wf_c700n", "lavender", "wf_c700n_lavender.webp"),
+    ("wf_c700n", "sage", "wf_c700n_sage.webp"),
+    ("wf_l900", "gray", "wf_l900_gray.webp"),
+    ("wf_l900", "white", "wf_l900_white.webp"),
+    ("wh_ult900n", "black", "wh_ult900n_black.webp"),
+    ("wh_ult900n", "off_white", "wh_ult900n_off_white.webp"),
+    ("wh_ult900n", "forest_gray", "wh_ult900n_forest_gray.webp"),
+    ("wh_ch720n", "black", "wh_ch720n_black.webp"),
+    ("wh_ch720n", "white", "wh_ch720n_white.webp"),
+    ("wh_ch720n", "blue", "wh_ch720n_blue.webp"),
+    ("wh_ch720n", "pink", "wh_ch720n_pink.webp"),
+    ("wh_h910n", "black", "wh_h910n_black.webp"),
+    ("wh_h910n", "red", "wh_h910n_red.webp"),
+    ("wh_h910n", "blue", "wh_h910n_blue.webp"),
+    ("wh_h910n", "green", "wh_h910n_green.webp"),
+    ("wh_h910n", "orange", "wh_h910n_orange.webp"),
+    ("wi_1000xm2", "black", "wi_1000xm2_black.webp"),
+    ("wi_1000xm2", "silver", "wi_1000xm2_silver.webp"),
 ]
 
 # Exact 92 drawable-nodpi bases: (device, color, raw_key, out_base, canvas_wh, box, is_pair)
@@ -86,6 +110,9 @@ def build_drawable_specs() -> list[tuple[str, str, str, str, tuple[int, int], tu
         ("c710n", ("black", "white", "blue", "pink")),
         ("linkbuds_s", ("black", "white", "ecru", "blue", "violet")),
         ("linkbuds_clip", ("black", "green", "greige", "lavender")),
+        ("wf_c510", ("black", "white", "blue", "yellow")),
+        ("wf_c700n", ("black", "white", "lavender", "sage")),
+        ("wf_l900", ("gray", "white")),
     ):
         for c in cols:
             specs.append((dev, c, "budL", f"{dev}_bud_left_{c}", (280, 236), BUD_L_BOX_280, False))
@@ -98,6 +125,10 @@ def build_drawable_specs() -> list[tuple[str, str, str, str, tuple[int, int], tu
         ("wh1000xm5", ("black", "silver", "blue", "pink")),
         ("wh1000xm4", ("black", "silver", "blue", "white")),
         ("wh1000xm4c", ("black", "silver", "lavender")),
+        ("wh_ult900n", ("black", "off_white", "forest_gray")),
+        ("wh_ch720n", ("black", "white", "blue", "pink")),
+        ("wh_h910n", ("black", "red", "blue", "green", "orange")),
+        ("wi_1000xm2", ("black", "silver")),
     ):
         for c in cols:
             specs.append((dev, c, "side", f"{dev}_side_{c}", (280, 236), HP_BOX_280, False))
@@ -133,6 +164,20 @@ CLIP_SPECS: list[tuple[str, str, str, int, int]] = [
     ("linkbuds_s_pair_black", "linkbuds_s_anim_pair_black.webp", "pair", 132, 42),
     ("linkbuds_clip_open_black", "linkbuds_clip_anim_open_black.webp", "open", 96, 42),
     ("linkbuds_clip_pair_black", "linkbuds_clip_anim_pair_black.webp", "pair", 132, 42),
+    ("wf_c510_open_black", "wf_c510_anim_open_black.webp", "open", 96, 42),
+    ("wf_c510_pair_black", "wf_c510_anim_pair_black.webp", "pair", 132, 42),
+    ("wf_c700n_open_black", "wf_c700n_anim_open_black.webp", "open", 96, 42),
+    ("wf_c700n_pair_black", "wf_c700n_anim_pair_black.webp", "pair", 132, 42),
+    ("wf_l900_open_gray", "wf_l900_anim_open_gray.webp", "open", 96, 42),
+    ("wf_l900_pair_gray", "wf_l900_anim_pair_gray.webp", "pair", 132, 42),
+    ("wh_ult900n_open_black", "wh_ult900n_anim_open_black.webp", "open", 96, 42),
+    ("wh_ult900n_pair_black", "wh_ult900n_anim_pair_black.webp", "pair", 132, 42),
+    ("wh_ch720n_open_black", "wh_ch720n_anim_open_black.webp", "open", 96, 42),
+    ("wh_ch720n_pair_black", "wh_ch720n_anim_pair_black.webp", "pair", 132, 42),
+    ("wh_h910n_open_black", "wh_h910n_anim_open_black.webp", "open", 96, 42),
+    ("wh_h910n_pair_black", "wh_h910n_anim_pair_black.webp", "pair", 132, 42),
+    ("wi_1000xm2_open_black", "wi_1000xm2_anim_open_black.webp", "open", 96, 42),
+    ("wi_1000xm2_pair_black", "wi_1000xm2_anim_pair_black.webp", "pair", 132, 42),
 ]
 
 
@@ -381,10 +426,10 @@ def pack_clips(
         qa = alpha_q
         sz = encode_clip(frames, dst, dur_ms, q, qa, method=4)
         # Gentle adaptive fallback only if a busy clip exceeds the KB ceiling;
-        # keep quality and alpha high so hard clips never turn blurry or jagged.
-        while sz > max_clip_kb * 1024 and q > 60:
-            q -= 4
-            qa = max(88, qa - 2)
+        # keep quality >= 78 and alpha >= 92 so clips never turn blurry or pixelated on high-DPI phones.
+        while sz > max_clip_kb * 1024 and q > 78:
+            q -= 2
+            qa = max(92, qa - 1)
             sz = encode_clip(frames, dst, dur_ms, q, qa, method=4)
         total += sz
         raw_bytes = dst.read_bytes()
@@ -582,11 +627,11 @@ def main() -> None:
     pk.add_argument("--q-tt", type=int, default=82)
     pk.add_argument("--q-pair", type=int, default=82)
     pk.add_argument("--q-small", type=int, default=84)
-    pk.add_argument("--q-open", type=int, default=76)
-    pk.add_argument("--q-anim-pair", type=int, default=74)
-    pk.add_argument("--alpha-q-still", type=int, default=88)
-    pk.add_argument("--alpha-q-clip", type=int, default=92)
-    pk.add_argument("--max-clip-kb", type=int, default=900)
+    pk.add_argument("--q-open", type=int, default=84)
+    pk.add_argument("--q-anim-pair", type=int, default=84)
+    pk.add_argument("--alpha-q-still", type=int, default=90)
+    pk.add_argument("--alpha-q-clip", type=int, default=94)
+    pk.add_argument("--max-clip-kb", type=int, default=1800)
     pk.add_argument("--replace-nodpi", action="store_true")
 
     vf = sub.add_parser("verify")

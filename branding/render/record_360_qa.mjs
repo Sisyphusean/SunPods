@@ -42,6 +42,13 @@ const DEVICES = [
   { id: 'wh1000xm4c', label: 'WH-1000XM4C' },
   { id: 'linkbuds_s', label: 'LinkBuds S' },
   { id: 'linkbuds_clip', label: 'LinkBuds Clip' },
+  { id: 'wf_c510', label: 'WF-C510' },
+  { id: 'wf_c700n', label: 'WF-C700N' },
+  { id: 'wf_l900', label: 'LinkBuds', color: 'gray' },
+  { id: 'wh_ult900n', label: 'ULT WEAR' },
+  { id: 'wh_ch720n', label: 'WH-CH720N', hasCase: false },
+  { id: 'wh_h910n', label: 'WH-H910N', hasCase: false },
+  { id: 'wi_1000xm2', label: 'WI-1000XM2' },
 ];
 
 function parseArgs(argv) {
@@ -204,7 +211,7 @@ async function main() {
       document.body.style.background = '${BG}';
       const cv = document.createElement('canvas');
       cv.width = ${W}; cv.height = ${H};
-      window.__qaComposite = async ({ url, label, angle }) => {
+      window.__qaComposite = async ({ url, label, angle, color }) => {
         const img = new Image();
         await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = url; });
         const g = cv.getContext('2d');
@@ -218,7 +225,7 @@ async function main() {
         g.fillText(label, 30, ${H} - 30);
         g.font = '500 14px "Segoe UI", Arial, sans-serif';
         g.fillStyle = 'rgba(238, 238, 244, 0.40)';
-        const tag = 'BLACK  ·  ' + String(angle).padStart(3, '0') + '°';
+        const tag = String(color || 'black').toUpperCase() + '  ·  ' + String(angle).padStart(3, '0') + '°';
         const tw = g.measureText(tag).width;
         g.fillText(tag, ${W} - 30 - tw, ${H} - 30);
         return cv.toDataURL('image/png');
@@ -255,14 +262,16 @@ async function main() {
       const devDir = ARGS.perDevice ? path.join(FRAME_DIR, dev.id) : FRAME_DIR;
       fs.mkdirSync(devDir, { recursive: true });
       let devIdx = 0;
-      for (const view of VIEWS) {
+      const devColor = dev.color || 'black';
+      const views = dev.hasCase === false ? VIEWS.filter((v) => v.model !== 'case') : VIEWS;
+      for (const view of views) {
         for (let f = 0; f < FRAMES_N; f++) {
           const angle = f * DEG_STEP;
           const raw = await evaluate(
-            `window.sunpods.debugShot(${JSON.stringify({ device: dev.id, model: view.model, color: 'black', angle, w: W, h: H })})`
+            `window.sunpods.debugShot(${JSON.stringify({ device: dev.id, model: view.model, color: devColor, angle, w: W, h: H })})`
           );
           const composed = await evaluate(
-            `window.__qaComposite(${JSON.stringify({ url: raw, label: `${dev.label}  ${view.suffix}`, angle })})`
+            `window.__qaComposite(${JSON.stringify({ url: raw, label: `${dev.label}  ${view.suffix}`, angle, color: devColor })})`
           );
           const idx = ARGS.perDevice ? devIdx++ : frameIndex++;
           const file = path.join(devDir, `f${String(idx).padStart(4, '0')}.png`);

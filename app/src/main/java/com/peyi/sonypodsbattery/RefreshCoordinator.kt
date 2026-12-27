@@ -870,24 +870,34 @@ private object SonyCommandCoordinator {
                 }
             }
         }
+        val settings = SettingsStore.load(app)
+        val model = EarbudModel.fromName(settings.modelName, includeBeta = true) ?: EarbudModel.current(app)
+        if (!model.hasNoiseControl || !settings.has(Feature.NOISE_CONTROL)) {
+            DiagnosticsStore.add(app, "Listening mode skipped: not supported on ${model.displayName}")
+            return finishControlCommand(app, previous, command.requestedAtMillis)
+        }
+        val effectiveMode = if (!model.hasAnc && command.mode == ListeningMode.NOISE_CANCELLING) ListeningMode.AMBIENT else command.mode
         val state = if (target == null) {
-            previous.copy(status = "Pair your ${EarbudModel.active.noun} in Bluetooth settings first.")
+            previous.copy(status = "Pair your ${model.noun} in Bluetooth settings first.")
         } else try {
             executeConfirmedControlCommand(
                 app,
                 target,
-                "Listening mode ${command.mode.name}"
+                "Listening mode ${effectiveMode.name}"
             ) {
-                client.setListeningMode(target, command.mode, command.ambientLevel, command.focusOnVoice)
+                client.setListeningMode(target, effectiveMode, command.ambientLevel, command.focusOnVoice)
             }
             SonyCommandCoordinator.enqueuePostInteractionRefresh(app)
-            DiagnosticsStore.add(app, "Listening mode changed: ${command.mode.name}")
+            DiagnosticsStore.add(app, "Listening mode changed: ${effectiveMode.name}")
             previous.copy(
-                listeningMode = command.mode,
+                listeningMode = effectiveMode,
                 ambientLevel = command.ambientLevel,
                 focusOnVoice = command.focusOnVoice,
-                status = "Switched to ${command.mode.label}"
+                status = "Switched to ${effectiveMode.label}"
             )
+        } catch (error: EarbudsUnavailableException) {
+            DiagnosticsStore.add(app, "Listening mode unsupported: ${error.message}")
+            previous.copy(status = error.message ?: "Noise control isn't available on this model.")
         } catch (error: SonyControlChannelUnavailableException) {
             markControlChannelUnavailable(app, target)
             DiagnosticsStore.add(app, "Listening mode terminal failure: ${error.javaClass.simpleName}: ${error.message}")
@@ -929,8 +939,14 @@ private object SonyCommandCoordinator {
                 }
             }
         }
+        val settings = SettingsStore.load(app)
+        val model = EarbudModel.fromName(settings.modelName, includeBeta = true) ?: EarbudModel.current(app)
+        if (!model.hasNoiseControl || !settings.has(Feature.NOISE_CONTROL)) {
+            DiagnosticsStore.add(app, "Ambient level skipped: not supported on ${model.displayName}")
+            return finishControlCommand(app, previous, command.requestedAtMillis)
+        }
         val state = if (target == null) {
-            previous.copy(status = "Pair your ${EarbudModel.active.noun} in Bluetooth settings first.")
+            previous.copy(status = "Pair your ${model.noun} in Bluetooth settings first.")
         } else try {
             executeConfirmedControlCommand(
                 app,
@@ -947,6 +963,9 @@ private object SonyCommandCoordinator {
                 focusOnVoice = command.focusOnVoice,
                 status = "Switched to Ambient Sound"
             )
+        } catch (error: EarbudsUnavailableException) {
+            DiagnosticsStore.add(app, "Ambient level unsupported: ${error.message}")
+            previous.copy(status = error.message ?: "Ambient Sound isn't available on this model.")
         } catch (error: SonyControlChannelUnavailableException) {
             markControlChannelUnavailable(app, target)
             DiagnosticsStore.add(app, "Ambient level terminal failure: ${error.javaClass.simpleName}: ${error.message}")

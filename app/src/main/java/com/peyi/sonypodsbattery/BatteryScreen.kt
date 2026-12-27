@@ -131,23 +131,34 @@ private enum class EstimateMode(val label: String) {
     NC("Cancelling"), AMBIENT("Ambient"), OFF("Off");
 
     /** Sony rates ambient like noise cancelling. */
-    val ratedHours: Double get() = if (this == OFF) EarbudModel.active.ratedHoursOff else EarbudModel.active.ratedHoursNc
+    fun ratedHours(model: EarbudModel): Double = if (this == OFF) model.ratedHoursOff else model.ratedHoursNc
 }
 
 @Composable
 private fun ListeningLeftCard(battery: BatteryState, outlook: BatteryOutlook) {
     val colors = MaterialTheme.colorScheme
-    var mode by rememberSaveable {
+    val model = LocalBudArt.current.model
+    val availableModes = remember(model) {
+        when {
+            !model.hasNoiseControl -> emptyList()
+            !model.hasAnc -> listOf(EstimateMode.AMBIENT, EstimateMode.OFF)
+            else -> EstimateMode.entries.toList()
+        }
+    }
+    var mode by rememberSaveable(model.id) {
         mutableStateOf(
-            when (battery.listeningMode) {
-                ListeningMode.AMBIENT -> EstimateMode.AMBIENT
-                ListeningMode.OFF -> EstimateMode.OFF
+            when {
+                !model.hasNoiseControl -> EstimateMode.OFF
+                battery.listeningMode == ListeningMode.AMBIENT -> EstimateMode.AMBIENT
+                battery.listeningMode == ListeningMode.OFF -> EstimateMode.OFF
+                !model.hasAnc -> EstimateMode.AMBIENT
                 else -> EstimateMode.NC
             }
         )
     }
+    if (availableModes.isNotEmpty() && mode !in availableModes) mode = availableModes.first()
     // The measured rate reflects how you really listen; scale it by Sony's rating for the chosen mode.
-    val rate = outlook.drainPerHour * (EarbudModel.active.ratedHoursNc / mode.ratedHours)
+    val rate = outlook.drainPerHour * (model.ratedHoursNc / mode.ratedHours(model))
     val buds = listOfNotNull(
         battery.left?.takeIf { it in 1..100 && !battery.leftCharging },
         battery.right?.takeIf { it in 1..100 && !battery.rightCharging }
@@ -169,7 +180,7 @@ private fun ListeningLeftCard(battery: BatteryState, outlook: BatteryOutlook) {
             )
             Text(
                 when {
-                    EarbudModel.active.headphones -> when {
+                    model.headphones -> when {
                         minutes == null -> "Turn your headphones on to see"
                         outlook.measured -> "Measured from how you listen"
                         else -> "Estimated from Sony's rating for now"
@@ -182,10 +193,12 @@ private fun ListeningLeftCard(battery: BatteryState, outlook: BatteryOutlook) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.onSurfaceVariant
             )
-            Spacer(Modifier.height(16.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                EstimateMode.entries.forEach { m ->
-                    FilterChip(selected = mode == m, onClick = { mode = m }, label = { Text(m.label) }, shape = CircleShape)
+            if (availableModes.isNotEmpty()) {
+                Spacer(Modifier.height(16.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    availableModes.forEach { m ->
+                        FilterChip(selected = mode == m, onClick = { mode = m }, label = { Text(m.label) }, shape = CircleShape)
+                    }
                 }
             }
         }

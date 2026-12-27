@@ -162,13 +162,20 @@ internal fun budArt(colorCode: Int?, model: EarbudModel = EarbudModel.active): B
     val c = colorCode?.let { if (it in 0x11..0x1e) it - 0x10 else it }
     return when (model) {
         EarbudModel.WF_C710N -> c710nArt(c)
+        EarbudModel.WF_C700N -> wfC700nArt(c)
+        EarbudModel.WF_C510 -> wfC510Art(c)
         EarbudModel.LINKBUDS_CLIP -> linkbudsClipArt(c)
         EarbudModel.LINKBUDS_S -> linkbudsSArt(c)
+        EarbudModel.WF_L900 -> wfL900Art(c)
         EarbudModel.WF_1000XM6 -> wf1000xm6Art(c)
         EarbudModel.WH_1000XM5 -> wh1000xm5Art(c)
         EarbudModel.WH_1000XM6 -> wh1000xm6Art(c)
         EarbudModel.WH_1000XM4C -> wh1000xm4cArt(c)
         EarbudModel.WH_1000XM4 -> wh1000xm4Art(c)
+        EarbudModel.WI_1000XM2 -> wi1000xm2Art(c)
+        EarbudModel.WH_ULT900N -> whUlt900nArt(c)
+        EarbudModel.WH_CH720N -> whCh720nArt(c)
+        EarbudModel.WH_H910N -> whH910nArt(c)
         EarbudModel.WF_1000XM4 -> wf1000xm4Art(c)
         EarbudModel.WF_1000XM5 -> when (c) {
             0x03 -> BudArt(R.drawable.bud_left_silver, R.drawable.bud_right_silver, R.drawable.bud_case_silver, R.drawable.buds_pair_silver, "silver", R.raw.anim_pair_silver, R.raw.anim_open)
@@ -252,6 +259,58 @@ private fun wh1000xm4cArt(c: Int?): BudArt = when (c) {
     0x03 -> BudArt(R.drawable.wh1000xm4c_side_silver, R.drawable.wh1000xm4c_front_silver, R.drawable.wh1000xm4c_case_silver, R.drawable.wh1000xm4c_pair_silver, "silver", R.raw.wh1000xm4c_anim_pair_black, R.raw.wh1000xm4c_anim_open_black, model = EarbudModel.WH_1000XM4C)
     0x0e -> BudArt(R.drawable.wh1000xm4c_side_lavender, R.drawable.wh1000xm4c_front_lavender, R.drawable.wh1000xm4c_case_lavender, R.drawable.wh1000xm4c_pair_lavender, "lavender", R.raw.wh1000xm4c_anim_pair_black, R.raw.wh1000xm4c_anim_open_black, model = EarbudModel.WH_1000XM4C)
     else -> BudArt(R.drawable.wh1000xm4c_side_black, R.drawable.wh1000xm4c_front_black, R.drawable.wh1000xm4c_case_black, R.drawable.wh1000xm4c_pair_black, "black", R.raw.wh1000xm4c_anim_pair_black, R.raw.wh1000xm4c_anim_open_black, model = EarbudModel.WH_1000XM4C)
+}
+
+/** WF-C510 finishes: Black (0x01), White (0x02), Blue (0x05), Yellow (0x07). */
+private fun wfC510Art(c: Int?): BudArt = when (c) {
+    0x02 -> BudArt(R.drawable.wf_c510_bud_left_white, R.drawable.wf_c510_bud_right_white, R.drawable.wf_c510_bud_case_white, R.drawable.wf_c510_buds_pair_white, "white", R.raw.wf_c510_anim_pair_black, R.raw.wf_c510_anim_open_black, model = EarbudModel.WF_C510)
+    0x05 -> BudArt(R.drawable.wf_c510_bud_left_blue, R.drawable.wf_c510_bud_right_blue, R.drawable.wf_c510_bud_case_blue, R.drawable.wf_c510_buds_pair_blue, "blue", R.raw.wf_c510_anim_pair_black, R.raw.wf_c510_anim_open_black, model = EarbudModel.WF_C510)
+    0x07 -> BudArt(R.drawable.wf_c510_bud_left_yellow, R.drawable.wf_c510_bud_right_yellow, R.drawable.wf_c510_bud_case_yellow, R.drawable.wf_c510_buds_pair_yellow, "yellow", R.raw.wf_c510_anim_pair_black, R.raw.wf_c510_anim_open_black, model = EarbudModel.WF_C510)
+    else -> BudArt(R.drawable.wf_c510_bud_left_black, R.drawable.wf_c510_bud_right_black, R.drawable.wf_c510_bud_case_black, R.drawable.wf_c510_buds_pair_black, "black", R.raw.wf_c510_anim_pair_black, R.raw.wf_c510_anim_open_black, model = EarbudModel.WF_C510)
+}
+
+/** WF-C700N finishes: Black (0x01), White (0x02), Lavender (0x0e), Sage Green (0x08). */
+private fun wfC700nArt(c: Int?): BudArt = when (c) {
+    0x02 -> BudArt(R.drawable.wf_c700n_bud_left_white, R.drawable.wf_c700n_bud_right_white, R.drawable.wf_c700n_bud_case_white, R.drawable.wf_c700n_buds_pair_white, "white", R.raw.wf_c700n_anim_pair_black, R.raw.wf_c700n_anim_open_black, model = EarbudModel.WF_C700N)
+    0x0e -> BudArt(R.drawable.wf_c700n_bud_left_lavender, R.drawable.wf_c700n_bud_right_lavender, R.drawable.wf_c700n_bud_case_lavender, R.drawable.wf_c700n_buds_pair_lavender, "lavender", R.raw.wf_c700n_anim_pair_black, R.raw.wf_c700n_anim_open_black, model = EarbudModel.WF_C700N)
+    0x08 -> BudArt(R.drawable.wf_c700n_bud_left_sage, R.drawable.wf_c700n_bud_right_sage, R.drawable.wf_c700n_bud_case_sage, R.drawable.wf_c700n_buds_pair_sage, "sage", R.raw.wf_c700n_anim_pair_black, R.raw.wf_c700n_anim_open_black, model = EarbudModel.WF_C700N)
+    else -> BudArt(R.drawable.wf_c700n_bud_left_black, R.drawable.wf_c700n_bud_right_black, R.drawable.wf_c700n_bud_case_black, R.drawable.wf_c700n_buds_pair_black, "black", R.raw.wf_c700n_anim_pair_black, R.raw.wf_c700n_anim_open_black, model = EarbudModel.WF_C700N)
+}
+
+/** LinkBuds (WF-L900) finishes: Gray (0x09), White (0x02). */
+private fun wfL900Art(c: Int?): BudArt = when (c) {
+    0x02 -> BudArt(R.drawable.wf_l900_bud_left_white, R.drawable.wf_l900_bud_right_white, R.drawable.wf_l900_bud_case_white, R.drawable.wf_l900_buds_pair_white, "white", R.raw.wf_l900_anim_pair_gray, R.raw.wf_l900_anim_open_gray, model = EarbudModel.WF_L900)
+    else -> BudArt(R.drawable.wf_l900_bud_left_gray, R.drawable.wf_l900_bud_right_gray, R.drawable.wf_l900_bud_case_gray, R.drawable.wf_l900_buds_pair_gray, "gray", R.raw.wf_l900_anim_pair_gray, R.raw.wf_l900_anim_open_gray, model = EarbudModel.WF_L900)
+}
+
+/** ULT WEAR (WH-ULT900N) finishes: Black (0x01), Off White (0x0b/0x02), Forest Gray (0x08/0x09). */
+private fun whUlt900nArt(c: Int?): BudArt = when (c) {
+    0x0b, 0x02 -> BudArt(R.drawable.wh_ult900n_side_off_white, R.drawable.wh_ult900n_front_off_white, R.drawable.wh_ult900n_case_off_white, R.drawable.wh_ult900n_pair_off_white, "off_white", R.raw.wh_ult900n_anim_pair_black, R.raw.wh_ult900n_anim_open_black, model = EarbudModel.WH_ULT900N)
+    0x08, 0x09 -> BudArt(R.drawable.wh_ult900n_side_forest_gray, R.drawable.wh_ult900n_front_forest_gray, R.drawable.wh_ult900n_case_forest_gray, R.drawable.wh_ult900n_pair_forest_gray, "forest_gray", R.raw.wh_ult900n_anim_pair_black, R.raw.wh_ult900n_anim_open_black, model = EarbudModel.WH_ULT900N)
+    else -> BudArt(R.drawable.wh_ult900n_side_black, R.drawable.wh_ult900n_front_black, R.drawable.wh_ult900n_case_black, R.drawable.wh_ult900n_pair_black, "black", R.raw.wh_ult900n_anim_pair_black, R.raw.wh_ult900n_anim_open_black, model = EarbudModel.WH_ULT900N)
+}
+
+/** WH-CH720N finishes: Black (0x01), White (0x02), Blue (0x05), Pink (0x06). */
+private fun whCh720nArt(c: Int?): BudArt = when (c) {
+    0x02 -> BudArt(R.drawable.wh_ch720n_side_white, R.drawable.wh_ch720n_front_white, R.drawable.wh_ch720n_case_white, R.drawable.wh_ch720n_pair_white, "white", R.raw.wh_ch720n_anim_pair_black, R.raw.wh_ch720n_anim_open_black, model = EarbudModel.WH_CH720N)
+    0x05 -> BudArt(R.drawable.wh_ch720n_side_blue, R.drawable.wh_ch720n_front_blue, R.drawable.wh_ch720n_case_blue, R.drawable.wh_ch720n_pair_blue, "blue", R.raw.wh_ch720n_anim_pair_black, R.raw.wh_ch720n_anim_open_black, model = EarbudModel.WH_CH720N)
+    0x06 -> BudArt(R.drawable.wh_ch720n_side_pink, R.drawable.wh_ch720n_front_pink, R.drawable.wh_ch720n_case_pink, R.drawable.wh_ch720n_pair_pink, "pink", R.raw.wh_ch720n_anim_pair_black, R.raw.wh_ch720n_anim_open_black, model = EarbudModel.WH_CH720N)
+    else -> BudArt(R.drawable.wh_ch720n_side_black, R.drawable.wh_ch720n_front_black, R.drawable.wh_ch720n_case_black, R.drawable.wh_ch720n_pair_black, "black", R.raw.wh_ch720n_anim_pair_black, R.raw.wh_ch720n_anim_open_black, model = EarbudModel.WH_CH720N)
+}
+
+/** WH-H910N finishes: Black (0x01), Red (0x04), Blue (0x05), Green (0x08), Orange (0x0c). */
+private fun whH910nArt(c: Int?): BudArt = when (c) {
+    0x04 -> BudArt(R.drawable.wh_h910n_side_red, R.drawable.wh_h910n_front_red, R.drawable.wh_h910n_case_red, R.drawable.wh_h910n_pair_red, "red", R.raw.wh_h910n_anim_pair_black, R.raw.wh_h910n_anim_open_black, model = EarbudModel.WH_H910N)
+    0x05 -> BudArt(R.drawable.wh_h910n_side_blue, R.drawable.wh_h910n_front_blue, R.drawable.wh_h910n_case_blue, R.drawable.wh_h910n_pair_blue, "blue", R.raw.wh_h910n_anim_pair_black, R.raw.wh_h910n_anim_open_black, model = EarbudModel.WH_H910N)
+    0x08 -> BudArt(R.drawable.wh_h910n_side_green, R.drawable.wh_h910n_front_green, R.drawable.wh_h910n_case_green, R.drawable.wh_h910n_pair_green, "green", R.raw.wh_h910n_anim_pair_black, R.raw.wh_h910n_anim_open_black, model = EarbudModel.WH_H910N)
+    0x0c -> BudArt(R.drawable.wh_h910n_side_orange, R.drawable.wh_h910n_front_orange, R.drawable.wh_h910n_case_orange, R.drawable.wh_h910n_pair_orange, "orange", R.raw.wh_h910n_anim_pair_black, R.raw.wh_h910n_anim_open_black, model = EarbudModel.WH_H910N)
+    else -> BudArt(R.drawable.wh_h910n_side_black, R.drawable.wh_h910n_front_black, R.drawable.wh_h910n_case_black, R.drawable.wh_h910n_pair_black, "black", R.raw.wh_h910n_anim_pair_black, R.raw.wh_h910n_anim_open_black, model = EarbudModel.WH_H910N)
+}
+
+/** WI-1000XM2 finishes: Black (0x01), Silver (0x03). */
+private fun wi1000xm2Art(c: Int?): BudArt = when (c) {
+    0x03 -> BudArt(R.drawable.wi_1000xm2_side_silver, R.drawable.wi_1000xm2_front_silver, R.drawable.wi_1000xm2_case_silver, R.drawable.wi_1000xm2_pair_silver, "silver", R.raw.wi_1000xm2_anim_pair_black, R.raw.wi_1000xm2_anim_open_black, model = EarbudModel.WI_1000XM2)
+    else -> BudArt(R.drawable.wi_1000xm2_side_black, R.drawable.wi_1000xm2_front_black, R.drawable.wi_1000xm2_case_black, R.drawable.wi_1000xm2_pair_black, "black", R.raw.wi_1000xm2_anim_pair_black, R.raw.wi_1000xm2_anim_open_black, model = EarbudModel.WI_1000XM2)
 }
 
 /** The current earbuds' pictures; provided by the app shell from the colour the earbuds report. */

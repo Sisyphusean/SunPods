@@ -44,7 +44,7 @@ class SunpodsMiniWidget : GlanceAppWidget() {
         provideContent {
             currentState<Preferences>()[REDRAW_AT] // recompose when SonyPodsBatteryWidgetUpdater bumps it
             SunpodsGlanceTheme(context) { palette ->
-                MiniContent(widgetSnapshot(context, pinnedId), palette, pinnedLabel)
+                MiniContent(context, widgetSnapshot(context, pinnedId), palette, pinnedLabel, pinnedId)
             }
         }
     }
@@ -55,10 +55,13 @@ class SunpodsMiniWidgetReceiver : GlanceAppWidgetReceiver() {
 }
 
 @Composable
-private fun MiniContent(snapshot: WidgetSnapshot, palette: WidgetPalette, deviceLabel: String? = null) {
+private fun MiniContent(context: Context, snapshot: WidgetSnapshot, palette: WidgetPalette, deviceLabel: String? = null, pinnedId: String? = null) {
     val colors = GlanceTheme.colors
     val state = snapshot.state
     val last = snapshot.last
+    val settings = SettingsStore.load(context, pinnedId)
+    val hasNoise = snapshot.model.hasNoiseControl && settings.has(Feature.NOISE_CONTROL)
+    val shownMode = if (hasNoise) state.listeningMode else null
     Column(
         modifier = GlanceModifier
             .fillMaxSize()
@@ -78,11 +81,11 @@ private fun MiniContent(snapshot: WidgetSnapshot, palette: WidgetPalette, device
                 modifier = GlanceModifier.size(16.dp)
             )
             Text(
-                text = if (!snapshot.connected) (deviceLabel?.let { "$it · Away" } ?: "Not Connected") else when (state.listeningMode) {
+                text = if (!snapshot.connected) (deviceLabel?.let { "$it · Away" } ?: "Not Connected") else when (shownMode) {
                     ListeningMode.NOISE_CANCELLING -> "Noise Cancelling"
                     ListeningMode.AMBIENT -> "Ambient Sound ${state.ambientLevel}"
                     ListeningMode.OFF -> "Noise Control Off"
-                    null -> deviceLabel ?: "SunPods"
+                    null -> settings.clipListeningMode?.takeIf { settings.listed(Feature.CLIP_LISTENING_MODE) }?.short ?: deviceLabel ?: "SunPods"
                 },
                 style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, color = colors.onSurfaceVariant),
                 maxLines = 1,

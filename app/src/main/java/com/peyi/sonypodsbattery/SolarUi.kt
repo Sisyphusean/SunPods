@@ -139,7 +139,9 @@ internal fun SolarHero(
     onEntrancePlayed: () -> Unit = {},
     /** Demo-only override for the pack/unpack pose: true closed, false open, null follows [connected]. */
     caseOverride: Boolean? = null,
-    onCycle: () -> Unit
+    statusOverride: String? = null,
+    cycleLabel: String = "Change Noise Control",
+    onCycle: (() -> Unit)? = null
 ) {
     val colors = MaterialTheme.colorScheme
     val packed = caseOverride ?: !connected
@@ -153,9 +155,18 @@ internal fun SolarHero(
         },
         tween(600), label = "glow"
     )
-    val motion = rememberInfiniteTransition(label = "float")
-    val bob by motion.animateFloat(-1f, 1f, infiniteRepeatable(tween(2800, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "bob")
-    val tilt by motion.animateFloat(-1f, 1f, infiniteRepeatable(tween(4300, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "tilt")
+    val reduceMotion = rememberReduceMotion()
+    val floatActive = connected && !reduceMotion
+    val bob: Float
+    val tilt: Float
+    if (floatActive) {
+        val motion = rememberInfiniteTransition(label = "float")
+        bob = motion.animateFloat(-1f, 1f, infiniteRepeatable(tween(2800, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "bob").value
+        tilt = motion.animateFloat(-1f, 1f, infiniteRepeatable(tween(4300, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "tilt").value
+    } else {
+        bob = 0f
+        tilt = 0f
+    }
     val bump = remember { Animatable(1f) }
     val firstMode = remember { booleanArrayOf(true) }
     LaunchedEffect(mode) {
@@ -163,9 +174,8 @@ internal fun SolarHero(
         bump.snapTo(0.96f)
         bump.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = 300f))
     }
-    val title = modeTitle(mode, connected, ambientLevel)
+    val title = if (connected && statusOverride != null) statusOverride else modeTitle(mode, connected, ambientLevel)
 
-    val reduceMotion = rememberReduceMotion()
     // Keep full opacity while playUnpack()/playPack() is in flight, and gate taps until unpacked.
     var prevPacked by remember { mutableStateOf(packed) }
     var settling by remember { mutableStateOf(connected && animateEntrance && !reduceMotion) }
@@ -193,7 +203,7 @@ internal fun SolarHero(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(264.dp)
+                .height(236.dp)
                 .drawBehind {
                     // A wide oval glow that fades out fully inside the hero, so it has no edges.
                     val r = size.height / 2
@@ -210,11 +220,11 @@ internal fun SolarHero(
                     }
                 }
                 .semantics {
-                    if (connected) onClick(label = "Change Noise Control") { onCycle(); true }
+                    if (connected && onCycle != null) onClick(label = cycleLabel) { onCycle(); true }
                 }
                 .semantics { contentDescription = "$model. $title" }
         ) {
-            val maxHeroH = (maxHeight - 10.dp).coerceAtLeast(180.dp)
+            val maxHeroH = (maxHeight - 8.dp).coerceAtLeast(180.dp)
             val heroW = minOf(maxWidth * 0.94f, maxHeroH * (1000f / 712f))
             val heroH = heroW * (712f / 1000f)
             val heroLayer = Modifier
@@ -239,9 +249,9 @@ internal fun SolarHero(
                 modifier = heroLayer
             )
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(4.dp))
         Text(model, style = MaterialTheme.typography.titleLarge, color = colors.onSurface)
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(4.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier.size(8.dp).clip(CircleShape)
@@ -256,7 +266,7 @@ internal fun SolarHero(
             )
         }
         if (!connected) {
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp))
             Text(
                 disconnectedHint(LocalBudArt.current.model),
                 style = MaterialTheme.typography.bodyMedium,

@@ -106,7 +106,8 @@ open class SonyPodsBatteryWidget : GlanceAppWidget() {
                 val storedState = snapshot.state
                 val preferences = currentState<Preferences>()
                 preferences[REDRAW_AT]
-                val currentMode = preferences[CURRENT_AUDIO_MODE_KEY] ?: AudioMode.NC.name
+                val defaultMode = if (snapshot.model.hasAnc) AudioMode.NC else AudioMode.AMBIENT
+                val currentMode = preferences[CURRENT_AUDIO_MODE_KEY] ?: defaultMode.name
                 val desiredAmbientLevel = preferences[DESIRED_AMBIENT_LEVEL_KEY]
                     ?: storedState.ambientLevel
                 val now = System.currentTimeMillis()
@@ -116,17 +117,21 @@ open class SonyPodsBatteryWidget : GlanceAppWidget() {
                 val pending = preferences[PENDING_MODE_KEY]
                     ?.takeIf { now - (preferences[PENDING_MODE_AT] ?: 0L) < WORKING_TIMEOUT_MS }
                     ?.let(AudioMode::fromStored)
+                val resolvedCurrent = (pending ?: AudioMode.fromStored(currentMode)).let {
+                    if (!snapshot.model.hasAnc && it == AudioMode.NC) AudioMode.AMBIENT else it
+                }
                 WidgetContent(
                     context = context,
                     state = storedState,
-                    currentMode = pending ?: AudioMode.fromStored(currentMode),
+                    currentMode = resolvedCurrent,
                     pendingMode = pending,
                     ambientLevel = desiredAmbientLevel,
                     refreshing = refreshing,
                     palette = palette,
                     snapshot = snapshot,
                     controls = controls,
-                    title = headerTitle
+                    title = headerTitle,
+                    pinnedId = pinnedId
                 )
             }
         }
@@ -251,7 +256,8 @@ private fun WidgetContent(
     palette: WidgetPalette,
     snapshot: WidgetSnapshot,
     controls: Boolean = true,
-    title: String = "SunPods"
+    title: String = "SunPods",
+    pinnedId: String? = null
 ) {
     val size = LocalSize.current
     val wide = size.width >= 290.dp
@@ -276,10 +282,15 @@ private fun WidgetContent(
             }
         }
         if (!controls) return@Column
+        val savedSettings = SettingsStore.load(context, pinnedId)
+        val supportsNoise = snapshot.model.hasNoiseControl && savedSettings.has(Feature.NOISE_CONTROL)
+        if (!supportsNoise) return@Column
         Spacer(GlanceModifier.height(6.dp))
         Row(modifier = GlanceModifier.fillMaxWidth().height(48.dp)) {
-            ModeButton(R.drawable.ic_mode_nc, "Noise Cancelling", "Cancelling", AudioMode.NC, currentMode, pendingMode, wide, palette, GlanceModifier.defaultWeight())
-            Spacer(GlanceModifier.width(6.dp))
+            if (snapshot.model.hasAnc) {
+                ModeButton(R.drawable.ic_mode_nc, "Noise Cancelling", "Cancelling", AudioMode.NC, currentMode, pendingMode, wide, palette, GlanceModifier.defaultWeight())
+                Spacer(GlanceModifier.width(6.dp))
+            }
             ModeButton(R.drawable.ic_mode_ambient, "Ambient Sound", "Ambient", AudioMode.AMBIENT, currentMode, pendingMode, wide, palette, GlanceModifier.defaultWeight())
             Spacer(GlanceModifier.width(6.dp))
             ModeButton(R.drawable.ic_mode_off, "Noise Control Off", "Off", AudioMode.OFF, currentMode, pendingMode, wide, palette, GlanceModifier.defaultWeight())
@@ -545,9 +556,14 @@ class RefreshWidgetAction : ActionCallback {
 
 class SetListeningModeAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        val mode = parameters[AudioModeKey]?.let(AudioMode::fromStored) ?: return
+        val rawMode = parameters[AudioModeKey]?.let(AudioMode::fromStored) ?: return
         val app = context.applicationContext
-        val current = BatteryStore.load(app)
+        val pinnedId = WidgetDevicePrefs.claimOrGet(app, glanceId)
+        val snapshot = widgetSnapshot(app, pinnedId)
+        val savedSettings = SettingsStore.load(app, pinnedId)
+        if (!snapshot.model.hasNoiseControl || !savedSettings.has(Feature.NOISE_CONTROL)) return
+        val mode = if (!snapshot.model.hasAnc && rawMode == AudioMode.NC) AudioMode.AMBIENT else rawMode
+        val current = BatteryStore.load(app, pinnedId)
         val preferences = getAppWidgetState(context, PreferencesGlanceStateDefinition, glanceId)
         val ambientLevel = preferences[PENDING_AMBIENT_LEVEL_KEY]
             ?: preferences[DESIRED_AMBIENT_LEVEL_KEY]
@@ -576,7 +592,11 @@ class AdjustAmbientAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val delta = parameters[deltaKey] ?: return
         val app = context.applicationContext
-        val current = BatteryStore.load(app)
+        val pinnedId = WidgetDevicePrefs.claimOrGet(app, glanceId)
+        val snapshot = widgetSnapshot(app, pinnedId)
+        val savedSettings = SettingsStore.load(app, pinnedId)
+        if (!snapshot.model.hasNoiseControl || !savedSettings.has(Feature.NOISE_CONTROL)) return
+        val current = BatteryStore.load(app, pinnedId)
         val preferences = getAppWidgetState(context, PreferencesGlanceStateDefinition, glanceId)
         val currentLevel = preferences[PENDING_AMBIENT_LEVEL_KEY]
             ?: preferences[DESIRED_AMBIENT_LEVEL_KEY]
@@ -604,7 +624,11 @@ class AdjustAmbientAction : ActionCallback {
 class ToggleFocusOnVoiceAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val app = context.applicationContext
-        val current = BatteryStore.load(app)
+        val pinnedId = WidgetDevicePrefs.claimOrGet(app, glanceId)
+        val snapshot = widgetSnapshot(app, pinnedId)
+        val savedSettings = SettingsStore.load(app, pinnedId)
+        if (!snapshot.model.hasNoiseControl || !savedSettings.has(Feature.NOISE_CONTROL)) return
+        val current = BatteryStore.load(app, pinnedId)
         RefreshCoordinator.enqueueSetListeningMode(
             app,
             ListeningMode.AMBIENT,

@@ -92,7 +92,8 @@ object SingleBudAnc {
         state: BatteryState,
         nowMs: Long = System.currentTimeMillis()
     ) {
-        if (!enabled(context) || EarbudModel.active.headphones) return
+        val model = EarbudModel.current(context)
+        if (!enabled(context) || model.headphones || !model.hasAnc) return
 
         val decision = guard.evaluate(state, nowMs)
 

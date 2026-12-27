@@ -321,8 +321,9 @@ internal object CustomButton {
         else -> key.removePrefix("ASSIGNABLE_KEY_ELEM_").lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }
     }
 
-    fun detail(key: String): String? = when {
-        key.endsWith("NCASM") -> "Switches noise control. Hold it to optimise noise cancelling."
+    fun detail(key: String, model: EarbudModel = EarbudModel.active): String? = when {
+        key.endsWith("NCASM") -> if (model == EarbudModel.WH_H910N) "Switches noise control."
+            else "Switches noise control. Hold it to optimise noise cancelling."
         key.endsWith("GOOGLE_ASSISTANT") -> "Talk to Google Assistant from your headphones"
         key.endsWith("AMAZON_ALEXA") -> "Talk to Alexa from your headphones"
         else -> null

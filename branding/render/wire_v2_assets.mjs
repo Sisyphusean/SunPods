@@ -56,6 +56,13 @@ const DEVICES = [
   { id: 'wh1000xm4c',    kind: 'wh',  colors: ['black', 'silver', 'lavender'],                  clipColors: { open: ['black'], pair: ['black'] } },
   { id: 'linkbuds_s',    kind: 'bud', colors: ['black', 'white', 'ecru', 'blue', 'violet'],     clipColors: { open: ['black'], pair: ['black'] } },
   { id: 'linkbuds_clip', kind: 'bud', colors: ['black', 'green', 'greige', 'lavender'],         clipColors: { open: ['black'], pair: ['black'] } },
+  { id: 'wf_c510',       kind: 'bud', colors: ['black', 'white', 'blue', 'yellow'],             clipColors: { open: ['black'], pair: ['black'] } },
+  { id: 'wf_c700n',      kind: 'bud', colors: ['black', 'white', 'lavender', 'sage'],           clipColors: { open: ['black'], pair: ['black'] } },
+  { id: 'wf_l900',       kind: 'bud', colors: ['gray', 'white'],                                clipColors: { open: ['gray'],  pair: ['gray'] } },
+  { id: 'wh_ult900n',    kind: 'wh_simple', hasCase: true,  colors: ['black', 'off_white', 'forest_gray'],          clipColors: { open: ['black'], pair: ['black'] } },
+  { id: 'wh_ch720n',     kind: 'wh_simple', hasCase: false, colors: ['black', 'white', 'blue', 'pink'],             clipColors: { open: ['black'], pair: ['black'] } },
+  { id: 'wh_h910n',      kind: 'wh_simple', hasCase: false, colors: ['black', 'red', 'blue', 'green', 'orange'],    clipColors: { open: ['black'], pair: ['black'] } },
+  { id: 'wi_1000xm2',    kind: 'wh_simple', hasCase: true,  colors: ['black', 'silver'],                            clipColors: { open: ['black'], pair: ['black'] } },
 ];
 
 // Single-subject studio poses matching Sony's product shots (same as existing tools/stills.mjs)
@@ -109,6 +116,21 @@ const STILL_POSES = {
     budR: [42, 14, -16, 0, 0, 1.0],
     budL: [-48, 10, 18, 0, 0, 1.0],
     case: [-22, 20, 0, 0, 0, 1.0],
+  },
+  wf_c510: {
+    budR: [18, -6, -8, 0, 0, 1.0],
+    budL: [-18, -6, 8, 0, 0, 1.0],
+    case: [-22, 20, 0, 0, 0, 1.0],
+  },
+  wf_c700n: {
+    budR: [18, -6, -8, 0, 0, 1.0],
+    budL: [-18, -6, 8, 0, 0, 1.0],
+    case: [-22, 20, 0, 0, 0, 1.0],
+  },
+  wf_l900: {
+    budR: [14, -4, 0, 0, 0, 1.0],
+    budL: [-14, -4, 0, 0, 0, 1.0],
+    case: [-22, 22, 0, 0, 0, 1.0],
   },
 };
 
@@ -681,7 +703,332 @@ const PROC_BUD_SPECS = {
     seatXSpread: 0.38,
     seatZPull: 0.45,
   },
+  wf_c510: {
+    btnName: 'C510_PairBtn',
+    ledName: 'C510_CaseLed',
+    btnPt: [0.46, 0.86, -1.22],
+    ledPt: [0.0, 0.84, 1.25],
+    ringInner: 0.21,
+    ringOuter: 0.27,
+    ledGlowW: 0.90,
+    ledGlowH: 0.44,
+    drop: 0.14,
+    seatLift: 1.85,
+    seatXSpread: 0.36,
+    seatZPull: 0.45,
+  },
+  wf_c700n: {
+    btnName: 'C700_PairBtn',
+    ledName: 'C700_CaseLed',
+    btnPt: [0.54, 0.73, -1.57],
+    ledPt: [0.0, 0.85, 1.63],
+    ringInner: 0.245,
+    ringOuter: 0.305,
+    ledGlowW: 0.90,
+    ledGlowH: 0.44,
+    drop: 0.14,
+    seatLift: 1.85,
+    seatXSpread: 0.36,
+    seatZPull: 0.45,
+  },
+  wf_l900: {
+    btnName: 'L900_PairBtn',
+    ledName: 'L900_CaseLed',
+    btnPt: [0.48, 0.66, -2.01],
+    ledPt: [0.0, 1.28, 2.04],
+    ringInner: 0.165,
+    ringOuter: 0.220,
+    ledGlowW: 1.15,
+    ledGlowH: 0.40,
+    drop: 0.14,
+    seatLift: 1.85,
+    seatXSpread: 0.34,
+    seatZPull: 0.45,
+  },
 };
+
+// Pairing clip specs for Class-A standalone headphone/neckband GLB heroes (wh_simple).
+// Anchors concentric amber button-hold halo on the real Power button mesh + vivid blue LED triple-flash bloom.
+const WH_SIMPLE_PAIR_SPECS = {
+  wh_ult900n: {
+    btnName: 'ULT_PowerBtn',
+    btnNormalMesh: 'ULT_PwrLabel',
+    ledName: 'ULT_Led',
+    ringInner: 0.35,
+    ringOuter: 0.47,
+    ringOffset: 0.12,
+    ledGlowSz: 1.55,
+    ledCamOffset: 0.30,
+    yawBias: -14,
+    ledYawDelta: 8,
+    btnScale: 0.86,
+    ledScale: 0.88,
+    pitchClamp: [-24, 18],
+  },
+  wh_ch720n: {
+    btnName: 'CH720_PowerBtn',
+    useLocalYAxis: true,
+    ledName: 'CH720_Led',
+    ringInner: 0.34,
+    ringOuter: 0.46,
+    ringOffset: 0.12,
+    ledGlowSz: 1.45,
+    ledCamOffset: 0.28,
+    yawBias: -14,
+    ledYawDelta: 8,
+    btnScale: 0.80,
+    ledScale: 0.82,
+    pitchClamp: [-24, 18],
+  },
+  wh_h910n: {
+    btnName: 'H910_PowerBtn',
+    useLocalYAxis: true,
+    ledName: 'H910_Led',
+    ringInner: 0.27,
+    ringOuter: 0.38,
+    ringOffset: 0.14,
+    ledGlowSz: 1.40,
+    ledCamOffset: 0.28,
+    yawBias: -14,
+    ledYawDelta: 8,
+    heroScale: 0.78,
+    btnScale: 0.76,
+    ledScale: 0.76,
+    pitchClamp: [-24, 18],
+  },
+  wi_1000xm2: {
+    btnName: 'WI_PowerCap_L',
+    btnNormal: [-0.963, 0.0, -0.269],
+    ledName: null,
+    ledPt: [4.383, -3.606, 3.260],
+    ledNormal: [-0.202, -0.927, -0.316],
+    ringInner: 0.26,
+    ringOuter: 0.38,
+    ringOffset: 0.09,
+    ledGlowSz: 1.50,
+    ledCamOffset: 0.62,
+    yawBias: -12,
+    ledYawDelta: 0,
+    btnScale: 0.80,
+    ledScale: 0.78,
+    pitchClamp: [-34, 18],
+  },
+};
+
+const WH_SIMPLE_PAIR_HELPER_JS = `
+window.WHSPAIR = (() => {
+  let d = null, T = null, hpSpin = null, hpHolder = null, hpScene = null;
+  let ring = null, ringMat = null, ledGlow = null, ledMat = null;
+  let ledMeshMat = null, ledPrevEm = null, ledPrevEmInt = 1;
+  let ledCenterLocal = null, ledCamOffset = 0.26;
+  let origSpinPos = null, origSpinRot = null, origHolderScale = null;
+  let aim = null;
+  const rad = (deg) => deg * Math.PI / 180;
+
+  function localBoxOf(base, obj) {
+    if (!obj) return null;
+    base.updateMatrixWorld(true);
+    const invBase = new T.Matrix4().copy(base.matrixWorld).invert();
+    const box = new T.Box3();
+    const v = new T.Vector3();
+    obj.traverse((o) => {
+      if (!o.isMesh || !o.geometry || !o.geometry.attributes.position) return;
+      const p = o.geometry.attributes.position;
+      const m = new T.Matrix4().multiplyMatrices(invBase, o.matrixWorld);
+      for (let i = 0; i < p.count; i++) {
+        v.fromBufferAttribute(p, i).applyMatrix4(m);
+        box.expandByPoint(v);
+      }
+    });
+    return box.isEmpty() ? null : box;
+  }
+  function findNamed(base, name) {
+    if (!name) return null;
+    let hit = null;
+    base.traverse((o) => { if (!hit && o.name === name) hit = o; });
+    return hit;
+  }
+  function facingAngles(localDir, pitchClamp, yawBias = 0) {
+    // Transform direction from hpScene into hpSpin space (with hpSpin at identity)
+    hpSpin.rotation.set(0, 0, 0, 'XYZ');
+    hpSpin.updateMatrixWorld(true);
+    const m = new T.Matrix4().copy(hpSpin.matrixWorld).invert().multiply(hpScene.matrixWorld);
+    const n = localDir.clone().transformDirection(m).normalize();
+    const yawRad = Math.atan2(-n.x, n.z);
+    const r = Math.hypot(n.x, n.z);
+    const pitchRad = Math.atan2(n.y, r);
+    const yawDeg = yawRad * 180 / Math.PI + yawBias;
+    const pitchDeg = Math.max(pitchClamp[0], Math.min(pitchClamp[1], pitchRad * 180 / Math.PI));
+    return [yawDeg, pitchDeg];
+  }
+
+  async function init(id, spec, color) {
+    // Run one debugShot at CLIP_RENDER_SZ x CLIP_RENDER_SZ first so hero3d's fitCamera sets exact square FOV & lighting
+    await window.sunpods.debugShot({ device: id, model: 'buds', color, angle: 0, w: ${CLIP_RENDER_SZ}, h: ${CLIP_RENDER_SZ} });
+    d = await window.sunpods.debugMod(id, true);
+    T = d.THREE;
+    d.stopMotion(); d.anims.clear();
+    d.setDeviceNow(id);
+    d.setColor(color, true);
+    d.M.buds.root.visible = true;
+    if (d.M.kase && d.M.kase.root) d.M.kase.root.visible = false;
+    hpSpin = d.M.buds.root.children[0];
+    hpHolder = hpSpin.children[0];
+    hpScene = hpHolder.children[0];
+
+    origSpinPos = hpSpin.position.clone();
+    origSpinRot = hpSpin.rotation.clone();
+    origHolderScale = hpHolder.scale.clone();
+    hpSpin.position.set(0, 0, 0);
+    hpSpin.rotation.set(0, 0, 0, 'XYZ');
+    hpSpin.updateMatrixWorld(true);
+
+    const btnMesh = findNamed(hpScene, spec.btnName);
+    const ledMesh = findNamed(hpScene, spec.ledName);
+    const btnBox = localBoxOf(hpScene, btnMesh);
+    const btnC = btnBox ? btnBox.getCenter(new T.Vector3()) : new T.Vector3();
+
+    let btnN = new T.Vector3(0, 0, 1);
+    if (spec.btnNormal) {
+      btnN.set(spec.btnNormal[0], spec.btnNormal[1], spec.btnNormal[2]).normalize();
+    } else if (spec.btnNormalMesh) {
+      const refMesh = findNamed(hpScene, spec.btnNormalMesh);
+      const refBox = localBoxOf(hpScene, refMesh);
+      if (refBox && btnBox) {
+        const diff = refBox.getCenter(new T.Vector3()).sub(btnC);
+        if (diff.lengthSq() > 1e-6) btnN.copy(diff).normalize();
+      }
+    } else if (spec.useLocalYAxis && btnMesh) {
+      const invScene = new T.Matrix4().copy(hpScene.matrixWorld).invert();
+      const rel = new T.Matrix4().multiplyMatrices(invScene, btnMesh.matrixWorld);
+      btnN.set(0, 1, 0).transformDirection(rel).normalize();
+    }
+
+    const ledBox = localBoxOf(hpScene, ledMesh);
+    ledCenterLocal = ledBox
+      ? ledBox.getCenter(new T.Vector3())
+      : new T.Vector3(...(spec.ledPt || [0, 0, 0]));
+    let ledN = btnN.clone();
+    if (spec.ledNormal) {
+      ledN.set(spec.ledNormal[0], spec.ledNormal[1], spec.ledNormal[2]).normalize();
+    } else if (spec.useLocalYAxis && ledMesh) {
+      const invScene = new T.Matrix4().copy(hpScene.matrixWorld).invert();
+      const rel = new T.Matrix4().multiplyMatrices(invScene, ledMesh.matrixWorld);
+      ledN.set(0, 1, 0).transformDirection(rel).normalize();
+    }
+
+    ledCamOffset = spec.ledCamOffset || 0.26;
+
+    ringMat = new T.MeshBasicMaterial({
+      color: new T.Color(1.0, 0.84, 0.44), transparent: true, opacity: 0,
+      depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide,
+    });
+    ring = new T.Mesh(new T.RingGeometry(spec.ringInner || 0.30, spec.ringOuter || 0.42, 64), ringMat);
+    ring.position.copy(btnC).addScaledVector(btnN, spec.ringOffset || 0.12);
+    ring.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), btnN);
+    ring.renderOrder = 25;
+    hpScene.add(ring);
+
+    const cv = document.createElement('canvas'); cv.width = cv.height = 128;
+    const g = cv.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    gr.addColorStop(0, 'rgba(235,246,255,1)');
+    gr.addColorStop(0.20, 'rgba(55,155,255,0.98)');
+    gr.addColorStop(0.48, 'rgba(20,105,255,0.48)');
+    gr.addColorStop(1, 'rgba(10,70,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+    const ledTex = new T.CanvasTexture(cv);
+    ledTex.colorSpace = T.SRGBColorSpace;
+    ledMat = new T.MeshBasicMaterial({
+      map: ledTex, color: new T.Color(0.32, 0.72, 1.0),
+      transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending,
+    });
+    const lsz = spec.ledGlowSz || 1.45;
+    ledGlow = new T.Mesh(new T.PlaneGeometry(lsz, lsz), ledMat);
+    ledGlow.position.copy(ledCenterLocal);
+    ledGlow.renderOrder = 26;
+    hpScene.add(ledGlow);
+
+    ledMeshMat = (ledMesh && ledMesh.material && ledMesh.material.emissive) ? ledMesh.material : null;
+    if (ledMeshMat) {
+      ledPrevEm = ledMeshMat.emissive.clone();
+      ledPrevEmInt = ledMeshMat.emissiveIntensity ?? 1;
+    }
+
+    const [bYaw, bPitch] = facingAngles(btnN, spec.pitchClamp || [-26, 18], spec.yawBias || 0);
+    const [lYawRaw, lPitch] = facingAngles(ledN, spec.pitchClamp || [-32, 18], (spec.yawBias || 0) + (spec.ledYawDelta || 0));
+    // Keep LED yaw on the shortest continuous arc from button yaw (no 360-degree spin flip!)
+    let lYaw = lYawRaw;
+    while (lYaw - bYaw > 180) lYaw -= 360;
+    while (lYaw - bYaw < -180) lYaw += 360;
+    aim = {
+      hero: [0, 0, spec.heroScale || 0.88],
+      button: [bYaw, bPitch, spec.btnScale || 0.84],
+      led: [lYaw, lPitch, spec.ledScale || 0.84],
+      ledClose: [lYaw - 3, lPitch, (spec.ledScale || 0.84) + 0.02],
+    };
+    return aim;
+  }
+
+  function frame(s) {
+    const [yaw, pitch, sc] = s.pose;
+    hpSpin.position.set(0, 0, 0);
+    hpSpin.rotation.set(rad(pitch), rad(yaw), 0, 'XYZ');
+    hpHolder.scale.copy(origHolderScale).multiplyScalar(sc);
+    d.scene.updateMatrixWorld(true);
+
+    if (ringMat && ring) {
+      const gl = s.glow || 0;
+      ringMat.opacity = Math.min(1, gl * 1.05);
+      ring.scale.setScalar(1 + 0.26 * (s.ringGrow || 0));
+    }
+    if (ledMat && ledGlow && ledCenterLocal) {
+      const led = s.led || 0;
+      ledMat.opacity = led;
+      // Billboard blue LED bloom cleanly toward camera and offset slightly toward camera so pinhole bevel never clips it
+      const hpWorldQ = hpScene.getWorldQuaternion(new T.Quaternion());
+      ledGlow.quaternion.copy(hpWorldQ).invert().multiply(d.camera.quaternion);
+      const camPosLocal = d.camera.position.clone();
+      hpScene.worldToLocal(camPosLocal);
+      const toCam = camPosLocal.sub(ledCenterLocal).normalize();
+      ledGlow.position.copy(ledCenterLocal).addScaledVector(toCam, ledCamOffset);
+      if (ledMeshMat) {
+        if (led > 0) {
+          ledMeshMat.emissive.setRGB(0.14 * led, 0.56 * led, 1.0 * led);
+          ledMeshMat.emissiveIntensity = 3.6 * led;
+        } else if (ledPrevEm) {
+          ledMeshMat.emissive.copy(ledPrevEm);
+          ledMeshMat.emissiveIntensity = ledPrevEmInt;
+        }
+      }
+    }
+    const sz = s.size || ${CLIP_RENDER_SZ};
+    const r = d.renderer;
+    r.setPixelRatio(1); r.setSize(sz, sz, false);
+    // Lock camera.aspect = 1.0 before every square clip frame (debugShot's resize() restores viewport aspect!).
+    d.fitCamera(sz, sz);
+    r.setClearColor(0x000000, 0);
+    r.render(d.scene, d.camera);
+    return d.canvas.toDataURL('image/png');
+  }
+
+  function done() {
+    if (ring && ring.parent) { ring.parent.remove(ring); ring.geometry.dispose(); ring.material.dispose(); }
+    if (ledGlow && ledGlow.parent) { ledGlow.parent.remove(ledGlow); ledGlow.geometry.dispose(); if (ledGlow.material.map) ledGlow.material.map.dispose(); ledGlow.material.dispose(); }
+    ring = null; ringMat = null; ledGlow = null; ledMat = null;
+    if (ledMeshMat && ledPrevEm) {
+      ledMeshMat.emissive.copy(ledPrevEm);
+      ledMeshMat.emissiveIntensity = ledPrevEmInt;
+    }
+    ledMeshMat = null; ledPrevEm = null;
+    if (hpSpin && origSpinPos && origSpinRot) {
+      hpSpin.position.copy(origSpinPos);
+      hpSpin.rotation.copy(origSpinRot);
+    }
+    if (hpHolder && origHolderScale) hpHolder.scale.copy(origHolderScale);
+  }
+  return { init, frame, done, get d() { return d; }, get spin() { return hpSpin; }, get cam() { return d && d.camera; } };
+})();
+;true`;
 
 const PROC_BUD_HELPER_JS = `
 window.PBUDV2 = (() => {
@@ -1075,14 +1422,14 @@ function patchWf4ClipPageSource(src) {
   return src.replace(WF4_LED_PATCH_RE, replacement);
 }
 
-async function attachClipCenter(page, label, { dExpr, rootsExpr, camExpr }) {
+async function attachClipCenter(page, label, { dExpr, rootsExpr, camExpr, lockY = false }) {
   await page.evaluate(`(async () => {
     const d = ${dExpr};
     window.__CLIPCENTER.attach({
       d,
       getRoots: () => (${rootsExpr}),
       getCamera: () => (${camExpr}),
-      lockY: false,
+      lockY: ${lockY ? 'true' : 'false'},
     });
     return true;
   })()`);
@@ -1261,9 +1608,73 @@ async function renderDevice(dev) {
       for (const c of dev.colors) {
         const pairFile = path.join(stillDir, `pair_${c}.png`);
         if (ARGS.skipExisting && fs.existsSync(pairFile)) continue;
-        const url = await page.evaluate(
-          `window.sunpods.debugShot({ device: '${dev.id}', model: 'buds', color: '${c}', angle: 0, w: ${STILL_PAIR_W}, h: ${STILL_PAIR_H} })`
-        );
+        let url;
+        if (dev.kind === 'wh_simple') {
+          url = await page.evaluate(`(async () => {
+            await window.sunpods.debugShot({ device: '${dev.id}', model: 'buds', color: '${c}', angle: 0, w: ${STILL_PAIR_W}, h: ${STILL_PAIR_H} });
+            const d = await window.sunpods.debugMod('${dev.id}', true);
+            const T = d.THREE;
+            d.stopMotion(); d.anims.clear();
+            d.setDeviceNow('${dev.id}');
+            d.setColor('${c}', true);
+            d.M.buds.root.visible = true;
+            if (d.M.kase && d.M.kase.root) d.M.kase.root.visible = false;
+            const spin = d.M.buds.root.children[0];
+            const holder = spin.children[0];
+            const origPos = holder.position.clone();
+            const origScale = holder.scale.clone();
+            const origRot = holder.rotation.clone();
+            spin.rotation.set(0, 0, 0);
+            d.renderer.setPixelRatio(1);
+            d.renderer.setSize(${STILL_PAIR_W}, ${STILL_PAIR_H}, false);
+            d.fitCamera(${STILL_PAIR_W}, ${STILL_PAIR_H});
+            d.scene.updateMatrixWorld(true);
+            // Auto-fit full 3D bounding box inside 84% of viewport height/width with zero edge cropping.
+            for (let it = 0; it < 4; it++) {
+              d.scene.updateMatrixWorld(true);
+              const cam = d.camera;
+              cam.updateMatrixWorld();
+              const inv = cam.matrixWorldInverse.copy(cam.matrixWorld).invert();
+              const tanH = Math.tan(cam.fov * Math.PI / 360);
+              const aspect = cam.aspect || (${STILL_PAIR_W} / ${STILL_PAIR_H});
+              const v = new T.Vector3();
+              let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
+              d.M.buds.root.traverse((o) => {
+                if (!o.isMesh || !o.geometry || (o.renderOrder || 0) >= 20) return;
+                for (let p = o; p; p = p.parent) if (!p.visible) return;
+                if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+                const bb = o.geometry.boundingBox;
+                for (let i = 0; i < 8; i++) {
+                  v.set((i&1)?bb.max.x:bb.min.x, (i&2)?bb.max.y:bb.min.y, (i&4)?bb.max.z:bb.min.z)
+                    .applyMatrix4(o.matrixWorld).applyMatrix4(inv);
+                  if (v.z >= 0) continue;
+                  const z = -v.z;
+                  const nx = v.x / (z * tanH * aspect), ny = v.y / (z * tanH);
+                  if (nx < minX) minX = nx; if (nx > maxX) maxX = nx;
+                  if (ny < minY) minY = ny; if (ny > maxY) maxY = ny;
+                  if (v.z < minZ) minZ = v.z; if (v.z > maxZ) maxZ = v.z;
+                }
+              });
+              if (!isFinite(minX)) break;
+              const spanX = maxX - minX, spanY = maxY - minY;
+              const need = Math.max(spanX / 1.68, spanY / 1.68);
+              if (need > 1.005 || need < 0.92) holder.scale.multiplyScalar(1 / need);
+              const depth = Math.max(0.1, -(minZ + maxZ) / 2);
+              const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+              holder.position.x -= cx * depth * tanH * aspect;
+              holder.position.y -= cy * depth * tanH;
+            }
+            d.renderer.setClearColor(0x000000, 0);
+            d.renderer.render(d.scene, d.camera);
+            const out = d.canvas.toDataURL('image/png');
+            holder.position.copy(origPos); holder.scale.copy(origScale); holder.rotation.copy(origRot);
+            return out;
+          })()`);
+        } else {
+          url = await page.evaluate(
+            `window.sunpods.debugShot({ device: '${dev.id}', model: 'buds', color: '${c}', angle: 0, w: ${STILL_PAIR_W}, h: ${STILL_PAIR_H} })`
+          );
+        }
         savePng(pairFile, url);
         console.log(`[still] ${dev.id}/pair_${c}.png`);
       }
@@ -1606,6 +2017,69 @@ async function renderDevice(dev) {
         }
       }
       await page.evaluate('window.XMFIT.done()');
+    } else if (dev.kind === 'wh_simple') {
+      const sDir = path.join(ARGS.outDir, 'stills', dev.id);
+      fs.mkdirSync(sDir, { recursive: true });
+      if (wantStills) {
+        for (const c of dev.colors) {
+          const urlSide = await page.evaluate(`window.sunpods.debugShot(${JSON.stringify({ device: dev.id, model: 'buds', color: c, angle: 0, w: STILL_SINGLE_SZ, h: STILL_SINGLE_SZ })})`);
+          savePng(path.join(sDir, `side_${c}.png`), urlSide);
+          const urlFront = await page.evaluate(`window.sunpods.debugShot(${JSON.stringify({ device: dev.id, model: 'buds', color: c, angle: 40, w: STILL_SINGLE_SZ, h: STILL_SINGLE_SZ })})`);
+          savePng(path.join(sDir, `front_${c}.png`), urlFront);
+          const urlCase = await page.evaluate(`window.sunpods.debugShot(${JSON.stringify({ device: dev.id, model: dev.hasCase ? 'case' : 'buds', color: c, angle: dev.hasCase ? 18 : -35, w: STILL_SINGLE_SZ, h: STILL_SINGLE_SZ })})`);
+          savePng(path.join(sDir, `case_${c}.png`), urlCase);
+          console.log(`[still] ${dev.id} singles ${c}`);
+        }
+      }
+      if (wantClips) {
+        const pairSpec = WH_SIMPLE_PAIR_SPECS[dev.id];
+        if (pairSpec) await page.evaluate(WH_SIMPLE_PAIR_HELPER_JS);
+        for (const clipKind of ['open', 'pair']) {
+          for (const c of dev.clipColors[clipKind]) {
+            const n = clipKind === 'open' ? OPEN_FRAMES : PAIR_FRAMES;
+            const dir = path.join(ARGS.outDir, 'clips', `${dev.id}_${clipKind}_${c}`);
+            fs.mkdirSync(dir, { recursive: true });
+            if (clipKind === 'pair' && pairSpec) {
+              const aim = await page.evaluate(`window.WHSPAIR.init('${dev.id}', ${JSON.stringify(pairSpec)}, '${c}')`);
+              console.log(`[pair-aim] ${dev.id}:`, JSON.stringify(aim));
+              await attachClipCenter(page, `${dev.id}_pair_${c}`, {
+                dExpr: 'window.WHSPAIR.d',
+                rootsExpr: '[window.WHSPAIR.spin]',
+                camExpr: 'window.WHSPAIR.cam',
+                lockY: true,
+              });
+              for (let f = 0; f < n; f++) {
+                const s = whPairState(aim, f);
+                const url = await page.evaluate(`window.WHSPAIR.frame(${JSON.stringify({ ...s, size: CLIP_RENDER_SZ })})`);
+                savePng(path.join(dir, `f${String(f).padStart(4, '0')}.png`), url);
+              }
+              await detachClipCenter(page, `${dev.id}_pair_${c}`);
+              await page.evaluate('window.WHSPAIR.done()');
+            } else {
+              for (let f = 0; f < n; f++) {
+                const t = f / Math.max(1, n - 1);
+                let opts;
+                if (clipKind === 'open' && dev.hasCase) {
+                  // Seamless loop: closed case -> smooth transition to headphones -> back to closed case
+                  const cp = t < 0.15 ? 1.0 : t < 0.45 ? 1.0 - ease((t - 0.15) / 0.30) : t < 0.72 ? 0.0 : ease((t - 0.72) / 0.28);
+                  const ang = Math.sin(t * Math.PI * 2) * 26;
+                  opts = { device: dev.id, color: c, angle: ang, caseProgress: cp, w: CLIP_RENDER_SZ, h: CLIP_RENDER_SZ };
+                } else if (clipKind === 'open') {
+                  // Seamless 360-degree gentle showcase loop for no-case headphones
+                  opts = { device: dev.id, model: 'buds', color: c, angle: t * 360, w: CLIP_RENDER_SZ, h: CLIP_RENDER_SZ };
+                } else {
+                  const turn = t < 0.28 ? ease(t / 0.28) : t < 0.76 ? 1.0 : 1.0 - ease((t - 0.76) / 0.24);
+                  const ang = turn * (dev.id === 'wi_1000xm2' ? 68 : -48);
+                  opts = { device: dev.id, model: 'buds', color: c, angle: ang, w: CLIP_RENDER_SZ, h: CLIP_RENDER_SZ };
+                }
+                const url = await page.evaluate(`window.sunpods.debugShot(${JSON.stringify(opts)})`);
+                savePng(path.join(dir, `f${String(f).padStart(4, '0')}.png`), url);
+              }
+            }
+            console.log(`[clip] ${dev.id}_${clipKind}_${c} (${n}f)`);
+          }
+        }
+      }
     }
 
     if (page.pageErrors.length) {

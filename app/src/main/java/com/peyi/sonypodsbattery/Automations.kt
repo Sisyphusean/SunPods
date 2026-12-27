@@ -280,6 +280,11 @@ class AutomationEngine private constructor(private val context: Context) {
 
     /** Picks the strongest active trigger: a call beats running beats walking beats Focus beats a place. */
     fun evaluate() {
+        val model = EarbudModel.current(context)
+        if (!model.hasNoiseControl) {
+            AutomationStore.setActive(context, null)
+            return
+        }
         val rules = Trigger.entries.filter { it != Trigger.PLACE }.associateWith { AutomationStore.rule(context, it) }
         val place = ssid?.let { s -> AutomationStore.places(context).firstOrNull { it.ssid == s } }
         val winner: Pair<String, AutoAction>? = when {
@@ -298,9 +303,11 @@ class AutomationEngine private constructor(private val context: Context) {
             // Trigger ended: restore the earlier mode if the earbuds are still where we put them.
             val before = AutomationStore.before(context)
             val applied = AutomationStore.applied(context)?.substringAfter('|')?.let { AutoAction.from(it, AutoAction.NC) }
-            if (before != null && applied != null && now.listeningMode == applied.mode) {
-                RefreshCoordinator.enqueueSetListeningMode(context, before.first, now.ambientLevel, before.second, System.currentTimeMillis())
-                DiagnosticsStore.add(context, "Automation ended; back to ${before.first.name}")
+            val appliedMode = applied?.mode?.let { if (!model.hasAnc && it == ListeningMode.NOISE_CANCELLING) ListeningMode.AMBIENT else it }
+            if (before != null && appliedMode != null && now.listeningMode == appliedMode) {
+                val restoreMode = if (!model.hasAnc && before.first == ListeningMode.NOISE_CANCELLING) ListeningMode.AMBIENT else before.first
+                RefreshCoordinator.enqueueSetListeningMode(context, restoreMode, now.ambientLevel, before.second, System.currentTimeMillis())
+                DiagnosticsStore.add(context, "Automation ended; back to ${restoreMode.name}")
             }
             AutomationStore.setBefore(context, null, false)
             AutomationStore.setApplied(context, null)
@@ -310,8 +317,9 @@ class AutomationEngine private constructor(private val context: Context) {
 
         if (AutomationStore.applied(context) == null) AutomationStore.setBefore(context, now.listeningMode, now.focusOnVoice)
         val (label, action) = winner
+        val targetMode = if (!model.hasAnc && action.mode == ListeningMode.NOISE_CANCELLING) ListeningMode.AMBIENT else action.mode
         RefreshCoordinator.enqueueSetListeningMode(
-            context, action.mode, now.ambientLevel,
+            context, targetMode, now.ambientLevel,
             if (action == AutoAction.AMBIENT_VOICE) true else if (action == AutoAction.AMBIENT) false else now.focusOnVoice,
             System.currentTimeMillis()
         )

@@ -389,7 +389,7 @@ internal object BatteryHealth {
             if (hoursWhere(on) >= 2 && hoursWhere { !on(it) } >= 2) out += Cost(label, exp(model.beta[idx]) - 1)
         }
         binary("LDAC instead of AAC", 4) { it.codec == 'L' }
-        binary("DSEE Extreme", 8) { it.dsee == true }
+        binary("DSEE", 8) { it.dsee == true }
         binary("Speak-to-Chat", 9) { it.speakToChat == true }
         binary("Ambient Sound instead of Noise Cancelling", 0) { it.mode == 'A' }
         binary("Noise Control off instead of Noise Cancelling", 1) { it.mode == 'O' }

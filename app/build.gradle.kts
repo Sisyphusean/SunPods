@@ -22,8 +22,8 @@ android {
         applicationId = "com.peyi.sonypodsbattery"
         minSdk = 29
         targetSdk = 35
-        versionCode = 108
-        versionName = "3.8.0-beta.1"
+        versionCode = 109
+        versionName = "3.8.0-beta.2"
         testInstrumentationRunner = "android.test.InstrumentationTestRunner"
     }
 

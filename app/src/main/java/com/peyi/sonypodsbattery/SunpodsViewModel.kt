@@ -131,17 +131,31 @@ class SunpodsViewModel(application: Application) : AndroidViewModel(application)
     /** When a live check last reached the earbuds. */
     val liveAt: StateFlow<Long> = _liveAt.asStateFlow()
 
-    /** While the app is on screen, check the earbuds every few seconds so it follows them live. */
+    /** While the app is on screen, check the earbuds adaptively (4s when active, backing off to 15s when steady). */
     fun setLive(on: Boolean) {
         liveJob?.cancel()
         liveJob = null
         if (!on) return
         liveJob = viewModelScope.launch {
+            var intervalMs = 4_000L
             while (true) {
-                delay(3_000)
+                delay(intervalMs)
                 if (_busy.value) { android.util.Log.d("SunPods", "Live check skipped: busy"); continue }
                 // A live check must never take the app down; it just tries again next time.
-                if (withContext(Dispatchers.IO) { runCatching { liveTick(app) }.getOrDefault(false) }) _liveAt.value = System.currentTimeMillis()
+                val res = withContext(Dispatchers.IO) { runCatching { liveTickDetailed(app) }.getOrDefault(LiveTickResult.SKIPPED) }
+                when (res) {
+                    LiveTickResult.CHANGED -> {
+                        _liveAt.value = System.currentTimeMillis()
+                        intervalMs = 4_000L
+                    }
+                    LiveTickResult.UNCHANGED -> {
+                        _liveAt.value = System.currentTimeMillis()
+                        intervalMs = (intervalMs + 2_000L).coerceAtMost(15_000L)
+                    }
+                    LiveTickResult.SKIPPED -> {
+                        intervalMs = 10_000L
+                    }
+                }
             }
         }
     }
@@ -339,7 +353,15 @@ class SunpodsViewModel(application: Application) : AndroidViewModel(application)
         "Auto Ambient Sound", { it.copy(autoAmbientSensitivity = sensitivity) }
     ) { s, r -> SonyFeatures.setAutoAmbientSensitivity(s, r, sensitivity) }
 
-    fun setDsee(on: Boolean) = change("DSEE Extreme", { it.copy(dseeOn = on) }) { s, r ->
+    fun setUltMode(ultMode: Int) = change("ULT Mode", { it.copy(ultMode = ultMode) }) { s, r ->
+        SonyFeatures.setUltMode(s, r, ultMode)
+    }
+
+    fun setClipListeningMode(mode: ClipListeningMode) = change("Listening Mode", { it.copy(clipListeningMode = mode) }) { s, r ->
+        SonyFeatures.setClipListeningMode(s, r, mode)
+    }
+
+    fun setDsee(on: Boolean) = change(settings.value.dseeName, { it.copy(dseeOn = on) }) { s, r ->
         SonyFeatures.setDsee(s, r, on)
     }
 
@@ -607,7 +629,7 @@ class SunpodsViewModel(application: Application) : AndroidViewModel(application)
     }
 
     /** WH-1000XM4: what the CUSTOM button does. The headphones restart to apply it. */
-    fun setCustomButton(index: Int) = change("CUSTOM Button", { it.copy(customButton = index) }) { s, r ->
+    fun setCustomButton(index: Int) = change("${EarbudModel.active.customButtonLabel} Button", { it.copy(customButton = index) }) { s, r ->
         SonyFeaturesV1.setCustomButton(s, r, index)
     }
 

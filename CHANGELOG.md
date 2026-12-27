@@ -1,5 +1,22 @@
 # Changelog
 
+## 3.8.0-beta.2
+
+Seven more Sony earbuds and headphones join SunPods Beta, plus real hardware fixes for LinkBuds Clip.
+
+**New**
+- Full support and 3D visuals for WF-C510, WF-C700N, and LinkBuds (WF-L900)
+- Full support and 3D visuals for ULT WEAR, WH-CH720N, WH-H910N, and WI-1000XM2
+- Listening Mode switching (Standard, Voice Boost, Sound Leakage) on LinkBuds Clip
+- ULT bass mode switching (Off, ULT 1, ULT 2) on ULT WEAR and Ambient-only controls on WF-C510
+
+**Improved**
+- Smaller app download, lighter battery use, and smoother connect and disconnect animations
+
+**Fixed**
+- LinkBuds Clip now shows Listening Mode in Controls and reads its 10-band equaliser properly
+- Open-ear LinkBuds and LinkBuds Clip now hide unused Noise Control controls across Home, Automations, Battery, widgets, and the Quick Settings tile
+
 ## 3.8.0-beta.1
 
 First public beta of SunPods 3.8.0, adding LinkBuds Clip, LinkBuds S, and WH-1000XM4C with full 3D visuals.

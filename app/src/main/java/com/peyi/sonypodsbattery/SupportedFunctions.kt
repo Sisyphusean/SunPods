@@ -75,6 +75,8 @@ internal object Fn {
     const val CLASSIC_LE_SETTING = 0x42
     const val PRESET_EQ = 0x50
     const val PRESET_EQ_NON_CUSTOMIZABLE = 0x52
+    /** ULT WEAR (WH-ULT900N): EQ + ULT bass mode on EQEBB type 03 ([57 03 preset ult count bands...]). */
+    const val PRESET_EQ_AND_ULT = 0x53
     const val CUSTOM_EQ = 0x55
     /** The EQ that describes itself (bands, steps, presets) on EQEBB type 04: the WH-1000XM6's 10 bands. */
     const val PRESET_EQ_AND_ERRORCODE = 0x57
@@ -83,6 +85,9 @@ internal object Fn {
     const val UPSCALING_AUTO_OFF = 0xe2
     const val UPSCALING_WITH_REASON = 0xed
     const val CONNECTION_MODE_CLASSIC_LE = 0xe7
+    /** LinkBuds Clip: Listening Mode switches (Voice Boost type 0x06, Sound Leakage Reduction type 0x07). */
+    const val VOICE_CONTENTS = 0xe8
+    const val SOUND_LEAKAGE_REDUCTION = 0xe9
     const val PLAYBACK_BY_WEARING = 0xf1
     const val SPEAK_TO_CHAT_1 = 0xf2
     const val SPEAK_TO_CHAT_2 = 0xfc

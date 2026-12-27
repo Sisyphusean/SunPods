@@ -551,12 +551,6 @@ fun SunpodsApp(
             LaunchedEffect(activeBudArt.device) {
                 preloadHero3D(appLifecycle, activeBudArt.device)
             }
-            LaunchedEffect(savedDevices) {
-                if (savedDevices.size > 1) {
-                    delay(1200)
-                    savedDevices.map { budArt(null, it.model).device }.distinct().forEach { preloadHero3D(appLifecycle, it) }
-                }
-            }
             androidx.compose.runtime.CompositionLocalProvider(
                 LocalOpenPage provides { go(tab, it) },
                 LocalBudArt provides activeBudArt,
@@ -1066,10 +1060,13 @@ private fun HomeScreen(
     // Once the real link state lands, let it drive the case pose again.
     LaunchedEffect(connected) { demoCaseOverride = null }
     Column(verticalArrangement = Arrangement.spacedBy(GroupGap)) {
-        Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(if (demoSim) 10.dp else 16.dp)) {
             val heroModelName = activeDevice?.model?.displayName ?: settings.modelName ?: EarbudModel.active.displayName
+            val heroModel = LocalBudArt.current.model
+            val hasNoiseControl = heroModel.hasNoiseControl && settings.has(Feature.NOISE_CONTROL)
+            val hasClipMode = settings.listed(Feature.CLIP_LISTENING_MODE)
             SolarHero(
-                mode = battery.listeningMode,
+                mode = if (hasNoiseControl) battery.listeningMode else null,
                 ambientLevel = battery.ambientLevel,
                 connected = connected,
                 model = heroModelName,
@@ -1078,18 +1075,41 @@ private fun HomeScreen(
                 animateEntrance = animateEntrance,
                 onEntrancePlayed = onEntrancePlayed,
                 caseOverride = if (demoSim) demoCaseOverride else null,
-            ) {
-                val next = when (battery.listeningMode) {
-                    ListeningMode.NOISE_CANCELLING -> ListeningMode.AMBIENT
-                    ListeningMode.AMBIENT -> ListeningMode.OFF
-                    else -> ListeningMode.NOISE_CANCELLING
+                statusOverride = if (hasClipMode) settings.clipListeningMode?.short else null,
+                cycleLabel = if (hasClipMode) "Change Listening Mode" else "Change Noise Control",
+                onCycle = when {
+                    hasNoiseControl -> {
+                        {
+                            val next = if (heroModel.hasAnc) {
+                                when (battery.listeningMode) {
+                                    ListeningMode.NOISE_CANCELLING -> ListeningMode.AMBIENT
+                                    ListeningMode.AMBIENT -> ListeningMode.OFF
+                                    else -> ListeningMode.NOISE_CANCELLING
+                                }
+                            } else {
+                                if (battery.listeningMode == ListeningMode.AMBIENT) ListeningMode.OFF else ListeningMode.AMBIENT
+                            }
+                            vm.setListeningMode(next, battery.ambientLevel, battery.focusOnVoice)
+                        }
+                    }
+                    hasClipMode -> {
+                        {
+                            val next = when (settings.clipListeningMode) {
+                                ClipListeningMode.STANDARD, null -> ClipListeningMode.VOICE_BOOST
+                                ClipListeningMode.VOICE_BOOST -> ClipListeningMode.SOUND_LEAKAGE
+                                ClipListeningMode.SOUND_LEAKAGE -> ClipListeningMode.STANDARD
+                            }
+                            vm.setClipListeningMode(next)
+                        }
+                    }
+                    else -> null
                 }
-                vm.setListeningMode(next, battery.ambientLevel, battery.focusOnVoice)
-            }
+            )
             if (demoSim) {
                 DemoSimToolbar(
                     connected = connected,
                     packed = demoCaseOverride ?: !connected,
+                    model = heroModel,
                     onToggleConnection = {
                         val nextConnected = !connected
                         // Drive the real pack/unpack transition while the simulated link flips.
@@ -1134,7 +1154,9 @@ private fun HomeScreen(
             exit = revealOut()
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(GroupGap)) {
-                NoiseControl(battery, settings, vm)
+                val activeHeroModel = LocalBudArt.current.model
+                if (activeHeroModel.hasNoiseControl && settings.has(Feature.NOISE_CONTROL)) NoiseControl(battery, settings, vm)
+                else if (settings.listed(Feature.CLIP_LISTENING_MODE)) ClipListeningModeCard(settings, vm)
                 NowPlayingCard(vm)
             }
         }
@@ -1153,6 +1175,7 @@ private fun HomeScreen(
 private fun DemoSimToolbar(
     connected: Boolean,
     packed: Boolean,
+    model: EarbudModel,
     onToggleConnection: () -> Unit,
     onToggleCase: () -> Unit,
     onSwitchDevice: () -> Unit
@@ -1175,7 +1198,12 @@ private fun DemoSimToolbar(
             highlighted = !connected,
             onClick = onToggleConnection
         )
-        DemoSimChip(label = if (packed) "Open Case" else "Close Case", onClick = onToggleCase)
+        val poseLabel = when {
+            model.hasCarryCase -> if (packed) "Open Case" else "Close Case"
+            model == EarbudModel.WH_CH720N -> if (packed) "Stand Up" else "Lay Flat"
+            else -> if (packed) "Unfold" else "Fold"
+        }
+        DemoSimChip(label = poseLabel, onClick = onToggleCase)
         DemoSimChip(label = "Switch", onClick = onSwitchDevice)
     }
 }
@@ -1186,7 +1214,7 @@ private fun DemoSimChip(label: String, highlighted: Boolean = false, onClick: ()
     Box(
         modifier = Modifier
             .widthIn(min = 48.dp)
-            .heightIn(min = 48.dp)
+            .heightIn(min = 38.dp)
             .clip(CircleShape)
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center
@@ -1201,7 +1229,7 @@ private fun DemoSimChip(label: String, highlighted: Boolean = false, onClick: ()
                 style = MaterialTheme.typography.labelMedium,
                 maxLines = 1,
                 softWrap = false,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
             )
         }
     }
@@ -1322,7 +1350,7 @@ private fun NowPlayingCard(vm: SunpodsViewModel) {
             while (true) {
                 vm.refreshNowPlaying()
                 volume = Playback.volume(context)
-                delay(3_000)
+                delay(if (vm.nowPlaying.value?.playing == true) 4_000L else 10_000L)
             }
         }
     }
@@ -1383,7 +1411,7 @@ private fun BatteryCard(battery: BatteryState, busy: Boolean, liveAt: Long = 0L)
     }
     Column {
         SunCard {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 24.dp)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 16.dp)) {
                 val art = LocalBudArt.current
                 // The case reports its level only when the earbuds come out of it. An old reading
                 // greys out and the status line says how old, like Sony's app explains it.
@@ -1460,7 +1488,7 @@ private fun BatteryRing(part: BatteryPart, level: Int?, charging: Boolean, art: 
                 modifier = Modifier.size(if (part == BatteryPart.CASE) 40.dp else 52.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value }
             )
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.graphicsLayer { scaleX = pop.value; scaleY = pop.value }) {
             if (level == null) {
                 Text(part.missing, style = MaterialTheme.typography.titleSmall, color = colors.onSurfaceVariant)
@@ -1747,8 +1775,10 @@ private fun NoiseControl(battery: BatteryState, settings: DeviceSettings, vm: Su
                 Modifier.fillMaxWidth().padding(8.dp).selectableGroup(),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                ModeButton(Icons.Rounded.NoiseAware, "Noise Cancelling", battery.listeningMode == ListeningMode.NOISE_CANCELLING, Modifier.weight(1f)) {
-                    vm.setListeningMode(ListeningMode.NOISE_CANCELLING, level.roundToInt(), battery.focusOnVoice)
+                if (LocalBudArt.current.model.hasAnc) {
+                    ModeButton(Icons.Rounded.NoiseAware, "Noise Cancelling", battery.listeningMode == ListeningMode.NOISE_CANCELLING, Modifier.weight(1f)) {
+                        vm.setListeningMode(ListeningMode.NOISE_CANCELLING, level.roundToInt(), battery.focusOnVoice)
+                    }
                 }
                 ModeButton(Icons.Rounded.Hearing, "Ambient Sound", battery.listeningMode == ListeningMode.AMBIENT, Modifier.weight(1f)) {
                     vm.setListeningMode(ListeningMode.AMBIENT, level.roundToInt(), battery.focusOnVoice)
@@ -1820,11 +1850,39 @@ private fun NoiseControl(battery: BatteryState, settings: DeviceSettings, vm: Su
         }
         val context = LocalContext.current
         val automation = remember(battery.listeningMode, battery.updatedAt) { AutomationStore.active(context) }
+        val activeModel = LocalBudArt.current.model
         Footer(automation?.let { "Set automatically: $it. Choose a mode to take over." } ?: when {
-            LocalBudArt.current.model == EarbudModel.WH_1000XM4 -> "You can also press the CUSTOM button to switch modes."
-            hasNcAmbButton -> "You can also press the NC/AMB button to switch modes."
+            activeModel in RFCOMM_V1_ONLY_MODELS -> "You can also press the ${activeModel.customButtonLabel} button to switch modes."
+            hasNcAmbButton || activeModel.headphones -> "You can also press the NC/AMB button to switch modes."
+            activeModel.hasPhysicalButtons -> "You can also press the earbud button to switch modes."
             else -> "You can also tap the earbuds to switch modes."
         })
+    }
+}
+
+/** Open-ear Listening Mode card for LinkBuds Clip (Standard / Voice Boost / Sound Leakage Reduction). */
+@Composable
+private fun ClipListeningModeCard(settings: DeviceSettings, vm: SunpodsViewModel) {
+    val active = settings.clipListeningMode ?: ClipListeningMode.STANDARD
+    Column {
+        SectionHeader("Listening Mode")
+        SunCard {
+            Row(
+                Modifier.fillMaxWidth().padding(8.dp).selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                ModeButton(Icons.Rounded.Tune, "Standard", active == ClipListeningMode.STANDARD, Modifier.weight(1f)) {
+                    vm.setClipListeningMode(ClipListeningMode.STANDARD)
+                }
+                ModeButton(Icons.Rounded.RecordVoiceOver, "Voice Boost", active == ClipListeningMode.VOICE_BOOST, Modifier.weight(1f)) {
+                    vm.setClipListeningMode(ClipListeningMode.VOICE_BOOST)
+                }
+                ModeButton(Icons.Rounded.Hearing, "Sound Leakage", active == ClipListeningMode.SOUND_LEAKAGE, Modifier.weight(1f)) {
+                    vm.setClipListeningMode(ClipListeningMode.SOUND_LEAKAGE)
+                }
+            }
+        }
+        Footer("You can also double-tap the earbud assigned to Listening Mode to switch.")
     }
 }
 
@@ -1884,6 +1942,7 @@ private fun SoundScreen(settings: DeviceSettings, vm: SunpodsViewModel) {
                 var open by remember { mutableStateOf(false) }
                 NavRow(Icons.Rounded.BluetoothAudio, "Connection Priority", settings.priority?.short ?: "—") { open = true }
                 if (open) {
+                    val currentModel = LocalBudArt.current.model
                     ChoiceSheet(
                         "Connection Priority",
                         // Low Latency moves the headphones to LE Audio and needs pairing again, so it's
@@ -1891,7 +1950,7 @@ private fun SoundScreen(settings: DeviceSettings, vm: SunpodsViewModel) {
                         ConnectionPriority.entries.filter { it != ConnectionPriority.LOW_LATENCY || settings.priority == it },
                         settings.priority,
                         label = { it.label },
-                        detail = { it.detailFor(EarbudModel.active) },
+                        detail = { it.detailFor(currentModel) },
                         onDismiss = { open = false },
                         onPick = vm::setPriority
                     )
@@ -1904,33 +1963,36 @@ private fun SoundScreen(settings: DeviceSettings, vm: SunpodsViewModel) {
 
 /** Safe listening and volume protection, on the earbuds themselves. */
 @Composable
-private fun SafeListeningGroup(vm: SunpodsViewModel) {
+private fun SafeListeningGroup(settings: DeviceSettings, vm: SunpodsViewModel) {
     val safe by vm.safe.collectAsState()
+    val model = LocalBudArt.current.model
     var choosing by remember { mutableStateOf(false) }
     // The switch leads; everything else on the page belongs to it. Off stops the live meter.
     Group(
         null,
-        footer = "Your ${EarbudModel.active.noun} keep track of how loud and how long you listen, following the World Health Organization's guidelines.",
+        footer = "Your ${model.noun} keep track of how loud and how long you listen, following the World Health Organization's guidelines.",
         rows = listOf({ ToggleRow(Icons.Rounded.HealthAndSafety, "Safe Listening", "", safe.first, vm::setSafeListening) })
     )
     androidx.compose.animation.AnimatedVisibility(safe.first, enter = revealIn(), exit = revealOut()) {
         Column(verticalArrangement = Arrangement.spacedBy(GroupGap)) {
             LevelMeter(vm, sensitive = safe.second)
-            Group(
-                null,
-                rows = listOf({
-                    NavRow(Icons.Rounded.VolumeUp, "Volume Protection", if (safe.second) "Sensitive" else "Standard") { choosing = true }
-                    if (choosing) {
-                        ChoiceSheet(
-                            "Volume Protection", listOf(false, true), safe.second,
-                            label = { if (it) "Sensitive" else "Standard" },
-                            detail = { if (it) "A lower limit, for children and sensitive ears" else "The guideline for adults" },
-                            onDismiss = { choosing = false },
-                            onPick = { vm.setVolumeProtection(it) }
-                        )
-                    }
-                })
-            )
+            if (settings.has(Feature.VOLUME_PROTECTION)) {
+                Group(
+                    null,
+                    rows = listOf({
+                        NavRow(Icons.Rounded.VolumeUp, "Volume Protection", if (safe.second) "Sensitive" else "Standard") { choosing = true }
+                        if (choosing) {
+                            ChoiceSheet(
+                                "Volume Protection", listOf(false, true), safe.second,
+                                label = { if (it) "Sensitive" else "Standard" },
+                                detail = { if (it) "A lower limit, for children and sensitive ears" else "The guideline for adults" },
+                                onDismiss = { choosing = false },
+                                onPick = { vm.setVolumeProtection(it) }
+                            )
+                        }
+                    })
+                )
+            }
         }
     }
 }
@@ -1984,7 +2046,7 @@ private fun LevelMeter(vm: SunpodsViewModel, sensitive: Boolean) {
                         null -> "Listening…"
                         SafeListening.Level.NotPlaying -> "Play something to see the level"
                         SafeListening.Level.OnCall -> "Paused during calls"
-                        SafeListening.Level.NotWorn -> if (EarbudModel.active.headphones) "Put your headphones on" else "Put both earbuds in"
+                        SafeListening.Level.NotWorn -> if (LocalBudArt.current.model.headphones) "Put your headphones on" else "Put both earbuds in"
                         is SafeListening.Level.Db -> when {
                             loud -> "Loud. Turn it down for long listens"
                             db!! >= limit - 10 -> "Moderate"
@@ -2008,7 +2070,7 @@ private fun LevelMeter(vm: SunpodsViewModel, sensitive: Boolean) {
                 }
             }
         }
-        Footer("Measured live by your ${EarbudModel.active.noun}. Try to keep long listens under $limit dB.")
+        Footer("Measured live by your ${LocalBudArt.current.model.noun}. Try to keep long listens under $limit dB.")
     }
 }
 
@@ -2020,7 +2082,7 @@ private fun LevelMeter(vm: SunpodsViewModel, sensitive: Boolean) {
 @Composable
 private fun EqPanel(settings: DeviceSettings, vm: SunpodsViewModel) {
     val colors = MaterialTheme.colorScheme
-    val layout = remember(settings.functions1, settings.eqCap, settings.eqInfo) { settings.eqLayout }
+    val layout = remember(settings.modelName, settings.functions1, settings.eqCap, settings.eqInfo) { settings.eqLayout }
     val source = (if (layout.clearBass) listOf(settings.clearBass ?: 0) else emptyList()) +
         (settings.bands?.takeIf { it.size == layout.bandCount } ?: List(layout.bandCount) { 0 })
     var values by remember(settings.clearBass, settings.bands, layout) { mutableStateOf(source) }
@@ -2077,6 +2139,23 @@ private fun EqPanel(settings: DeviceSettings, vm: SunpodsViewModel) {
                     }
                 }
                 Spacer(Modifier.height(16.dp))
+                if (settings.listed(Feature.EQ_ULT)) {
+                    val ult = settings.ultMode ?: 0
+                    Row(
+                        Modifier.fillMaxWidth().selectableGroup(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(0 to "ULT Off", 1 to "ULT 1", 2 to "ULT 2").forEach { (code, label) ->
+                            FilterChip(
+                                selected = ult == code,
+                                onClick = { vm.setUltMode(code) },
+                                label = { Text(label) },
+                                shape = CircleShape
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                }
                 // Only the presets these earbuds or headphones offer (the WH-1000XM6 ignores the classic ones).
                 val presets = layout.shown(settings.eqPresetCode)
                 Row(
@@ -2177,45 +2256,49 @@ private fun ControlsScreen(settings: DeviceSettings, vm: SunpodsViewModel) {
     val right = settings.touchRight
 
     val customOptions = settings.customButtonOptions
+    val currentModel = LocalBudArt.current.model
     if (customOptions != null) Column {
-        // The WH-1000XM4's CUSTOM button: noise control or a voice assistant.
+        val btnLabel = currentModel.customButtonLabel
         SunCard {
             var open by remember { mutableStateOf(false) }
-            NavRow(Icons.Rounded.NoiseAware, "CUSTOM Button", settings.customButton?.let { customOptions.getOrNull(it) }?.let(CustomButton::label) ?: "—") { open = true }
+            NavRow(Icons.Rounded.NoiseAware, "$btnLabel Button", settings.customButton?.let { customOptions.getOrNull(it) }?.let(CustomButton::label) ?: "—") { open = true }
             if (open) {
-                ChoiceSheet("CUSTOM Button", customOptions.indices.toList(), settings.customButton,
-                    label = { CustomButton.label(customOptions[it]) }, detail = { CustomButton.detail(customOptions[it]) },
+                ChoiceSheet("$btnLabel Button", customOptions.indices.toList(), settings.customButton,
+                    label = { CustomButton.label(customOptions[it]) }, detail = { CustomButton.detail(customOptions[it], currentModel) },
                     onDismiss = { open = false }, onPick = vm::setCustomButton)
             }
         }
-        Footer("The CUSTOM button is on the left ear cup. Your headphones restart when you change what it does.")
+        val where = if (currentModel == EarbudModel.WI_1000XM2) "inline remote" else "left ear cup"
+        Footer("The $btnLabel button is on the $where. Your headphones restart when you change what it does.")
     } else if (settings.mdrV1) Unit
     else if (!settings.has(Feature.TOUCH) && settings.has(Feature.NC_AMB_BUTTON)) Column {
         SunCard { NoiseCycleRow("NC/AMB Button", "NC/AMB Button Cycles Through", settings, vm) }
-        Footer("Press the NC/AMB button on the left ear cup to switch. Tap and swipe controls are on the right ear cup.")
-    } else Column {
+        Footer(
+            if (currentModel == EarbudModel.WH_CH720N) "Press the NC/AMB button on the right ear cup to switch."
+            else "Press the NC/AMB button on the left ear cup to switch. Tap and swipe controls are on the right ear cup."
+        )
+    } else if (settings.has(Feature.TOUCH) && !currentModel.headphones) Column {
         SunCard {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 val options = settings.touchOptions
                 TouchSide("Left", LocalBudArt.current.left, left, options?.get(0), Modifier.weight(1f)) { picked -> vm.setTouch(picked, null) }
                 TouchSide("Right", LocalBudArt.current.right, right, options?.get(1), Modifier.weight(1f)) { picked -> vm.setTouch(null, picked) }
             }
-            if (left == TouchFunction.AMBIENT_SOUND_CONTROL || right == TouchFunction.AMBIENT_SOUND_CONTROL) {
+            if (currentModel.hasAnc && (left == TouchFunction.AMBIENT_SOUND_CONTROL || right == TouchFunction.AMBIENT_SOUND_CONTROL)) {
                 RowDivider(inset = 16.dp)
-                NoiseCycleRow("Tap Cycles", "Tap Cycles Through", settings, vm)
+                val cycleTitle = if (currentModel.hasPhysicalButtons) "Button Cycles" else "Tap Cycles"
+                NoiseCycleRow(cycleTitle, "$cycleTitle Through", settings, vm)
             }
         }
-        Footer("Tap an earbud to change what it does.")
+        Footer(if (currentModel.hasPhysicalButtons) "Tap an earbud to change what its button does." else "Tap an earbud to change what it does.")
     }
 
     val quickAccessSim = BuildConfig.TOOLS && (SimMode.active(context) || DemoMode.on(context))
     val inLeAudio = settings.leOn == true || LeAudio.anyConnected(context)
     val modelSupportsQuickAccess = settings.has(Feature.QUICK_ACCESS) || (inLeAudio && settings.has(Feature.LE_AUDIO_SWITCH))
-    if (modelSupportsQuickAccess || quickAccessSim) {
-        val model = EarbudModel.fromName(settings.modelName)
-            ?: (if (BuildConfig.TOOLS) SimMode.model(context) else null)
-            ?: EarbudModel.current(context)
-        val options = remember(model) { QuickAccessAction.options(model) }
+    if (modelSupportsQuickAccess) {
+        val model = currentModel
+        val options = remember(model, settings.functions1) { QuickAccessAction.options(model, settings) }
         val lockedByLeAudio = inLeAudio && !quickAccessSim
         val scanGateTick = rememberResumeTick()
         fun hasScanPermission() = Build.VERSION.SDK_INT < 31 ||
@@ -2258,11 +2341,21 @@ private fun ControlsScreen(settings: DeviceSettings, vm: SunpodsViewModel) {
                 pendingScanPrompt = true
             }
         }
+        val physicalQa = model.hasPhysicalButtons || model.headphones
+        val doubleLabel = if (physicalQa) "Double Press" else "Double Tap"
+        val tripleLabel = if (physicalQa) "Triple Press" else "Triple Tap"
+        val ldacNote = if (model.supportsLdac) " (turns off LDAC)" else ""
+        val budSideNote = when {
+            model == EarbudModel.WH_ULT900N -> " Uses the NC/AMB button on the left ear cup."
+            model.headphones -> ""
+            model == EarbudModel.LINKBUDS_CLIP -> " Uses the earbud set to Listening Mode or Quick Access."
+            !model.hasNoiseControl -> " Uses the earbud set to Quick Access."
+            else -> " Uses the earbud set to Noise Control."
+        }
         val quickAccessFooter = when {
             lockedByLeAudio -> "Turn off LE Audio in Calls to use these shortcuts."
             needsScanPermission -> "Allow Nearby Devices so SunPods can detect Quick Access taps."
-            !model.headphones -> "Works over Classic Bluetooth (turns off LDAC). Uses the earbud set to Noise Control."
-            else -> "Works over Classic Bluetooth (turns off LDAC)."
+            else -> "Works over Classic Bluetooth$ldacNote.$budSideNote"
         }
         Group(
             "Quick Access Shortcuts",
@@ -2281,7 +2374,7 @@ private fun ControlsScreen(settings: DeviceSettings, vm: SunpodsViewModel) {
                 if (lockedByLeAudio) {
                     add {
                         SettingRow(
-                            Icons.Rounded.TouchApp, "Double Tap", enabled = false, trailing = {
+                            Icons.Rounded.TouchApp, doubleLabel, enabled = false, trailing = {
                                 Text(
                                     doubleSummary,
                                     style = MaterialTheme.typography.bodyMedium,
@@ -2294,7 +2387,7 @@ private fun ControlsScreen(settings: DeviceSettings, vm: SunpodsViewModel) {
                     }
                     add {
                         SettingRow(
-                            Icons.Rounded.TouchApp, "Triple Tap", enabled = false, trailing = {
+                            Icons.Rounded.TouchApp, tripleLabel, enabled = false, trailing = {
                                 Text(
                                     tripleSummary,
                                     style = MaterialTheme.typography.bodyMedium,
@@ -2306,14 +2399,14 @@ private fun ControlsScreen(settings: DeviceSettings, vm: SunpodsViewModel) {
                         )
                     }
                 } else {
-                    add { NavRow(Icons.Rounded.TouchApp, "Double Tap", doubleSummary) { doubleOpen = true } }
-                    add { NavRow(Icons.Rounded.TouchApp, "Triple Tap", tripleSummary) { tripleOpen = true } }
+                    add { NavRow(Icons.Rounded.TouchApp, doubleLabel, doubleSummary) { doubleOpen = true } }
+                    add { NavRow(Icons.Rounded.TouchApp, tripleLabel, tripleSummary) { tripleOpen = true } }
                 }
             }
         )
         if (!lockedByLeAudio) {
             if (doubleOpen) ChoiceSheet(
-                "Double Tap",
+                doubleLabel,
                 options,
                 settings.quickAccessDouble,
                 label = { it.label },
@@ -2336,7 +2429,7 @@ private fun ControlsScreen(settings: DeviceSettings, vm: SunpodsViewModel) {
             )
             if (doublePickingApp) QuickAccessAppPickerSheet(
                 title = "Choose App",
-                subtitle = "Opens on Double Tap",
+                subtitle = "Opens on $doubleLabel",
                 selectedPackage = settings.quickAccessDoubleApp,
                 onDismiss = {
                     doublePickingApp = false
@@ -2345,7 +2438,7 @@ private fun ControlsScreen(settings: DeviceSettings, vm: SunpodsViewModel) {
                 onPick = { pkg -> applyQuickAccess(QuickAccessAction.LAUNCH_APP, pkg, vm::setQuickAccessDouble) }
             )
             if (tripleOpen) ChoiceSheet(
-                "Triple Tap",
+                tripleLabel,
                 options,
                 settings.quickAccessTriple,
                 label = { it.label },
@@ -2368,7 +2461,7 @@ private fun ControlsScreen(settings: DeviceSettings, vm: SunpodsViewModel) {
             )
             if (triplePickingApp) QuickAccessAppPickerSheet(
                 title = "Choose App",
-                subtitle = "Opens on Triple Tap",
+                subtitle = "Opens on $tripleLabel",
                 selectedPackage = settings.quickAccessTripleApp,
                 onDismiss = {
                     triplePickingApp = false
@@ -2382,12 +2475,11 @@ private fun ControlsScreen(settings: DeviceSettings, vm: SunpodsViewModel) {
     val singleBudRevision by SingleBudAnc.revision.collectAsState()
     val spokenRevision by SpokenNotificationStore.revision.collectAsState()
     val resumeTick = rememberResumeTick()
-    val automations = remember(singleBudRevision, spokenRevision, resumeTick) {
-        Trigger.entries.count { it != Trigger.PLACE && AutomationStore.rule(context, it).enabled } +
-            AutomationStore.places(context).size +
+    val automations = remember(singleBudRevision, spokenRevision, resumeTick, currentModel) {
+        (if (currentModel.hasNoiseControl) Trigger.entries.count { it != Trigger.PLACE && AutomationStore.rule(context, it).enabled } + AutomationStore.places(context).size else 0) +
             (if (AutoPlay.enabled(context)) 1 else 0) +
             (if (SpokenNotificationStore.enabled(context) && SpokenNotificationStore.isListenerGranted(context)) 1 else 0) +
-            (if (!EarbudModel.active.headphones && SingleBudAnc.enabled(context)) 1 else 0)
+            (if (!currentModel.headphones && currentModel.hasAnc && SingleBudAnc.enabled(context)) 1 else 0)
     }
     val le = rememberLeOn(settings)
     val multipoint = settings.general?.firstOrNull { it.key == "MULTIPOINT_SETTING" }?.on
@@ -2396,7 +2488,16 @@ private fun ControlsScreen(settings: DeviceSettings, vm: SunpodsViewModel) {
         rows = buildList {
             add { PageRow(Icons.Rounded.AutoMode, Page.AUTOMATIONS, if (automations == 0) "Off" else "$automations on") }
             if (settings.has(Feature.SPEAK_TO_CHAT)) add { PageRow(Icons.Rounded.RecordVoiceOver, Page.SPEAK_TO_CHAT, onOff(settings.speakToChat)) }
-            if (settings.has(Feature.WEARING)) add { PageRow(Icons.Rounded.Sensors, Page.WEARING) }
+            if (settings.has(Feature.WEARING)) {
+                val hasSensor = currentModel.hasWearingSensor && (settings.has(Feature.PAUSE_WHEN_REMOVED) || (settings.autoOffOptions?.contains(AutoOff.WHEN_REMOVED) == true))
+                if (hasSensor) add { PageRow(Icons.Rounded.Sensors, Page.WEARING) }
+                else add {
+                    val openPage = LocalOpenPage.current
+                    SettingRow(Icons.Rounded.PowerSettingsNew, "Automatic Power Off", modifier = Modifier.clickable { openPage(Page.WEARING) }) {
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(20.dp))
+                    }
+                }
+            }
             if (settings.promptsOn != null || settings.promptVolume != null) add { PageRow(Icons.Rounded.Campaign, Page.VOICE_PROMPTS, onOff(settings.promptsOn)) }
         }
     )
@@ -2641,20 +2742,22 @@ private fun SpeakToChatPage(settings: DeviceSettings, vm: SunpodsViewModel) {
 
 @Composable
 private fun WearingPage(settings: DeviceSettings, vm: SunpodsViewModel) {
-    val model = EarbudModel.active
+    val model = LocalBudArt.current.model
+    val hasSensor = model.hasWearingSensor && (settings.has(Feature.PAUSE_WHEN_REMOVED) || (settings.autoOffOptions?.contains(AutoOff.WHEN_REMOVED) == true))
     Group(
         null,
-        footer = "Your ${model.noun} sense when you take them ${if (model.headphones) "off" else "out"}.",
+        footer = if (hasSensor) "Your ${model.noun} sense when you take them ${if (model.headphones) "off" else "out"}."
+            else "Turns your ${model.noun} off automatically when idle.",
         rows = buildList {
             if (settings.has(Feature.PAUSE_WHEN_REMOVED)) add { ToggleRow(Icons.Rounded.Sensors, "Pause When Removed", "", settings.pauseWhenRemoved, vm::setPauseWhenRemoved) }
             if (settings.has(Feature.AUTO_OFF_WHEN_REMOVED)) {
                 val options = settings.autoOffOptions
-                if (AutoOff.hasTimes(options)) add {
-                    // Earbuds that offer times (the WF-C710N): one choice, like Sound Connect's.
+                if (AutoOff.hasTimes(options) || !model.hasWearingSensor) add {
+                    // Earbuds/headphones that offer times (or have no wear sensor): one choice, like Sound Connect's.
                     var open by remember { mutableStateOf(false) }
-                    NavRow(Icons.Rounded.PowerSettingsNew, "Turn Off Automatically", settings.autoOffCode?.let(AutoOff::short) ?: "—") { open = true }
-                    if (open) {
-                        ChoiceSheet("Turn Off Automatically", AutoOff.ordered(options!!), settings.autoOffCode,
+                    NavRow(Icons.Rounded.PowerSettingsNew, "Turn Off Automatically", settings.autoOffCode?.let(AutoOff::short) ?: "—") { if (options != null) open = true }
+                    if (open && options != null) {
+                        ChoiceSheet("Turn Off Automatically", AutoOff.ordered(options), settings.autoOffCode,
                             label = { AutoOff.label(it) }, onDismiss = { open = false }, onPick = vm::setAutoOffOption)
                     }
                 } else add { ToggleRow(Icons.Rounded.PowerSettingsNew, "Power Off When Removed", "", settings.autoOffWhenRemoved, vm::setAutoOff) }
@@ -2705,7 +2808,7 @@ private fun PageContent(
         Page.VOICE_PROMPTS -> VoicePromptsGroup(settings, vm)
         Page.CALLS -> CallsGroup(settings, vm)
         Page.CONNECTION -> ConnectionPage(settings, vm)
-        Page.SAFE_LISTENING -> SafeListeningGroup(vm)
+        Page.SAFE_LISTENING -> SafeListeningGroup(settings, vm)
         Page.FIND -> LastSeenSettings()
         Page.APPEARANCE -> AppearancePage(dynamicColor, onDynamicColorChange)
         Page.DATA -> YourDataGroup()
@@ -2727,15 +2830,17 @@ private fun generalIcon(key: String) = when {
 /** One earbud: its render, its side and what a touch does. Tap to change. */
 @Composable
 private fun TouchSide(side: String, art: Int, current: TouchFunction?, options: List<TouchOption>?, modifier: Modifier = Modifier, onPick: (TouchFunction) -> Unit) {
+    val model = LocalBudArt.current.model
+    val physical = model.hasPhysicalButtons
     // What the earbuds list for this side; a typical key only if they haven't said.
-    fun hint(f: TouchFunction) = options?.firstOrNull { it.function == f }?.let(TouchCapability::describe) ?: touchHint(f)
-    fun legend(f: TouchFunction) = options?.firstOrNull { it.function == f }?.let(TouchCapability::legend)?.takeIf { it.isNotEmpty() } ?: touchLegend(f)
+    fun hint(f: TouchFunction) = options?.firstOrNull { it.function == f }?.let { TouchCapability.describe(it, physical) } ?: touchHint(f, physical)
+    fun legend(f: TouchFunction) = options?.firstOrNull { it.function == f }?.let { TouchCapability.legend(it, physical) }?.takeIf { it.isNotEmpty() } ?: touchLegend(f)
     val colors = MaterialTheme.colorScheme
     var open by remember { mutableStateOf(false) }
     Column(
         modifier
             .clip(RoundedCornerShape(20.dp))
-            .clickable(onClickLabel = "Change $side earbud touch control") { open = true }
+            .clickable(onClickLabel = "Change $side earbud ${if (physical) "button" else "touch"} control") { open = true }
             .padding(vertical = 16.dp, horizontal = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -2756,10 +2861,15 @@ private fun TouchSide(side: String, art: Int, current: TouchFunction?, options: 
         }
     }
     if (open) {
-        ChoiceSheet("$side Earbud", options?.map { it.function }
-            // Before the earbuds have said: the options every model has. Volume Control is its own
-            // option only on some models (not the XM5), so it waits for their list.
-            ?: TouchFunction.entries.filter { it != TouchFunction.VOLUME_CONTROL || it == current }, current,
+        val fallback = TouchFunction.entries.filter { f ->
+            f == current || when (f) {
+                TouchFunction.VOLUME_CONTROL -> false
+                TouchFunction.AMBIENT_SOUND_CONTROL -> model.hasNoiseControl
+                TouchFunction.LISTENING_MODE -> model == EarbudModel.LINKBUDS_CLIP
+                else -> true
+            }
+        }
+        ChoiceSheet("$side Earbud", options?.map { it.function } ?: fallback, current,
             label = { it.label }, detail = { hint(it) }, onDismiss = { open = false }, onPick = onPick)
     }
 }
@@ -2790,16 +2900,18 @@ private fun GestureKey(rows: List<Pair<String, String>>) {
 
 private fun touchLegend(function: TouchFunction): List<Pair<String, String>> = when (function) {
     TouchFunction.AMBIENT_SOUND_CONTROL -> listOf("1×" to "Noise mode", "Hold" to "Attention")
+    TouchFunction.LISTENING_MODE -> listOf("2×" to "Listening mode", "3×" to "Quick Access")
     TouchFunction.PLAYBACK_CONTROL -> listOf("1×" to "Play/Pause", "2×" to "Next", "3×" to "Previous")
     TouchFunction.VOLUME_CONTROL -> listOf("1×" to "Volume up", "Hold" to "Volume down")
     TouchFunction.NONE -> listOf("—" to "Nothing")
 }
 
-private fun touchHint(function: TouchFunction): String = when (function) {
-    TouchFunction.AMBIENT_SOUND_CONTROL -> "Tap to switch noise control mode. Hold for Quick Attention."
-    TouchFunction.PLAYBACK_CONTROL -> "Tap to play or pause. Double-tap for next, triple-tap for previous. Hold for voice assistant."
-    TouchFunction.VOLUME_CONTROL -> "Tap to turn the volume up. Hold to turn it down."
-    TouchFunction.NONE -> "Touch controls are off on this side."
+private fun touchHint(function: TouchFunction, physical: Boolean = false): String = when (function) {
+    TouchFunction.AMBIENT_SOUND_CONTROL -> if (physical) "Press to switch noise control mode." else "Tap to switch noise control mode. Hold for Quick Attention."
+    TouchFunction.LISTENING_MODE -> "Double-tap to switch listening mode. Triple-tap for Quick Access."
+    TouchFunction.PLAYBACK_CONTROL -> if (physical) "Press to play or pause. Double-press for next, triple-press for previous. Hold for voice assistant." else "Tap to play or pause. Double-tap for next, triple-tap for previous. Hold for voice assistant."
+    TouchFunction.VOLUME_CONTROL -> if (physical) "Press to turn the volume up. Hold to turn it down." else "Tap to turn the volume up. Hold to turn it down."
+    TouchFunction.NONE -> if (physical) "Button controls are off on this side." else "Touch controls are off on this side."
 }
 
 // ======================================================================
@@ -2912,26 +3024,28 @@ private fun DeviceSwitcherSheet(
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
             Text("Switch Device", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
-            devices.forEach { d ->
-                val selected = d.id == activeId
-                val cached = remember(d.id) { BatteryStore.load(context, d.id) }
-                val cachedSettings = remember(d.id) { SettingsStore.load(context, d.id) }
-                val summary = if (d.model.headphones) {
-                    cached.left?.takeIf { it in 1..100 }?.let { "$it%" } ?: d.model.titleNoun
-                } else {
-                    listOfNotNull(
-                        cached.left?.takeIf { it in 1..100 }?.let { "L $it%" },
-                        cached.right?.takeIf { it in 1..100 }?.let { "R $it%" }
-                    ).joinToString(" · ").ifEmpty { d.model.titleNoun }
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                devices.forEach { d ->
+                    val selected = d.id == activeId
+                    val cached = remember(d.id) { BatteryStore.load(context, d.id) }
+                    val cachedSettings = remember(d.id) { SettingsStore.load(context, d.id) }
+                    val summary = if (d.model.headphones) {
+                        cached.left?.takeIf { it in 1..100 }?.let { "$it%" } ?: d.model.titleNoun
+                    } else {
+                        listOfNotNull(
+                            cached.left?.takeIf { it in 1..100 }?.let { "L $it%" },
+                            cached.right?.takeIf { it in 1..100 }?.let { "R $it%" }
+                        ).joinToString(" · ").ifEmpty { d.model.titleNoun }
+                    }
+                    ListItem(
+                        modifier = Modifier.clickable { onSelect(d.id) },
+                        headlineContent = { Text(d.label) },
+                        supportingContent = { Text(summary) },
+                        leadingContent = { DeviceThumbnail(d.model, cachedSettings.colorCode) },
+                        trailingContent = if (selected) { { Icon(Icons.Rounded.Check, contentDescription = "Active", tint = MaterialTheme.colorScheme.primary) } } else null,
+                        colors = TransparentItem
+                    )
                 }
-                ListItem(
-                    modifier = Modifier.clickable { onSelect(d.id) },
-                    headlineContent = { Text(d.label) },
-                    supportingContent = { Text(summary) },
-                    leadingContent = { DeviceThumbnail(d.model, cachedSettings.colorCode) },
-                    trailingContent = if (selected) { { Icon(Icons.Rounded.Check, contentDescription = "Active", tint = MaterialTheme.colorScheme.primary) } } else null,
-                    colors = TransparentItem
-                )
             }
             HorizontalDivider(Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
             ListItem(
@@ -3131,7 +3245,7 @@ private fun EarbudsGroup(settings: DeviceSettings) {
                 onDismiss = { choosing = false }, onPick = { vm.setAssistant(it) })
         }
     }
-    val model = EarbudModel.active
+    val model = LocalBudArt.current.model
     if (settings.has(Feature.FIT_TEST)) rows += { NavRow(Icons.Rounded.Hearing, "Ear Tip Fit Test", null) { fitting = true } }
     if (settings.has(Feature.POWER_OFF)) rows += { NavRow(Icons.Rounded.PowerSettingsNew, "Turn Off ${model.titleNoun}", null) { confirmOff = true } }
     if (settings.has(Feature.RESET)) rows += { NavRow(Icons.Rounded.RestartAlt, "Reset ${if (model.headphones) "Headphone" else "Earbud"} Settings", null) { confirmReset = true } }
@@ -3148,11 +3262,17 @@ private fun EarbudsGroup(settings: DeviceSettings) {
         )
     }
     if (confirmReset) {
+        val controlWord = if (model.hasPhysicalButtons) "button controls" else "touch controls"
+        val resetItems = buildList {
+            add("Equaliser")
+            if (model.hasNoiseControl) add(if (model.hasAnc) "noise control" else "ambient sound")
+            add(controlWord)
+        }.joinToString(", ")
         AlertDialog(
             onDismissRequest = { confirmReset = false },
-            title = { Text("Reset your ${EarbudModel.active.noun}' settings?") },
-            text = { Text("Equaliser, noise control, touch controls and other settings go back to their defaults. Your paired devices stay.") },
-            confirmButton = { TextButton(onClick = { confirmReset = false; vm.resetSettings { ok -> note = if (ok) "Your ${EarbudModel.active.noun} are back to their original settings." else "Couldn't reset your ${EarbudModel.active.noun}. Make sure they're connected and try again." } }) { Text("Reset") } },
+            title = { Text("Reset your ${model.noun}' settings?") },
+            text = { Text("$resetItems and other settings go back to their defaults. Your paired devices stay.") },
+            confirmButton = { TextButton(onClick = { confirmReset = false; vm.resetSettings { ok -> note = if (ok) "Your ${model.noun} are back to their original settings." else "Couldn't reset your ${model.noun}. Make sure they're connected and try again." } }) { Text("Reset") } },
             dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Cancel") } }
         )
     }

@@ -734,6 +734,13 @@ const DEVICES = {
   wh1000xm6: { url: './wh1000xm6.js', create: 'createWH1000XM6', colors: ['black', 'silver', 'blue', 'pink'] },
   linkbuds_s: { url: './linkbuds_s.js', create: 'createLinkBudsS', colors: ['black', 'white', 'ecru', 'blue', 'violet'] },
   linkbuds_clip: { url: './linkbuds_clip.js', create: 'createLinkBudsClip', colors: ['black', 'green', 'greige', 'lavender'] },
+  wf_c510: { url: './wf_c510.js', create: 'createWFC510', colors: ['black', 'white', 'blue', 'yellow'] },
+  wf_c700n: { url: './wf_c700n.js', create: 'createWFC700N', colors: ['black', 'white', 'lavender', 'sage'] },
+  wf_l900: { url: './wf_l900.js', create: 'createWFL900', colors: ['gray', 'white'] },
+  wh_ult900n: { url: './wh_ult900n.js', create: 'createWHULT900N', colors: ['black', 'off_white', 'forest_gray'] },
+  wh_ch720n: { url: './wh_ch720n.js', create: 'createWHCH720N', colors: ['black', 'white', 'blue', 'pink'] },
+  wh_h910n: { url: './wh_h910n.js', create: 'createWHH910N', colors: ['black', 'red', 'blue', 'green', 'orange'] },
+  wi_1000xm2: { url: './wi_1000xm2.js', create: 'createWI1000XM2', colors: ['black', 'silver'] },
 };
 const rawCaseProgress = params.get('caseProgress');
 const hasCaseProgressParam = rawCaseProgress !== null && rawCaseProgress !== '';
@@ -757,7 +764,7 @@ const state = {
   device: initDevice,
 };
 // a device's colour from the URL is checked against its finishes
-if (state.device !== 'xm5') state.color = DEVICES[state.device].colors.includes(params.get('color')) ? params.get('color') : 'black';
+if (state.device !== 'xm5') state.color = DEVICES[state.device].colors.includes(params.get('color')) ? params.get('color') : DEVICES[state.device].colors[0];
 const CASE_REST_MAT = blenderMatrixToThree(CASE_REST);
 const buds = { root: new THREE.Group(), pivotL: null, pivotR: null, pivotParent: null, restL: null, restR: null, sourceInv: {}, loaded: false };
 const kase = { root: new THREE.Group(), spin: new THREE.Group(), lid: null, anchors: [], loaded: false };
@@ -974,6 +981,79 @@ const DEVICE_LIGHTING = {
       lavender: { exposure: 1.00, env: 0.80, hemi: 0, ambient: 0, key: 1.72, fill: 0.68, sideFill: 0.46, lowBounce: 0.46, rearFill: 0.56, rim: 1.06, probe: 0 },
     },
   },
+  wf_c510: {
+    envProfile: 'xm5',
+    colors: { key: 0xfffefb, fill: 0xf9f9f8, sideFill: 0xf9f9f8, lowBounce: 0xf5f5f4, rearFill: 0xf8f8f7, rim: 0xffffff },
+    dirs: { key: [-180, 290, 220], fill: [240, 110, 170], sideFill: [290, 90, 60], lowBounce: [0, -170, 220], rearFill: [-120, 95, -240], rim: [60, 210, -250] },
+    finishes: {
+      black: { exposure: 1.10, env: 0.94, hemi: 0, ambient: 0, key: 1.56, fill: 0.62, sideFill: 0.36, lowBounce: 0.34, rearFill: 0.46, rim: 1.04, probe: 0 },
+      white: { exposure: 1.18, env: 0.92, hemi: 0, ambient: 0, key: 2.25, fill: 0.95, sideFill: 0.62, lowBounce: 0.62, rearFill: 0.72, rim: 1.18, probe: 0 },
+      blue: { exposure: 1.16, env: 0.90, hemi: 0, ambient: 0, key: 2.18, fill: 0.90, sideFill: 0.58, lowBounce: 0.58, rearFill: 0.68, rim: 1.16, probe: 0 },
+      yellow: { exposure: 1.16, env: 0.90, hemi: 0, ambient: 0, key: 2.20, fill: 0.92, sideFill: 0.58, lowBounce: 0.58, rearFill: 0.68, rim: 1.16, probe: 0 },
+    },
+  },
+  wf_c700n: {
+    envProfile: 'xm5',
+    colors: { key: 0xfffefb, fill: 0xf9f9f8, sideFill: 0xf9f9f8, lowBounce: 0xf5f5f4, rearFill: 0xf8f8f7, rim: 0xffffff },
+    dirs: { key: [-180, 290, 220], fill: [240, 110, 170], sideFill: [290, 90, 60], lowBounce: [0, -170, 220], rearFill: [-120, 95, -240], rim: [60, 210, -250] },
+    finishes: {
+      black: { exposure: 1.10, env: 0.94, hemi: 0, ambient: 0, key: 1.56, fill: 0.62, sideFill: 0.36, lowBounce: 0.34, rearFill: 0.46, rim: 1.04, probe: 0 },
+      white: { exposure: 1.18, env: 0.92, hemi: 0, ambient: 0, key: 2.25, fill: 0.95, sideFill: 0.62, lowBounce: 0.62, rearFill: 0.72, rim: 1.18, probe: 0 },
+      lavender: { exposure: 1.16, env: 0.90, hemi: 0, ambient: 0, key: 2.18, fill: 0.90, sideFill: 0.58, lowBounce: 0.58, rearFill: 0.68, rim: 1.16, probe: 0 },
+      sage: { exposure: 1.16, env: 0.90, hemi: 0, ambient: 0, key: 2.18, fill: 0.90, sideFill: 0.58, lowBounce: 0.58, rearFill: 0.68, rim: 1.16, probe: 0 },
+    },
+  },
+  wf_l900: {
+    envProfile: 'xm5',
+    colors: { key: 0xfffefb, fill: 0xf9f9f8, sideFill: 0xf9f9f8, lowBounce: 0xf5f5f4, rearFill: 0xf8f8f7, rim: 0xffffff },
+    dirs: { key: [-180, 290, 220], fill: [240, 110, 170], sideFill: [290, 90, 60], lowBounce: [0, -170, 220], rearFill: [-120, 95, -240], rim: [60, 210, -250] },
+    finishes: {
+      gray: { exposure: 1.10, env: 0.96, hemi: 0, ambient: 0, key: 1.60, fill: 0.66, sideFill: 0.40, lowBounce: 0.38, rearFill: 0.50, rim: 1.08, probe: 0 },
+      white: { exposure: 1.16, env: 0.90, hemi: 0, ambient: 0, key: 2.18, fill: 0.88, sideFill: 0.56, lowBounce: 0.56, rearFill: 0.66, rim: 1.14, probe: 0 },
+    },
+  },
+  wh_ult900n: {
+    envProfile: 'wh',
+    colors: { key: 0xfffdf9, fill: 0xf9f8f6, sideFill: 0xf9f8f6, lowBounce: 0xf6f6f4, rearFill: 0xf7f6f4, rim: 0xfdfcfb },
+    dirs: { key: [220, 480, 260], fill: [-340, 200, 280], sideFill: [420, 150, 120], lowBounce: [0, -240, 340], rearFill: [-220, 160, -380], rim: [-140, 320, -380] },
+    finishes: {
+      black: { exposure: 1.06, env: 0.96, hemi: 0, ambient: 0, key: 1.48, fill: 0.62, sideFill: 0.38, lowBounce: 0.36, rearFill: 0.48, rim: 0.96, probe: 0 },
+      off_white: { exposure: 0.98, env: 0.78, hemi: 0, ambient: 0, key: 1.68, fill: 0.78, sideFill: 0.52, lowBounce: 0.54, rearFill: 0.62, rim: 0.98, probe: 0 },
+      forest_gray: { exposure: 1.04, env: 0.88, hemi: 0, ambient: 0, key: 1.58, fill: 0.68, sideFill: 0.44, lowBounce: 0.44, rearFill: 0.54, rim: 0.98, probe: 0 },
+    },
+  },
+  wh_ch720n: {
+    envProfile: 'wh',
+    colors: { key: 0xfffdf9, fill: 0xf9f8f6, sideFill: 0xf9f8f6, lowBounce: 0xf6f6f4, rearFill: 0xf7f6f4, rim: 0xfdfcfb },
+    dirs: { key: [220, 480, 260], fill: [-340, 200, 280], sideFill: [420, 150, 120], lowBounce: [0, -240, 340], rearFill: [-220, 160, -380], rim: [-140, 320, -380] },
+    finishes: {
+      black: { exposure: 1.06, env: 0.96, hemi: 0, ambient: 0, key: 1.48, fill: 0.62, sideFill: 0.38, lowBounce: 0.36, rearFill: 0.48, rim: 0.96, probe: 0 },
+      white: { exposure: 0.98, env: 0.78, hemi: 0, ambient: 0, key: 1.68, fill: 0.78, sideFill: 0.52, lowBounce: 0.54, rearFill: 0.62, rim: 0.98, probe: 0 },
+      blue: { exposure: 1.04, env: 0.88, hemi: 0, ambient: 0, key: 1.58, fill: 0.68, sideFill: 0.44, lowBounce: 0.44, rearFill: 0.54, rim: 0.98, probe: 0 },
+      pink: { exposure: 0.99, env: 0.80, hemi: 0, ambient: 0, key: 1.66, fill: 0.74, sideFill: 0.50, lowBounce: 0.50, rearFill: 0.60, rim: 0.98, probe: 0 },
+    },
+  },
+  wh_h910n: {
+    envProfile: 'wh',
+    colors: { key: 0xfffdf9, fill: 0xf9f8f6, sideFill: 0xf9f8f6, lowBounce: 0xf6f6f4, rearFill: 0xf7f6f4, rim: 0xfdfcfb },
+    dirs: { key: [220, 480, 260], fill: [-340, 200, 280], sideFill: [420, 150, 120], lowBounce: [0, -240, 340], rearFill: [-220, 160, -380], rim: [-140, 320, -380] },
+    finishes: {
+      black: { exposure: 1.06, env: 0.96, hemi: 0, ambient: 0, key: 1.48, fill: 0.62, sideFill: 0.38, lowBounce: 0.36, rearFill: 0.48, rim: 0.96, probe: 0 },
+      red: { exposure: 1.02, env: 0.84, hemi: 0, ambient: 0, key: 1.62, fill: 0.72, sideFill: 0.46, lowBounce: 0.46, rearFill: 0.56, rim: 0.98, probe: 0 },
+      blue: { exposure: 1.04, env: 0.88, hemi: 0, ambient: 0, key: 1.58, fill: 0.68, sideFill: 0.44, lowBounce: 0.44, rearFill: 0.54, rim: 0.98, probe: 0 },
+      green: { exposure: 1.02, env: 0.84, hemi: 0, ambient: 0, key: 1.62, fill: 0.72, sideFill: 0.46, lowBounce: 0.46, rearFill: 0.56, rim: 0.98, probe: 0 },
+      orange: { exposure: 1.00, env: 0.80, hemi: 0, ambient: 0, key: 1.64, fill: 0.72, sideFill: 0.48, lowBounce: 0.48, rearFill: 0.58, rim: 0.98, probe: 0 },
+    },
+  },
+  wi_1000xm2: {
+    envProfile: 'wh',
+    colors: { key: 0xfffdf9, fill: 0xf9f8f6, sideFill: 0xf9f8f6, lowBounce: 0xf6f6f4, rearFill: 0xf7f6f4, rim: 0xfdfcfb },
+    dirs: { key: [220, 480, 260], fill: [-340, 200, 280], sideFill: [420, 150, 120], lowBounce: [0, -240, 340], rearFill: [-220, 160, -380], rim: [-140, 320, -380] },
+    finishes: {
+      black: { exposure: 1.08, env: 0.96, hemi: 0, ambient: 0, key: 1.56, fill: 0.66, sideFill: 0.40, lowBounce: 0.38, rearFill: 0.50, rim: 1.04, probe: 0 },
+      silver: { exposure: 0.99, env: 0.80, hemi: 0, ambient: 0, key: 1.70, fill: 0.78, sideFill: 0.52, lowBounce: 0.52, rearFill: 0.62, rim: 1.02, probe: 0 },
+    },
+  },
 };
 
 let sceneProbe = null;
@@ -981,7 +1061,7 @@ let activeEnvProfile = null;
 let currentLighting = { ...DEVICE_LIGHTING.xm5.finishes.black };
 function lightingPresetFor(dev, color) {
   const cfg = DEVICE_LIGHTING[dev] || DEVICE_LIGHTING.xm5;
-  return cfg.finishes[color] || cfg.finishes.black;
+  return cfg.finishes[color] || cfg.finishes.black || Object.values(cfg.finishes)[0];
 }
 function applyLightingValues(vals) {
   ACES_U.uACESExposure.value = vals.exposure;
@@ -1169,7 +1249,14 @@ function frame(now) {
   if (DEBUG) api.frames = (api.frames || 0) + 1;
   if (anims.size) requestRender();
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) requestRender(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    if (raf) { cancelAnimationFrame(raf); raf = 0; }
+    clearTimeout(settleTimer);
+  } else {
+    requestRender();
+  }
+});
 
 // Animation clocks start on the first requestAnimationFrame callback (so the first frame is always
 // t = 0, never jumping by how long WebView took to paint) and advance by clamped frame deltas so a
@@ -1272,6 +1359,12 @@ function animateCaseTo(target, kind) {
     }).catch(() => {});
     return;
   }
+  const slot = dev !== 'xm5' ? mods[dev] : null;
+  if (slot && slot.m && !slot.m.handlesCaseProgress) {
+    finishCaseTransition(target, kind);
+    requestRender();
+    return;
+  }
   const startP = state.caseProgress;
   const dist = Math.abs(target - startP);
   if (dist <= 0.0005) {
@@ -1360,7 +1453,7 @@ function setModel(m) {
 // with the same short fade as a model switch. Each device keeps its own colour.
 const mods = {};   // id -> { m: the built model, promise, finish, colorAnim }
 let deviceTarget = state.device;   // the device asked for last; state.device follows once it has loaded
-const colorFor = Object.fromEntries(['xm5', ...Object.keys(DEVICES)].map((d) => [d, 'black']));
+const colorFor = Object.fromEntries(['xm5', ...Object.keys(DEVICES)].map((d) => [d, d === 'xm5' ? 'black' : DEVICES[d].colors[0]]));
 colorFor[state.device] = state.color;
 // compile() builds a program for every material under what it's given, shown or not. A device's start
 // compiles only what is drawn (stand-in meshes sharing the geometry and materials, lit by the real
@@ -1388,8 +1481,8 @@ function collectRootTextures(roots) {
       const v = mat[key];
       if (v && v.isTexture) textures.add(v);
     }
-    const uniforms = mat.uniforms;
-    if (uniforms) {
+    for (const uniforms of [mat.uniforms, mat.userData && mat.userData.uniforms]) {
+      if (!uniforms) continue;
       for (const key in uniforms) {
         const v = uniforms[key] && uniforms[key].value;
         if (v && v.isTexture) textures.add(v);
@@ -1465,7 +1558,7 @@ function warmDeviceGPUAsync(id) {
   const roots = deviceRootsGPU(id);
   if (!roots.length) return Promise.resolve();
   const slot = mods[id];
-  const hasCaseFade = !!(slot && slot.m && slot.m.carryCaseModel);
+  const hasCaseFade = !!(slot && slot.m && (slot.m.carryCaseModel || slot.m.hasCaseFade));
   const p = warmRootsGPUAsync(roots, hasCaseFade).then(() => {
     if (id !== 'xm5' || (buds.loaded && kase.loaded)) gpuWarmed.add(id);
   }).catch(() => {}).finally(() => {
@@ -1489,7 +1582,10 @@ function buildMod(id, mod, overrides) {
   const slot = mods[id];
   gpuWarmed.delete(id);
   gpuWarmPromises.delete(id);
-  if (slot.m) scene.remove(slot.m.buds.root, slot.m.kase.root);
+  if (slot.m) {
+    scene.remove(slot.m.buds.root, slot.m.kase.root);
+    slot.m.dispose?.();
+  }
   const m = slot.m = mod[DEVICES[id].create]({
     THREE, loader, patched, lin, smooth, merge, makeFinishCopy, DEBUG, overrides, caseRest: blenderMatrixToThree(CASE_REST),
   });
@@ -1525,7 +1621,10 @@ function setColorMod(id, name, instant) {
   const clock = makeAnimClock(), dur = 380;
   slot.colorAnim = (now) => {
     const t = smooth(clamp01(tickAnimClock(clock, now) / dur));
-    for (const k of m.KEYS) for (let i = 0; i < 3; i++) slot.finish[k][i] = from[k][i] + (to[k][i] - from[k][i]) * t;
+    for (const k of m.KEYS) {
+      const n = Math.min(from[k].length, to[k].length);
+      for (let i = 0; i < n; i++) slot.finish[k][i] = from[k][i] + (to[k][i] - from[k][i]) * t;
+    }
     m.applyFinish(slot.finish);
     if (state.device === id) lerpLighting(lFrom, lTo, t);
     return t < 1;
@@ -1534,17 +1633,33 @@ function setColorMod(id, name, instant) {
 }
 let deviceToken = 0;
 // Warm a device that is likely to be shown next (the Welcome page's cycle): load its module and compile
-// the shaders of what is drawn, off screen, so the swap itself is only the fade. No-op once done.
+// the shaders of what is drawn, off screen, serially when animations are idle so background shader
+// compilation never stutters an active pack/unpack or spin animation. No-op once done.
 const warmed = new Set();
+const preloadQueue = [];
+let preloadBusy = false;
+function pumpPreloadQueue() {
+  if (preloadBusy || !preloadQueue.length) return;
+  if (anims.size > 0 || dragging) {
+    setTimeout(pumpPreloadQueue, 250);
+    return;
+  }
+  const id = preloadQueue.shift();
+  preloadBusy = true;
+  const job = id === 'xm5'
+    ? Promise.all([loadBuds(), loadCase()]).then(() => warmDeviceGPUAsync(id))
+    : loadMod(id).then(() => warmDeviceGPUAsync(id));
+  job.then(() => mark('preload ' + id + ' warm')).catch(() => {}).finally(() => {
+    preloadBusy = false;
+    if (preloadQueue.length) setTimeout(pumpPreloadQueue, 180);
+  });
+}
 function preload(d) {
   const id = DEVICES[d] ? d : 'xm5';
   if (warmed.has(id)) return;
   warmed.add(id);
-  if (id === 'xm5') {
-    Promise.all([loadBuds(), loadCase()]).then(() => warmDeviceGPUAsync(id)).then(() => mark('preload ' + id + ' warm')).catch(() => {});
-  } else {
-    loadMod(id).then(() => warmDeviceGPUAsync(id)).then(() => mark('preload ' + id + ' warm')).catch(() => {});
-  }
+  preloadQueue.push(id);
+  pumpPreloadQueue();
 }
 function flushPendingCaseAction(want) {
   if (pendingCaseAction && state.device === want && isDeviceLoaded(want, pendingCaseAction.target)) {
@@ -1557,7 +1672,7 @@ async function snapTo(d, c, progress, isCentered) {
   const want = DEVICES[d] ? d : 'xm5';
   const colorName = want === 'xm5'
     ? (FINISHES[c] ? c : 'black')
-    : (DEVICES[want].colors.includes(c) ? c : 'black');
+    : (DEVICES[want].colors.includes(c) ? c : DEVICES[want].colors[0]);
   const p = clamp01(Number(progress) || 0);
   const token = ++deviceToken;
   ++modelToken;
@@ -1618,8 +1733,12 @@ async function snapTo(d, c, progress, isCentered) {
   return true;
 }
 
-function setDevice(d, fadeMs) {
+function setDevice(d, fadeMs, targetCaseProgress) {
   const want = DEVICES[d] ? d : 'xm5';
+  const hasTargetP = typeof targetCaseProgress === 'number' && !Number.isNaN(targetCaseProgress);
+  const targetP = hasTargetP ? clamp01(targetCaseProgress) : null;
+  if (caseAnim) { anims.delete(caseAnim); caseAnim = null; }
+  if (hasTargetP) pendingCaseAction = null;
   if (want !== deviceTarget) {
     colorFor[deviceTarget] = state.color;
     deviceTarget = want;
@@ -1635,6 +1754,12 @@ function setDevice(d, fadeMs) {
       deviceFading = false;
       canvas.style.transitionDuration = '';
       canvas.style.opacity = '1';
+      if (hasTargetP) {
+        legacyLidMode = false;
+        state.caseProgress = targetP;
+        state.model = targetP > 0.0005 ? 'case' : 'buds';
+        state.lid = 0;
+      }
       syncDeviceLighting(want, state.color);
       requestRender();
       flushPendingCaseAction(want);
@@ -1646,6 +1771,12 @@ function setDevice(d, fadeMs) {
     setTimeout(() => {
       if (token !== deviceToken) return;
       state.device = want; state.angle = 0; stopMotion();
+      if (hasTargetP) {
+        legacyLidMode = false;
+        state.caseProgress = targetP;
+        state.model = targetP > 0.0005 ? 'case' : 'buds';
+        state.lid = 0;
+      }
       syncDeviceLighting(want, state.color);
       applyPose();
       if (centered) recenter();
@@ -1783,7 +1914,7 @@ const api = {
   playUnpack: () => playUnpack(),
   playPack: () => playPack(),
   snapTo: (d, c, p, isCentered) => snapTo(String(d), String(c), p, !!isCentered),
-  setDevice: (d, fadeMs) => setDevice(String(d), Number(fadeMs) || 0),
+  setDevice: (d, fadeMs, targetCaseProgress) => setDevice(String(d), Number(fadeMs) || 0, targetCaseProgress),
   preload: (d) => preload(String(d)),
   setSize: (w, h) => { w = Number(w); h = Number(h); if (w >= 1 && h >= 1 && (!forcedSize || forcedSize.w !== w || forcedSize.h !== h)) { forcedSize = { w, h }; resize(); } },
   wiggle, spin,
@@ -1816,8 +1947,8 @@ async function start() {
   applyPose();
   const M = state.device !== 'xm5' && mods[state.device] ? mods[state.device].m : null;
   if (M) {
-    await compileShown(state.model === 'case' ? M.kase.root : M.buds.root);
-    if (M.precompileClosedBoth && state.model === 'case') await compileShown(M.buds.root);
+    await compileShown(state.model === 'case' ? M.kase.root : M.buds.root, true);
+    if (M.precompileClosedBoth && state.model === 'case') await compileShown(M.buds.root, true);
   } else {
     await renderer.compileAsync(scene, camera);
     warmDeviceGPU(state.device);

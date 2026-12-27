@@ -15,7 +15,8 @@ internal fun stateFrom(app: Context, previous: BatteryState, result: SonyBattery
     val mode = result.mode
     // v1 headphones report the ambient level and Voice Focus only in Ambient Sound; elsewhere keep ours.
     val ambient = mode?.takeIf { it.ambientReported }
-    if (mode == null) { if (!live) DiagnosticsStore.add(app, "Earbuds didn't report their listening mode") }
+    val model = EarbudModel.current(app)
+    if (mode == null) { if (!live && model.hasNoiseControl) DiagnosticsStore.add(app, "Earbuds didn't report their listening mode") }
     else if (mode.mode != previous.listeningMode || (ambient != null && (ambient.ambientLevel != previous.ambientLevel || ambient.focusOnVoice != previous.focusOnVoice)))
         DiagnosticsStore.add(app, "Earbuds report ${mode.mode.name} (app showed ${previous.listeningMode?.name}); ${mode.raw}")
     return BatteryState(
@@ -39,9 +40,13 @@ internal fun stateFrom(app: Context, previous: BatteryState, result: SonyBattery
  * (and so updates the screen and widgets) only when something changed, which keeps the battery
  * history and diagnostics quiet. Returns true when the earbuds answered.
  */
-internal suspend fun liveTick(context: Context): Boolean {
+internal enum class LiveTickResult { CHANGED, UNCHANGED, SKIPPED }
+
+internal suspend fun liveTick(context: Context): Boolean = liveTickDetailed(context) != LiveTickResult.SKIPPED
+
+internal suspend fun liveTickDetailed(context: Context): LiveTickResult {
     val app = context.applicationContext
-    fun skip(why: String): Boolean { android.util.Log.d("SunPods", "Live check skipped: $why"); return false }
+    fun skip(why: String): LiveTickResult { android.util.Log.d("SunPods", "Live check skipped: $why"); return LiveTickResult.SKIPPED }
     // Before the user grants Nearby devices (a fresh install), Bluetooth calls throw.
     if (android.os.Build.VERSION.SDK_INT >= 31 &&
         app.checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) != android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -60,6 +65,7 @@ internal suspend fun liveTick(context: Context): Boolean {
         BatteryStore.save(app, next)
         SonyPodsBatteryWidgetUpdater.syncReportedMode(app, AudioMode.fromListeningMode(next.listeningMode))
         SonyPodsBatteryWidgetUpdater.updateAll(app)
+        return LiveTickResult.CHANGED
     }
-    return true
+    return LiveTickResult.UNCHANGED
 }

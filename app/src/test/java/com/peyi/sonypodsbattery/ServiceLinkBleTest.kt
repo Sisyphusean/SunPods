@@ -518,12 +518,16 @@ class ServiceLinkBleTest {
         val base = listOf(
             QuickAccessAction.NONE,
             QuickAccessAction.ANNOUNCE_BATTERY,
-            QuickAccessAction.TOGGLE_CONNECTION_PRIORITY,
-            QuickAccessAction.CYCLE_NOISE_CONTROL
+            QuickAccessAction.TOGGLE_CONNECTION_PRIORITY
         )
         for (model in EarbudModel.entries) {
             val options = QuickAccessAction.options(model)
             assertTrue("${model.displayName} options", options.containsAll(base))
+            assertEquals(
+                "${model.displayName} noise control option",
+                model.hasNoiseControl,
+                QuickAccessAction.CYCLE_NOISE_CONTROL in options
+            )
             assertEquals(
                 "${model.displayName} LE Audio switch option",
                 model.supportsLeAudio,
@@ -886,7 +890,6 @@ class ServiceLinkBleTest {
     @Test fun `new quick access actions are offered for all Sony models`() {
         val expected = listOf(
             QuickAccessAction.ANNOUNCE_TIME,
-            QuickAccessAction.TOGGLE_SPEAK_TO_CHAT,
             QuickAccessAction.TOGGLE_MULTIPOINT,
             QuickAccessAction.FIND_MY_PHONE,
             QuickAccessAction.LAUNCH_APP
@@ -894,6 +897,11 @@ class ServiceLinkBleTest {
         for (model in EarbudModel.entries) {
             val options = QuickAccessAction.options(model)
             assertTrue("${model.displayName} missing new actions", options.containsAll(expected))
+            assertEquals(
+                "${model.displayName} Speak-to-Chat option",
+                model.hasSpeakToChat,
+                QuickAccessAction.TOGGLE_SPEAK_TO_CHAT in options
+            )
         }
     }
 

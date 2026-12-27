@@ -349,11 +349,15 @@ internal fun SimMode.startDemo(context: android.content.Context, model: EarbudMo
 /** Switch simulated device model during multi-device switching or adding without wiping other slots' saved data. */
 internal fun SimMode.switchModel(context: android.content.Context, model: EarbudModel) {
     if (!BuildConfig.TOOLS) return
-    context.getSharedPreferences("sunpods_ui", android.content.Context.MODE_PRIVATE).edit()
+    val app = context.applicationContext
+    app.getSharedPreferences("sunpods_ui", android.content.Context.MODE_PRIVATE).edit()
         .putString("sim_model", model.id).putInt("sim_color", 0x01)
         // A model picked/switched from onboarding always starts connected, even if the previous
         // demo device was left in "Simulate Disconnect".
         .putBoolean("sim_connected", true).apply()
+    // Close the kept RFCOMM session so the next refresh opens a fresh SimulatedEarbuds for this
+    // model instead of reading the previous model's replies into the new device's SettingsStore.
+    SonyControlSessionManager.closeForReset(app, "demo: model switched")
     SimMode.forgetState()
 }
 

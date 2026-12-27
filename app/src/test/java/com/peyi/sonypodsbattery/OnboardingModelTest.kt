@@ -142,8 +142,11 @@ class OnboardingModelTest {
                 EarbudModel.WF_1000XM5,
                 EarbudModel.WF_1000XM4,
                 EarbudModel.WF_C710N,
+                EarbudModel.WF_C700N,
+                EarbudModel.WF_C510,
                 EarbudModel.LINKBUDS_CLIP,
-                EarbudModel.LINKBUDS_S
+                EarbudModel.LINKBUDS_S,
+                EarbudModel.WF_L900
             ),
             earbuds
         )
@@ -152,7 +155,11 @@ class OnboardingModelTest {
                 EarbudModel.WH_1000XM6,
                 EarbudModel.WH_1000XM5,
                 EarbudModel.WH_1000XM4C,
-                EarbudModel.WH_1000XM4
+                EarbudModel.WH_1000XM4,
+                EarbudModel.WI_1000XM2,
+                EarbudModel.WH_ULT900N,
+                EarbudModel.WH_CH720N,
+                EarbudModel.WH_H910N
             ),
             headphones
         )

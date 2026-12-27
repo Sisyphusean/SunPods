@@ -36,6 +36,7 @@
 /SunPods-*.zip
 /SunPods-*.apk
 hs_err_pid*.log
+replay_pid*.log
 
 # Sony product photos used only as colour references; not ours to publish.
 branding/render/ref_*/
@@ -63,3 +64,9 @@ branding/render/wf1000xm6/*
 
 # Local QA runner artifacts
 /qa_out/
+
+# Local Blender sculpting workspace, Sony reference photos, and render boards (never publish)
+/modeling/
+
+# Python bytecode
+__pycache__/

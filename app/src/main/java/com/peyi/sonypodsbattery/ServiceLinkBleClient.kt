@@ -1228,8 +1228,10 @@ internal object ServiceLinkManager {
 
     private suspend fun syncNow(app: Context, force: Boolean = false) {
         val settings = SettingsStore.load(app)
-        val active = settings.quickAccessDouble != QuickAccessAction.NONE ||
-            settings.quickAccessTriple != QuickAccessAction.NONE
+        val active = settings.has(Feature.QUICK_ACCESS) && (
+            settings.quickAccessDouble != QuickAccessAction.NONE ||
+                settings.quickAccessTriple != QuickAccessAction.NONE
+            )
         if (!active) {
             synchronized(lock) {
                 bleRetryAttempt = 0
@@ -1784,14 +1786,25 @@ internal object QuickAccessActions {
     }
 
     private suspend fun cycleNoiseControl(context: Context) {
+        val settings = SettingsStore.load(context)
+        val model = EarbudModel.fromName(settings.modelName, includeBeta = true) ?: EarbudModel.current(context)
+        if (!model.hasNoiseControl || !settings.has(Feature.NOISE_CONTROL)) {
+            DiagnosticsStore.add(context, "Quick Access: noise control not supported on this device")
+            return
+        }
         val state = BatteryStore.load(context)
+        val fallback = if (model.hasAnc) ListeningMode.NOISE_CANCELLING else ListeningMode.AMBIENT
         val current = state.listeningMode ?: RefreshCoordinator.awaitSession(context, "Quick Access: Noise Control") { session ->
             session.readMode()?.mode
-        }.getOrNull() ?: ListeningMode.NOISE_CANCELLING
-        val next = when (current) {
-            ListeningMode.NOISE_CANCELLING -> ListeningMode.AMBIENT
-            ListeningMode.AMBIENT -> ListeningMode.OFF
-            ListeningMode.OFF -> ListeningMode.NOISE_CANCELLING
+        }.getOrNull() ?: fallback
+        val next = if (model.hasAnc) {
+            when (current) {
+                ListeningMode.NOISE_CANCELLING -> ListeningMode.AMBIENT
+                ListeningMode.AMBIENT -> ListeningMode.OFF
+                ListeningMode.OFF -> ListeningMode.NOISE_CANCELLING
+            }
+        } else {
+            if (current == ListeningMode.AMBIENT) ListeningMode.OFF else ListeningMode.AMBIENT
         }
         val updated = RefreshCoordinator.setListeningMode(context, next, state.ambientLevel, state.focusOnVoice)
         DiagnosticsStore.add(context, "Quick Access: noise control -> ${next.label} (${updated.status})")

@@ -95,9 +95,10 @@ data class EqLayout(
             else -> EqPreset.from(code)?.label ?: "Preset %02X".format(code)
         }
 
-        /** The layout for these settings: the headphones' own when they list it, else the classic one. */
+        /** The layout for these settings: the headphones' own when they list it (or LinkBuds Clip 10-band EQ), else the classic one. */
         internal fun of(s: DeviceSettings): EqLayout {
-            if (!s.listed(Feature.EQ_DESCRIBED)) return CLASSIC
+            val isClip = EarbudModel.fromName(s.modelName, includeBeta = true) == EarbudModel.LINKBUDS_CLIP
+            if (!s.listed(Feature.EQ_DESCRIBED) && !isClip) return CLASSIC
             val cap = s.eqCap?.let(::fromHex)?.let(::parseCapability)
             val info = s.eqInfo?.let(::fromHex)?.let(::parseBands)
             val count = cap?.first ?: 10
@@ -151,6 +152,8 @@ val DeviceSettings.eqLayout: EqLayout get() = EqLayout.of(this)
 enum class TouchFunction(val code: Int, val label: String, val short: String, val alsoReadAs: Int? = null) {
     // The XM5 reports and expects 0x35 here; older Sony earbuds used 0x00.
     AMBIENT_SOUND_CONTROL(0x35, "Noise Control", "Ambient", alsoReadAs = 0x00),
+    // LinkBuds Clip reports 0x46 for its open-ear Listening Mode preset (Standard / Voice Boost / Sound Leakage Reduction).
+    LISTENING_MODE(0x46, "Listening Mode", "Listening"),
     PLAYBACK_CONTROL(0x20, "Playback Control", "Playback"),
     VOLUME_CONTROL(0x10, "Volume Control", "Volume"),
     NONE(0xff, "Not Assigned", "None");
@@ -197,14 +200,20 @@ object TouchCapability {
         out.takeIf { it.isNotEmpty() }
     }.getOrNull()
 
-    private fun gesture(action: Int) = when (action) {
-        0x00 -> "Tap"; 0x01 -> "Double-tap"; 0x02 -> "Triple-tap"; 0x03 -> "Tap repeatedly"
-        0x10 -> "Tap and hold"; 0x11 -> "Double-tap and hold"; 0x21, 0x22 -> "Hold"
+    private fun gesture(action: Int, physical: Boolean = false) = when (action) {
+        0x00 -> if (physical) "Press" else "Tap"
+        0x01 -> if (physical) "Double-press" else "Double-tap"
+        0x02 -> if (physical) "Triple-press" else "Triple-tap"
+        0x03 -> if (physical) "Press repeatedly" else "Tap repeatedly"
+        0x10 -> if (physical) "Press and hold" else "Tap and hold"
+        0x11 -> if (physical) "Double-press and hold" else "Double-tap and hold"
+        0x21, 0x22 -> "Hold"
         else -> null
     }
 
     private fun result(function: Int) = when (function) {
-        in 0x01..0x04, in 0x50..0x56, 0x59 -> "change noise mode"
+        in 0x01..0x04, in 0x50..0x56 -> "change noise mode"
+        0x58, 0x59 -> "switch listening mode"
         0x10 -> "Quick Attention"; 0x11 -> "optimise noise cancelling"
         0x20 -> "play or pause"; 0x21 -> "next track"; 0x22 -> "previous track"
         0x23 -> "volume up"; 0x24 -> "volume down"
@@ -213,14 +222,16 @@ object TouchCapability {
         else -> null
     }
 
-    private fun glyph(action: Int) = when (action) {
-        0x00 -> "1×"; 0x01 -> "2×"; 0x02 -> "3×"; 0x03 -> "Taps"
+    private fun glyph(action: Int, physical: Boolean = false) = when (action) {
+        0x00 -> "1×"; 0x01 -> "2×"; 0x02 -> "3×"
+        0x03 -> if (physical) "Presses" else "Taps"
         0x10 -> "1× hold"; 0x11 -> "2× hold"; 0x21, 0x22 -> "Hold"
         else -> null
     }
 
     private fun short(function: Int) = when (function) {
-        in 0x01..0x04, in 0x50..0x56, 0x59 -> "Noise mode"
+        in 0x01..0x04, in 0x50..0x56 -> "Noise mode"
+        0x58, 0x59 -> "Listening mode"
         0x10 -> "Attention"; 0x11 -> "Optimise"
         0x20 -> "Play/Pause"; 0x21 -> "Next"; 0x22 -> "Previous"
         0x23 -> "Volume up"; 0x24 -> "Volume down"
@@ -230,13 +241,13 @@ object TouchCapability {
     }
 
     /** The gestures as a short key: ("1×", "Play/Pause"), ("2×", "Next"), ... */
-    fun legend(option: TouchOption): List<Pair<String, String>> =
-        option.actions.sortedBy { it.first }.mapNotNull { (a, f) -> val g = glyph(a); val r = short(f); if (g != null && r != null) g to r else null }
+    fun legend(option: TouchOption, physical: Boolean = false): List<Pair<String, String>> =
+        option.actions.sortedBy { it.first }.mapNotNull { (a, f) -> val g = glyph(a, physical); val r = short(f); if (g != null && r != null) g to r else null }
 
     /** "Tap: play or pause. Double-tap: next track. Tap repeatedly: volume down." */
-    fun describe(option: TouchOption): String {
-        val parts = option.actions.sortedBy { it.first }.mapNotNull { (a, f) -> val g = gesture(a); val r = result(f); if (g != null && r != null) "$g: $r" else null }
-        return if (parts.isEmpty()) "Touch controls are off on this side." else parts.joinToString(". ", postfix = ".")
+    fun describe(option: TouchOption, physical: Boolean = false): String {
+        val parts = option.actions.sortedBy { it.first }.mapNotNull { (a, f) -> val g = gesture(a, physical); val r = result(f); if (g != null && r != null) "$g: $r" else null }
+        return if (parts.isEmpty()) (if (physical) "Button controls are off on this side." else "Touch controls are off on this side.") else parts.joinToString(". ", postfix = ".")
     }
 }
 
@@ -274,7 +285,7 @@ enum class ConnectionPriority(val code: Int, val label: String, val detail: Stri
 
     /** Models without LDAC: sound quality means AAC there. */
     fun detailFor(model: EarbudModel): String {
-        val noLdac = model == EarbudModel.WF_C710N || model == EarbudModel.LINKBUDS_CLIP
+        val noLdac = !model.supportsLdac
         return when {
             noLdac && this == SOUND_QUALITY -> "Uses AAC when your phone supports it"
             noLdac -> "Uses SBC for a steadier connection in crowded places"
@@ -323,9 +334,16 @@ enum class QuickAccessAction(val label: String, val shortLabel: String = label) 
     companion object {
         fun fromName(value: String?): QuickAccessAction = entries.firstOrNull { it.name == value } ?: NONE
 
-        /** The choices to offer for [model]: Switch to LE Audio only on models that support it. */
-        fun options(model: EarbudModel): List<QuickAccessAction> =
-            entries.filter { it != SWITCH_TO_LE_AUDIO || model.supportsLeAudio }
+        /** The choices to offer for [model] and its [settings]: hide unsupported LE Audio, Noise Control, and Speak-to-Chat actions. */
+        fun options(model: EarbudModel, settings: DeviceSettings? = null): List<QuickAccessAction> =
+            entries.filter { action ->
+                when (action) {
+                    SWITCH_TO_LE_AUDIO -> model.supportsLeAudio
+                    CYCLE_NOISE_CONTROL -> model.hasNoiseControl && (settings == null || settings.has(Feature.NOISE_CONTROL))
+                    TOGGLE_SPEAK_TO_CHAT -> model.hasSpeakToChat && (settings == null || settings.has(Feature.SPEAK_TO_CHAT))
+                    else -> true
+                }
+            }
     }
 }
 
@@ -335,7 +353,8 @@ enum class QuickAccessAction(val label: String, val shortLabel: String = label) 
  */
 data class GeneralSetting(val slot: Int, val key: String, val on: Boolean?) {
     val title: String get() = GS_TITLES[key]?.first ?: pretty(key)
-    val subtitle: String get() = GS_TITLES[key]?.second?.replace("{noun}", EarbudModel.active.noun) ?: ""
+    val subtitle: String get() = subtitle(EarbudModel.active)
+    fun subtitle(model: EarbudModel): String = GS_TITLES[key]?.second?.replace("{noun}", model.noun) ?: ""
 
     companion object {
         private val GS_TITLES = mapOf(
@@ -420,6 +439,10 @@ data class DeviceSettings(
     val customButton: Int? = null,
     val customButtonOptions: List<String>? = null,
     val customButtonSlot: Int = 0xd1,
+    /** ULT WEAR (WH-ULT900N): last read ULT mode byte (0x00 Off, 0x01 ULT1, 0x02 ULT2) from `57 03`, preserved across EQ writes. */
+    val ultMode: Int? = null,
+    /** LinkBuds Clip: open-ear Listening Mode (Standard / Voice Boost / Sound Leakage Reduction). */
+    val clipListeningMode: ClipListeningMode? = null,
     val readAt: Long = 0L
 ) {
     val eqPreset: EqPreset? get() = EqPreset.from(eqPresetCode)
@@ -431,15 +454,32 @@ data class DeviceSettings(
 
     /** Sony's name for the upscaler: DSEE Extreme or plain DSEE. */
     val dseeName: String get() = when (EarbudModel.fromName(modelName, includeBeta = true)) {
-        EarbudModel.WF_C710N, EarbudModel.LINKBUDS_CLIP -> "DSEE"
+        EarbudModel.WF_C710N,
+        EarbudModel.WF_C700N,
+        EarbudModel.WF_C510,
+        EarbudModel.LINKBUDS_CLIP,
+        EarbudModel.WF_L900,
+        EarbudModel.WH_ULT900N,
+        EarbudModel.WH_CH720N -> "DSEE"
+        EarbudModel.WH_H910N,
+        EarbudModel.WI_1000XM2 -> "DSEE HX"
         else -> "DSEE Extreme"
     }
 
     /**
      * True unless the earbuds' own list says they lack it (so earbuds not yet asked keep everything).
+     * Open-ear models without noise control never report NOISE_CONTROL even before 06 00 arrives.
      * v1 headphones not yet asked keep only what v1 can do.
      */
-    internal fun has(feature: Feature): Boolean = functions?.has(feature) ?: (!mdrV1 || feature.v1(FnV1.ALL))
+    internal fun has(feature: Feature): Boolean {
+        val f = functions
+        if (f != null) return f.has(feature)
+        if (feature == Feature.NOISE_CONTROL) {
+            val m = EarbudModel.fromName(modelName, includeBeta = true)
+            if (m != null && !m.hasNoiseControl) return false
+        }
+        return !mdrV1 || feature.v1(FnV1.ALL)
+    }
 
     /** True only when the earbuds' own list says they have it. */
     internal fun listed(feature: Feature): Boolean = functions?.has(feature) == true
@@ -461,6 +501,12 @@ internal enum class Feature(val test: (SupportedFunctions) -> Boolean, val v1: (
     WIND_REDUCTION({ it.ncAsmType == 0x15 }, { FnV1.NC_ASM in it }),
     /** Auto Ambient Sound: part of noise control type 0x19 (the WH-1000XM6). */
     AUTO_AMBIENT({ it.ncAsmType == 0x19 }),
+    /** Whether the model exposes any Noise Cancelling or Ambient Sound control. */
+    NOISE_CONTROL({ it.ncAsmType != null }, { FnV1.NC_ASM in it }),
+    /** Equaliser + ULT mode on EQEBB type 03 (ULT WEAR / WH-ULT900N). */
+    EQ_ULT({ it.has1(Fn.PRESET_EQ_AND_ULT) }),
+    /** LinkBuds Clip: open-ear Listening Mode (Voice Boost 0xe8 + Sound Leakage Reduction 0xe9). */
+    CLIP_LISTENING_MODE({ it.has1(Fn.VOICE_CONTENTS) && it.has1(Fn.SOUND_LEAKAGE_REDUCTION) }),
     /** An equaliser that describes its own bands and presets (the WH-1000XM6's 10 bands); see [EqLayout]. */
     EQ_DESCRIBED({ it.has1(Fn.PRESET_EQ_AND_ERRORCODE) }),
     CODEC({ it.has1(Fn.CODEC_INDICATOR) }, { FnV1.CODEC_INDICATOR in it }),
@@ -552,10 +598,13 @@ internal object SonyFeatures {
     private const val POWER_AUTO_OFF = 0x04
     private const val POWER_GET_CAPABILITY = 0x20
     private const val EQ_PRESET = 0x00
+    private const val EQ_PRESET_ULT = 0x03
     private const val AUDIO_CONNECTION_MODE = 0x00
     private const val AUDIO_UPSCALING = 0x01
     private const val AUDIO_CONNECTION_MODE_ALT = 0x02
     private const val AUDIO_CONNECTION_MODE_LE = 0x05
+    private const val AUDIO_VOICE_CONTENTS = 0x06
+    private const val AUDIO_SOUND_LEAKAGE = 0x07
     private const val EQEBB_GET_CAPABILITY = 0x50
     private const val EQEBB_GET_EXT_INFO = 0x5a
     private const val EQ_PRESET_WITH_ERRORS = 0x04
@@ -597,9 +646,12 @@ internal object SonyFeatures {
         // setup and follows a different pair of earbuds. The app shows black until it's known.
         r = r.copy(colorCode = readColor(s) ?: r.colorCode)
         if (r.has(Feature.CODEC)) r = readCodec(s, r)
-        if (r.listed(Feature.EQ_DESCRIBED)) r = readEqLayout(s, r)
+        if (r.listed(Feature.EQ_DESCRIBED) || EarbudModel.fromName(r.modelName, includeBeta = true) == EarbudModel.LINKBUDS_CLIP) {
+            r = readEqLayout(s, r)
+        }
         r = readEq(s, r)
         if (r.has(Feature.DSEE)) r = readDsee(s, r)
+        if (r.listed(Feature.CLIP_LISTENING_MODE)) r = readClipListeningMode(s, r)
         r = readPriority(s, r)
         if (r.has(Feature.SPEAK_TO_CHAT)) r = readSpeakToChat(s, r)
         if (r.listed(Feature.WIND_REDUCTION)) r = r.copy(windAuto = (s.reportedMode?.windAuto ?: s.readMode()?.windAuto) ?: r.windAuto)
@@ -786,24 +838,85 @@ internal object SonyFeatures {
      * can be renamed), the band frequencies once, since they never change.
      */
     private fun readEqLayout(s: SonyBatteryClient.SonySession, r: DeviceSettings): DeviceSettings {
-        val cap = s.request(bytes(EQEBB_GET_CAPABILITY, EQ_PRESET_WITH_ERRORS, LANGUAGE_ENGLISH), timeoutMs = 1_000)
-            ?.takeIf { EqLayout.parseCapability(it) != null }
+        val cap = (
+            (if (r.listed(Feature.EQ_DESCRIBED)) {
+                s.request(bytes(EQEBB_GET_CAPABILITY, EQ_PRESET_WITH_ERRORS, LANGUAGE_ENGLISH), timeoutMs = 1_000)
+                    ?.takeIf { EqLayout.parseCapability(it) != null }
+            } else null)
+                ?: s.request(bytes(EQEBB_GET_CAPABILITY, EQ_PRESET, LANGUAGE_ENGLISH), timeoutMs = 1_000)
+                    ?.takeIf { EqLayout.parseCapability(it) != null }
+            )
         val info = r.eqInfo ?: s.request(bytes(EQEBB_GET_EXT_INFO, EQ_PRESET), timeoutMs = 1_000)
             ?.takeIf { EqLayout.parseBands(it) != null }?.let(::hex)
         return r.copy(eqCap = cap?.let(::hex) ?: r.eqCap, eqInfo = info)
     }
 
     private fun readEq(s: SonyBatteryClient.SonySession, r: DeviceSettings): DeviceSettings {
-        val p = s.request(bytes(EQEBB_GET_PARAM, EQ_PRESET)) ?: return r
-        if (p.size < 3) return r
+        val ult = r.listed(Feature.EQ_ULT)
+        val p = s.request(bytes(EQEBB_GET_PARAM, if (ult) EQ_PRESET_ULT else EQ_PRESET)) ?: return r
+        val countIdx = if (ult) 4 else 3
+        if (p.size < countIdx) return r
         val preset = u(p[2])
-        val count = if (p.size > 3) u(p[3]) else 0
+        val ultMode = if (ult) u(p[3]) else r.ultMode
+        val count = if (p.size > countIdx) u(p[countIdx]) else 0
         val layout = r.eqLayout
         val validCount = if (layout.described) count == layout.count else count >= layout.count
-        if (!validCount || p.size < 4 + layout.count) return r.copy(eqPresetCode = preset)
-        val values = (0 until layout.count).map { (u(p[4 + it]) - layout.offset).coerceIn(layout.min, layout.max) }
-        return if (layout.clearBass) r.copy(eqPresetCode = preset, clearBass = values[0], bands = values.drop(1))
-        else r.copy(eqPresetCode = preset, clearBass = null, bands = values)
+        if (!validCount || p.size < countIdx + 1 + layout.count) return r.copy(eqPresetCode = preset, ultMode = ultMode)
+        val values = (0 until layout.count).map { (u(p[countIdx + 1 + it]) - layout.offset).coerceIn(layout.min, layout.max) }
+        return if (layout.clearBass) r.copy(eqPresetCode = preset, clearBass = values[0], bands = values.drop(1), ultMode = ultMode)
+        else r.copy(eqPresetCode = preset, clearBass = null, bands = values, ultMode = ultMode)
+    }
+
+    private fun readUltMode(s: SonyBatteryClient.SonySession): Int? =
+        s.request(bytes(EQEBB_GET_PARAM, EQ_PRESET_ULT), timeoutMs = 700)
+            ?.takeIf { it.size >= 4 }?.let { u(it[3]) }
+
+    private fun readClipListeningMode(s: SonyBatteryClient.SonySession, r: DeviceSettings): DeviceSettings {
+        // Sound Connect OnOffSettingValue: 0x00 = ON, 0x01 = OFF.
+        val voice = s.request(bytes(AUDIO_GET_PARAM, AUDIO_VOICE_CONTENTS), timeoutMs = 700)
+            ?.takeIf { it.size >= 3 }?.let { u(it[2]) == 0x00 }
+        val leakage = s.request(bytes(AUDIO_GET_PARAM, AUDIO_SOUND_LEAKAGE), timeoutMs = 700)
+            ?.takeIf { it.size >= 3 }?.let { u(it[2]) == 0x00 }
+        val mode = when {
+            voice == true -> ClipListeningMode.VOICE_BOOST
+            leakage == true -> ClipListeningMode.SOUND_LEAKAGE
+            voice == false || leakage == false -> ClipListeningMode.STANDARD
+            else -> r.clipListeningMode
+        }
+        return r.copy(clipListeningMode = mode)
+    }
+
+    fun setClipListeningMode(s: SonyBatteryClient.SonySession, r: DeviceSettings, mode: ClipListeningMode): DeviceSettings {
+        if (s.v1 || !r.listed(Feature.CLIP_LISTENING_MODE)) return r
+        val ok = when (mode) {
+            ClipListeningMode.STANDARD -> {
+                val a = s.command(bytes(AUDIO_GET_PARAM + 2, AUDIO_VOICE_CONTENTS, 0x01))
+                val b = s.command(bytes(AUDIO_GET_PARAM + 2, AUDIO_SOUND_LEAKAGE, 0x01))
+                a || b
+            }
+            ClipListeningMode.VOICE_BOOST -> {
+                if (r.clipListeningMode == ClipListeningMode.SOUND_LEAKAGE) {
+                    s.command(bytes(AUDIO_GET_PARAM + 2, AUDIO_SOUND_LEAKAGE, 0x01))
+                }
+                s.command(bytes(AUDIO_GET_PARAM + 2, AUDIO_VOICE_CONTENTS, 0x00))
+            }
+            ClipListeningMode.SOUND_LEAKAGE -> {
+                if (r.clipListeningMode == ClipListeningMode.VOICE_BOOST) {
+                    s.command(bytes(AUDIO_GET_PARAM + 2, AUDIO_VOICE_CONTENTS, 0x01))
+                }
+                s.command(bytes(AUDIO_GET_PARAM + 2, AUDIO_SOUND_LEAKAGE, 0x00))
+            }
+        }
+        return readClipListeningMode(s, if (ok) r.copy(clipListeningMode = mode) else r)
+    }
+
+    /** ULT WEAR (WH-ULT900N): sets ULT bass boost (0x00 Off, 0x01 ULT1, 0x02 ULT2) without changing EQ preset/bands. */
+    fun setUltMode(s: SonyBatteryClient.SonySession, r: DeviceSettings, ultMode: Int): DeviceSettings {
+        if (s.v1 || !r.listed(Feature.EQ_ULT)) return r
+        val clamped = ultMode.coerceIn(0, 2)
+        val preset = r.eqPresetCode ?: readEq(s, r).eqPresetCode ?: return r
+        val ok = s.command(bytes(EQEBB_GET_PARAM + 2, EQ_PRESET_ULT, preset, clamped, 0x00))
+        return readEq(s, if (ok) r.copy(ultMode = clamped) else r)
     }
 
     private fun readDsee(s: SonyBatteryClient.SonySession, r: DeviceSettings): DeviceSettings {
@@ -987,7 +1100,13 @@ internal object SonyFeatures {
     /** A preset by its code, from [EqLayout.presets]: [58 00 preset 00] keeps the preset's own bands. */
     fun setEqPreset(s: SonyBatteryClient.SonySession, r: DeviceSettings, code: Int): DeviceSettings {
         if (s.v1) return SonyFeaturesV1.setEqPreset(s, r, EqPreset.from(code) ?: EqPreset.MANUAL)
-        val ok = s.command(bytes(EQEBB_GET_PARAM + 2, EQ_PRESET, code, 0x00))
+        val payload = if (r.listed(Feature.EQ_ULT)) {
+            val ult = r.ultMode ?: readUltMode(s) ?: return r
+            bytes(EQEBB_GET_PARAM + 2, EQ_PRESET_ULT, code, ult, 0x00)
+        } else {
+            bytes(EQEBB_GET_PARAM + 2, EQ_PRESET, code, 0x00)
+        }
+        val ok = s.command(payload)
         return readEq(s, if (ok) r.copy(eqPresetCode = code) else r)
     }
 
@@ -999,13 +1118,18 @@ internal object SonyFeatures {
         if (s.v1) return SonyFeaturesV1.setEqBands(s, r, clearBass ?: 0, bands)
         val layout = r.eqLayout
         require(bands.size == layout.bandCount) {
-            if (layout.described) "These headphones have ${layout.bandCount} EQ bands"
-            else "WF-1000XM5 has five EQ bands"
+            "This model has ${layout.bandCount} EQ bands"
         }
         val target = r.eqPresetCode?.takeIf(layout::isEditable) ?: EqPreset.MANUAL.code
         val dbs = (if (layout.clearBass) listOf(clearBass ?: 0) else emptyList()) + bands
         val values = dbs.map { it.coerceIn(layout.min, layout.max) + layout.offset }
-        val ok = s.command(bytes(EQEBB_GET_PARAM + 2, EQ_PRESET, target, values.size, *values.toIntArray()))
+        val payload = if (r.listed(Feature.EQ_ULT)) {
+            val ult = r.ultMode ?: readUltMode(s) ?: return r
+            bytes(EQEBB_GET_PARAM + 2, EQ_PRESET_ULT, target, ult, values.size, *values.toIntArray())
+        } else {
+            bytes(EQEBB_GET_PARAM + 2, EQ_PRESET, target, values.size, *values.toIntArray())
+        }
+        val ok = s.command(payload)
         val updated = if (ok) r.copy(
             eqPresetCode = target,
             clearBass = if (layout.clearBass) clearBass ?: 0 else null,
@@ -1385,6 +1509,8 @@ object SettingsStore {
                 functions1 = str("fn1"), functions2 = str("fn2"),
                 mdrV1 = bool("v1") ?: false, customButton = int("cbtn"), customButtonSlot = int("cbtnSlot") ?: 0xd1,
                 customButtonOptions = if (o.has("cbtnOpts")) o.getJSONArray("cbtnOpts").let { a -> (0 until a.length()).map(a::getString) } else null,
+                ultMode = int("ultMode"),
+                clipListeningMode = ClipListeningMode.fromStored(str("clipMode")),
                 readAt = if (o.has("at")) o.getLong("at") else 0L
             )
         } catch (_: Exception) {
@@ -1452,9 +1578,22 @@ object SettingsStore {
         s.customButton?.let { o.put("cbtn", it) }
         if (s.customButtonOptions != null) o.put("cbtnSlot", s.customButtonSlot)
         s.customButtonOptions?.let { o.put("cbtnOpts", org.json.JSONArray(it)) }
+        s.ultMode?.let { o.put("ultMode", it) }
+        s.clipListeningMode?.let { o.put("clipMode", it.name) }
         o.put("at", s.readAt)
         prefs(context, deviceId).edit().putString(KEY, o.toString()).apply()
     }
 }
 
 class EarbudsUnavailableException(message: String) : IOException(message)
+
+/** Open-ear Listening Modes on LinkBuds Clip (Voice Boost 0xe8 / Sound Leakage Reduction 0xe9). */
+enum class ClipListeningMode(val label: String, val short: String) {
+    STANDARD("Standard", "Standard"),
+    VOICE_BOOST("Voice Boost", "Voice Boost"),
+    SOUND_LEAKAGE("Sound Leakage Reduction", "Sound Leakage");
+
+    companion object {
+        fun fromStored(value: String?): ClipListeningMode? = entries.firstOrNull { it.name == value }
+    }
+}

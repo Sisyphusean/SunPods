@@ -49,7 +49,11 @@ internal val RFCOMM_UUID_V2: UUID = UUID.fromString("956c7b26-d49a-4ba8-b03f-b17
 internal val RFCOMM_UUID_V1: UUID = UUID.fromString("96cc203e-5068-46ad-b32d-e316f5e069ba")
 
 /** Models that only speak MDR v1 (no v2 SDP record), so their RFCOMM UUID should be tried first. */
-internal val RFCOMM_V1_ONLY_MODELS: Set<EarbudModel> = setOf(EarbudModel.WH_1000XM4)
+internal val RFCOMM_V1_ONLY_MODELS: Set<EarbudModel> = setOf(
+    EarbudModel.WH_1000XM4,
+    EarbudModel.WH_H910N,
+    EarbudModel.WI_1000XM2,
+)
 
 /** A "Connection timed out" that took at least this long is a real hang, not Android's instant SDP rejection. */
 internal const val RFCOMM_SLOW_TIMEOUT_MS = 1500L
@@ -587,25 +591,68 @@ class SonyBatteryClient(private val context: Context) {
             }
 
             fun parse(p: ByteArray): ModeReport? {
-                if (p.size < 7 || (p[0] != 0x67.toByte() && p[0] != 0x69.toByte()) || (p[1] != 0x15.toByte() && p[1] != 0x17.toByte() && p[1] != 0x19.toByte())) return null
-                if (p[1] == 0x15.toByte() && p.size < 8) return null
-                if (p[1] == 0x19.toByte() && p.size < 9) return null
-                val long = p[1] == 0x15.toByte()
-                val adaptive = p[1] == 0x19.toByte()
-                val mode = when {
-                    p[3].toInt() == 0 -> ListeningMode.OFF
-                    p[4].toInt() == 0 -> ListeningMode.NOISE_CANCELLING
-                    p[4].toInt() == 1 -> ListeningMode.AMBIENT
-                    else -> return null
+                if (p.size < 6 || (p[0] != 0x67.toByte() && p[0] != 0x69.toByte())) return null
+                val raw = p.joinToString(" ") { "%02x".format(it.toInt() and 0xff) }
+                return when (p[1].toInt() and 0xff) {
+                    // Ambient-only seamless (FT 0x67, e.g. WF-C510 if firmware uses ASM_SEAMLESS): [cmd 22 vcs on asmMode level]
+                    0x22 -> {
+                        val mode = if (p[3].toInt() == 0) ListeningMode.OFF else ListeningMode.AMBIENT
+                        ModeReport(mode, p[4].toInt() == 1, (p[5].toInt() and 0xff).coerceIn(1, 20), raw)
+                    }
+                    // Ambient-only on/off (FT 0x66): [cmd 21 vcs on asmMode asmOn]
+                    0x21 -> {
+                        val mode = if (p[3].toInt() == 0 || p[5].toInt() == 0) ListeningMode.OFF else ListeningMode.AMBIENT
+                        ModeReport(mode, p[4].toInt() == 1, 20, raw, ambientReported = false)
+                    }
+                    // 7-byte NC+ASM seamless variants (FT 0x64/0x65): [cmd tt vcs on ncVal asmMode level]
+                    0x13, 0x14 -> {
+                        if (p.size < 7) return null
+                        val nc = p[4].toInt() and 0xff
+                        val mode = when {
+                            p[3].toInt() == 0 -> ListeningMode.OFF
+                            nc != 0 -> ListeningMode.NOISE_CANCELLING
+                            else -> ListeningMode.AMBIENT
+                        }
+                        ModeReport(mode, p[5].toInt() == 1, (p[6].toInt() and 0xff).coerceIn(1, 20), raw, ncValue = nc)
+                    }
+                    // 8-byte MODE_NC_ASM with ncValue (FT 0x68 type 15, FT 0x6a type 16): [cmd tt vcs on ncAsm ncVal asmMode level]
+                    0x15, 0x16 -> {
+                        if (p.size < 8) return null
+                        val mode = when {
+                            p[3].toInt() == 0 -> ListeningMode.OFF
+                            p[4].toInt() == 0 -> ListeningMode.NOISE_CANCELLING
+                            p[4].toInt() == 1 -> ListeningMode.AMBIENT
+                            else -> return null
+                        }
+                        ModeReport(mode, p[6].toInt() == 1, (p[7].toInt() and 0xff).coerceIn(1, 20), raw, ncValue = p[5].toInt() and 0xff)
+                    }
+                    // 7-byte MODE_NC_ASM dual (FT 0x6b type 17, FT 0x6c type 18): [cmd tt vcs on ncAsm asmMode level]
+                    0x17, 0x18 -> {
+                        if (p.size < 7) return null
+                        val mode = when {
+                            p[3].toInt() == 0 -> ListeningMode.OFF
+                            p[4].toInt() == 0 -> ListeningMode.NOISE_CANCELLING
+                            p[4].toInt() == 1 -> ListeningMode.AMBIENT
+                            else -> return null
+                        }
+                        ModeReport(mode, p[5].toInt() == 1, (p[6].toInt() and 0xff).coerceIn(1, 20), raw)
+                    }
+                    // 9-byte MODE_NC_ASM with Noise Adaptation (FT 0x6d type 19): [cmd 19 vcs on ncAsm asmMode level naOn naSens]
+                    0x19 -> {
+                        if (p.size < 9) return null
+                        val mode = when {
+                            p[3].toInt() == 0 -> ListeningMode.OFF
+                            p[4].toInt() == 0 -> ListeningMode.NOISE_CANCELLING
+                            p[4].toInt() == 1 -> ListeningMode.AMBIENT
+                            else -> return null
+                        }
+                        ModeReport(
+                            mode, p[5].toInt() == 1, (p[6].toInt() and 0xff).coerceIn(1, 20), raw,
+                            naOn = p[7].toInt() and 0xff, naSens = p[8].toInt() and 0xff
+                        )
+                    }
+                    else -> null
                 }
-                val focus = if (long) 6 else 5
-                return ModeReport(
-                    mode, p[focus].toInt() == 1, (p[focus + 1].toInt() and 0xff).coerceIn(1, 20),
-                    p.joinToString(" ") { "%02x".format(it.toInt() and 0xff) },
-                    ncValue = if (long) p[5].toInt() and 0xff else null,
-                    naOn = if (adaptive) p[7].toInt() and 0xff else null,
-                    naSens = if (adaptive) p[8].toInt() and 0xff else null
-                )
             }
         }
     }
@@ -861,8 +908,10 @@ class SonyBatteryClient(private val context: Context) {
             // (0x09, 0x0a; the WF-1000XM5) or without (0x01, 0x02). Same fields either way.
             val f = functions()
             // Headphones: one battery and no case (22 00, or 22 08 with a threshold), reported as "left".
-            if (f != null && !f.has1(Fn.LR_BATTERY, Fn.LR_BATTERY_THRESHOLD) && f.has1(Fn.BATTERY, Fn.BATTERY_THRESHOLD)) {
-                val t: Byte = if (f.has1(Fn.BATTERY_THRESHOLD)) 0x08 else 0x00
+            val singleBattery = (f != null && !f.has1(Fn.LR_BATTERY, Fn.LR_BATTERY_THRESHOLD) && f.has1(Fn.BATTERY, Fn.BATTERY_THRESHOLD)) ||
+                (f == null && EarbudModel.active.headphones)
+            if (singleBattery) {
+                val t: Byte = if (f?.has1(Fn.BATTERY_THRESHOLD) == true) 0x08 else 0x00
                 val one = request(byteArrayOf(0x22, t), 3_000)?.takeIf { it.size >= 4 } ?: throw IOException("Battery was not reported")
                 return Result(
                     left = percent(one[2]), right = null, case = null,
@@ -911,7 +960,7 @@ class SonyBatteryClient(private val context: Context) {
             // Open-ear models (e.g. LinkBuds Clip) explicitly omit NC/ASM from their supported functions.
             val f = functions()
             val listed = f?.ncAsmType?.toByte()
-            if (f != null && listed == null) return reportedMode
+            if ((f != null && listed == null) || (f == null && !EarbudModel.active.hasNoiseControl)) return reportedMode
             val types = listed?.let { listOf(it) } ?: noiseType?.let { listOf(it) } ?: listOf<Byte>(0x17, 0x15, 0x19)
             for (t in types) {
                 val p = request(byteArrayOf(0x66, t), 800) ?: continue
@@ -936,15 +985,31 @@ class SonyBatteryClient(private val context: Context) {
             autoAmbient: Boolean? = null, autoAmbientSensitivity: Int? = null
         ): String {
             if (v1) return setModeV1(mode, ambientLevel, focusOnVoice, windAuto)
-            val enabled = if (mode == ListeningMode.OFF) 0 else 1
-            val ambient = if (mode == ListeningMode.AMBIENT) 1 else 0
-            val type = functions()?.ncAsmType?.toByte()
-                ?: noiseType ?: 0x17.toByte()
+            val f = functions()
+            val listed = f?.ncAsmType?.toByte()
+            if ((f != null && listed == null) || (f == null && !EarbudModel.active.hasNoiseControl)) {
+                throw EarbudsUnavailableException("Noise control isn't available on this model.")
+            }
+            val type = listed ?: noiseType ?: 0x17.toByte()
+            val asmOnly = type == 0x21.toByte() || type == 0x22.toByte() || !EarbudModel.active.hasAnc
+            val targetMode = if (asmOnly && mode == ListeningMode.NOISE_CANCELLING) ListeningMode.AMBIENT else mode
+            val enabled = if (targetMode == ListeningMode.OFF) 0 else 1
+            val ambient = if (targetMode == ListeningMode.AMBIENT) 1 else 0
             // Read current mode on a fresh session so preserved type-0x15 wind / type-0x19 Auto Ambient aren't wiped.
             val focus: Byte = if (focusOnVoice) 0x01 else 0x00
             val level = ambientLevel.coerceIn(1, 20).toByte()
             val payload = when (type) {
-                0x15.toByte() -> {
+                0x22.toByte() -> byteArrayOf(0x68, type, 0x01, enabled.toByte(), focus, level)
+                0x21.toByte() -> byteArrayOf(0x68, type, 0x01, enabled.toByte(), focus, enabled.toByte())
+                0x13.toByte(), 0x14.toByte() -> {
+                    val ncVal: Byte = when {
+                        targetMode != ListeningMode.NOISE_CANCELLING -> 0x00
+                        type == 0x13.toByte() -> 0x01
+                        else -> ModeReport.NC_DUAL.toByte()
+                    }
+                    byteArrayOf(0x68, type, 0x01, enabled.toByte(), ncVal, focus, level)
+                }
+                0x15.toByte(), 0x16.toByte() -> {
                     if (windAuto == null && reportedMode == null) runCatching { readMode() }
                     val wind = when (windAuto) {
                         true -> ModeReport.NC_WIND_AUTO
@@ -976,7 +1041,7 @@ class SonyBatteryClient(private val context: Context) {
                 }
             }
             fun applied(): ModeReport? = readMode()?.takeIf {
-                it.mode == mode &&
+                it.mode == targetMode &&
                     (windAuto == null || it.windAuto == windAuto) &&
                     (autoAmbient == null || it.autoAmbient == autoAmbient) &&
                     (autoAmbientSensitivity == null || it.naSens == autoAmbientSensitivity)
